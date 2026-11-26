@@ -89,6 +89,8 @@ Game::Game()
 		std::filesystem::path("textures/texturePack/UNKNOWN.jpg"),
 	});
 
+
+
 	/*
 	The skybox is a cube that surrounds the entire scene and is used to create the illusion of a distant environment.
 	It is rendered first, before any other objects in the scene,
@@ -111,27 +113,16 @@ Game::Game()
 
 	player->SetupChunks(chunkInstanciator->getTabChunks(), chunkInstanciator->getTabChunks_mutex());
 
-	/*
-	ImGui needs both its GLFW and OpenGL backends:
-	GLFW handles window input and events, while the OpenGL backend renders the interface.
-	*/
-	IMGUI_CHECKVERSION();
-    ImGui::CreateContext();
-    ImGuiIO& io = ImGui::GetIO(); (void)io;
+	ecs = new ECS(chunkInstanciator->getTabChunks(), chunkInstanciator->getTabChunks_mutex(),
+					player->GetPosition(), player->GetPositionMutex(),
+					endThreads, endThreads_mutex,
+					&entityPos, entityPos_mutex);
 
-    ImGui::StyleColorsDark(); // Optional
+	setupECS();
 
-	const GLubyte* version = glGetString(GL_SHADING_LANGUAGE_VERSION);
-    if (version) {
-        std::cout << "GLSL version: " << version << std::endl;
-    } else {
-        std::cout << "Failed to get GLSL version (no GL context?)" << std::endl;
-    }
 
-    ImGui_ImplGlfw_InitForOpenGL(window->GetWindow(), true);
-    ImGui_ImplOpenGL3_Init("#version 330 core");
 
-	seedUI = chunkInstanciator->getCurrentSeed();
+
 
 	/*
 	This setup creates the framebuffer targets and OpenGL state used by the
@@ -143,16 +134,25 @@ Game::Game()
 	The OBJ model uses a dedicated VAO and shader.
 	It is separate from chunk VAOs because it uses one model transform rather than chunk data.
 	*/
-	model_mesh = new mesh("object3d/big-objects-ignore/ship_pinnace_4k.obj");
+	model_mesh = new mesh("object3d/42.obj");
+	// model_mesh = new mesh("object3d/big-objects-ignore/ship_pinnace_4k.obj");
 	for (const mesh_material_range &range : model_mesh->materialRanges)
 	{
 		if (!range.texturePath.empty())
 			modelTextureIds[range.materialName] = TextureLoader::LoadTexture(range.texturePath).id;
 	}
+
 	model_VAO = new VertexArrayObject(
 		new VertexBufferObject(model_mesh->dataStruct),
 		new ElementBufferObject(model_mesh->shapeAssemblyData),
 		shaderHandler->GetShader(model_mesh->hasTexture ? "model_texture" : "model"));
+
+
+	/*
+	Setup IMGUI UI
+	*/
+	setupUI();
+	
 
 }
 
@@ -199,7 +199,7 @@ void Game::StartLoop() {
 	u_int fps = 0;
 
 	std::thread chunkThread(&ChunkInstanciator::update, chunkInstanciator);
-	// std::thread ecsThread(&ECS::update, ecs);
+	std::thread ecsThread(&ECS::update, ecs);
 	
 	static auto lastTime = std::chrono::steady_clock::now();
 
@@ -227,8 +227,6 @@ void Game::StartLoop() {
 	std::cout << "Joining threads..." << std::endl;
 	chunkThread.join();
 }
-
-
 
 void Game::drawUI()
 {
@@ -357,8 +355,8 @@ void Game::Loop() {
 		Shader::GetActiveShader()->SetInt("TextureArraySize", 6);
 	}
 
-	// manageVaoEntity();
-	// drawEntity();
+	manageVaoEntity();
+	drawEntity();
 
 	//tmpuseComputeShader();
 
@@ -394,6 +392,97 @@ void Game::drawEntity()
 	glBindVertexArray(0);
 }
 
+
+void Game::setupECS()
+{
+
+	for (int i = 0; i < amount; i++)
+		ecs->addEntity(player->GetPosition().x + std::rand() % 500 - 250, player->GetPosition().z + std::rand() % 500 - 250, 0);
+	
+	modelMatrices.resize(amount);
+
+	mesh *mesh42 = new mesh("object3d/cube.obj");
+
+	t_vertexData dataStruct = {(u_char*)(mesh42->vertexes.data()), mesh42->vertexes.size() * (sizeof(glm::vec3) + 4 * sizeof(glm::vec4))};
+
+	std::vector<unsigned int>* indices = new std::vector<unsigned int>();
+	for (std::size_t i = 0; i < mesh42->triangles.size(); i++)
+	{
+		indices->push_back(mesh42->triangles[i].v[0]);
+		indices->push_back(mesh42->triangles[i].v[1]);
+		indices->push_back(mesh42->triangles[i].v[2]);
+	}
+
+	model_VAO = new VertexArrayObject(new VertexBufferObject(dataStruct), new ElementBufferObject(*indices), shaderHandler->GetShader("entity"));
+	modelMatrices;
+	entityPos_mutex.lock();
+    for (unsigned int i = 0; i < amount; i++)
+    {
+        glm::mat4 model = glm::mat4(1.0f);
+		model = glm::translate(model, glm::vec3(0, 0, 0));
+		modelMatrices[i] = model;
+    }
+	
+
+	oldPos = new glm::vec3[amount];
+	memcpy(oldPos, entityPos->data(), amount * sizeof(glm::vec3));
+
+	entityPos_mutex.unlock();
+
+    // configure instanced array
+	
+    buffer;
+    glGenBuffers(1, &buffer);
+    glBindBuffer(GL_ARRAY_BUFFER, buffer);
+    glBufferData(GL_ARRAY_BUFFER, amount * sizeof(glm::mat4), &modelMatrices[0], GL_STATIC_DRAW);
+	unsigned int VAO = model_VAO->GetVAO();
+	glBindVertexArray(VAO);
+
+	glEnableVertexAttribArray(1);
+	glVertexAttribPointer(1, 4, GL_FLOAT, GL_FALSE, sizeof(glm::mat4), (void*)0);
+	glEnableVertexAttribArray(2);
+	glVertexAttribPointer(2, 4, GL_FLOAT, GL_FALSE, sizeof(glm::mat4), (void*)(sizeof(glm::vec4)));
+	glEnableVertexAttribArray(3);
+	glVertexAttribPointer(3, 4, GL_FLOAT, GL_FALSE, sizeof(glm::mat4), (void*)(2 * sizeof(glm::vec4)));
+	glEnableVertexAttribArray(4);
+	glVertexAttribPointer(4, 4, GL_FLOAT, GL_FALSE, sizeof(glm::mat4), (void*)(3 * sizeof(glm::vec4)));
+
+	glVertexAttribDivisor(1, 1);
+	glVertexAttribDivisor(2, 1);
+	glVertexAttribDivisor(3, 1);
+	glVertexAttribDivisor(4, 1);
+
+	glBindVertexArray(0);
+
+}
+
+/*
+ImGui needs both its GLFW and OpenGL backends:
+GLFW handles window input and events, while the OpenGL backend renders the interface.
+*/
+void Game::setupUI()
+{
+
+	IMGUI_CHECKVERSION();
+    ImGui::CreateContext();
+    ImGuiIO& io = ImGui::GetIO(); (void)io;
+
+    ImGui::StyleColorsDark(); // Optional
+
+	const GLubyte* version = glGetString(GL_SHADING_LANGUAGE_VERSION);
+    if (version) {
+        std::cout << "GLSL version: " << version << std::endl;
+    } else {
+        std::cout << "Failed to get GLSL version (no GL context?)" << std::endl;
+    }
+
+    ImGui_ImplGlfw_InitForOpenGL(window->GetWindow(), true);
+    ImGui_ImplOpenGL3_Init("#version 330 core");
+
+	seedUI = chunkInstanciator->getCurrentSeed();
+}
+
+
 //CLANKER CODE
 void interpolatePositions(const glm::vec3* oldPos, 
 	const glm::vec3* newPos, 
@@ -409,7 +498,7 @@ void interpolatePositions(const glm::vec3* oldPos,
 	// Perform interpolation
 	for (size_t i = 0; i < amount; i++) {
 		interpolatedPos[i] = glm::mix((oldPos)[i], (newPos)[i], alpha);
-}
+	}
 }
 
 void Game::manageVaoEntity()

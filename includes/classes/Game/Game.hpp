@@ -57,7 +57,7 @@ class Game
 	//tmp
 	unsigned int buffer;
 	VertexArrayObject *model_VAO;
-	int amount = 0;
+	int amount = 10;
 
 	std::vector<glm::mat4> modelMatrices;
 	glm::vec3 *oldPos = NULL;
@@ -118,9 +118,11 @@ private :
 	void manageVAO();
 	void draw();
 
+	void setupECS();
 	void manageVaoEntity();
 	void drawEntity();
 
+	void setupUI();
 	void manageUI();
 	void drawUI();
 

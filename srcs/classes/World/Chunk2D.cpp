@@ -147,9 +147,9 @@ It is kept in the interface so callers can use the same chunk API for 2D and 3D 
 bool						Chunk2D::privIsFilled(int x, int y, int z)
 {
 	if (x < 0 || x >= static_cast<int>(AChunk::sizeX)
-		|| y < 0 || y >= static_cast<int>(AChunk::sizeY))
+		|| y < 0 || y >= static_cast<int>(AChunk::sizeY) || z < 0 || z >= static_cast<int>(AChunk::sizeZ))
 		return false;
-	return map[x + y * sizeX] != 0;
+	return map[x + y * AChunk::sizeX] != 0;
 }
 
 /*
@@ -158,7 +158,8 @@ Return the block type at the requested horizontal map position.
 u_char						Chunk2D::privBlockType(int x, int y, int z)
 {
 	if (x < 0 || x >= static_cast<int>(AChunk::sizeX)
-		|| y < 0 || y >= static_cast<int>(AChunk::sizeY))
+		|| y < 0 || y >= static_cast<int>(AChunk::sizeY)
+		|| z < 0 || z >= static_cast<int>(AChunk::sizeZ))
 		return AIR;
 	return map[x + y * AChunk::sizeX];
 }

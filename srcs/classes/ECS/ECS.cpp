@@ -13,9 +13,9 @@ ECS::ECS(std::vector<std::vector<AChunk*>> 	&tabChunks, std::mutex &tabChunks_mu
 		entityPos(entityPos), 		entityPos_mutex(entityPos_mutex)
 {
 	// systems.push_back(new SystemGetChunk());
-	systems.push_back(new SystemIsOnGround());
+	// systems.push_back(new SystemIsOnGround());
 	systems.push_back(new SystemChase());
-	systems.push_back(new SystemGarvity());
+	// systems.push_back(new SystemGarvity());
 	systems.push_back(new SystemMove());
 
 	components.push_back(new Component(0, sizeof(glm::vec3)));
@@ -57,7 +57,7 @@ void ECS::printAll()
 void ECS::addEntity()
 {
 	Entity entity;
-	glm::vec3 tmp_pos(0, 0, 300);
+	glm::vec3 tmp_pos(0, 0, 0);
 	entity.addComponent(0, components[0]->addComponent(&tmp_pos));
 
 	glm::vec3 tmp_mov(0, 0, 0);
