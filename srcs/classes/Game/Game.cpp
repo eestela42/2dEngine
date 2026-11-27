@@ -142,7 +142,7 @@ Game::Game()
 			modelTextureIds[range.materialName] = TextureLoader::LoadTexture(range.texturePath).id;
 	}
 
-	model_VAO = new VertexArrayObject(
+	player_model_VAO = new VertexArrayObject(
 		new VertexBufferObject(model_mesh->dataStruct),
 		new ElementBufferObject(model_mesh->shapeAssemblyData),
 		shaderHandler->GetShader(model_mesh->hasTexture ? "model_texture" : "model"));
@@ -225,6 +225,7 @@ void Game::StartLoop() {
 	endThreads_mutex.unlock();
 	
 	std::cout << "Joining threads..." << std::endl;
+	ecsThread.join();
 	chunkThread.join();
 }
 
@@ -329,7 +330,7 @@ void Game::Loop() {
 		Shader::GetActiveShader()->Setmat4("view", view);
 		Shader::GetActiveShader()->Setmat4("proj", proj);
 	}
-	model_VAO->Bind();
+	player_model_VAO->Bind();
 	if (model_mesh->hasTexture)
 	{
 		for (const mesh_material_range &range : model_mesh->materialRanges)
@@ -343,8 +344,8 @@ void Game::Loop() {
 		}
 	}
 	else
-		glDrawElements(GL_TRIANGLES, static_cast<GLsizei>(model_VAO->GetIndicesSize()), GL_UNSIGNED_INT, nullptr);
-	model_VAO->Unbind();
+		glDrawElements(GL_TRIANGLES, static_cast<GLsizei>(player_model_VAO->GetIndicesSize()), GL_UNSIGNED_INT, nullptr);
+	player_model_VAO->Unbind();
 
 
 	shaderHandler->Use("entity");
@@ -403,17 +404,7 @@ void Game::setupECS()
 
 	mesh *mesh42 = new mesh("object3d/cube.obj");
 
-	t_vertexData dataStruct = {(u_char*)(mesh42->vertexes.data()), mesh42->vertexes.size() * (sizeof(glm::vec3) + 4 * sizeof(glm::vec4))};
-
-	std::vector<unsigned int>* indices = new std::vector<unsigned int>();
-	for (std::size_t i = 0; i < mesh42->triangles.size(); i++)
-	{
-		indices->push_back(mesh42->triangles[i].v[0]);
-		indices->push_back(mesh42->triangles[i].v[1]);
-		indices->push_back(mesh42->triangles[i].v[2]);
-	}
-
-	model_VAO = new VertexArrayObject(new VertexBufferObject(dataStruct), new ElementBufferObject(*indices), shaderHandler->GetShader("entity"));
+	model_VAO = new VertexArrayObject(new VertexBufferObject(mesh42->dataStruct), new ElementBufferObject(mesh42->shapeAssemblyData), shaderHandler->GetShader("entity"));
 	modelMatrices;
 	entityPos_mutex.lock();
     for (unsigned int i = 0; i < amount; i++)
@@ -517,7 +508,7 @@ void Game::manageVaoEntity()
 		glm::mat4 model = glm::mat4(1.0f);
 		glm::vec3 pos = interpolatedPos[i];
 
-		model = glm::translate(model, glm::vec3(pos.x, pos.z, pos.y));
+		model = glm::translate(model, glm::vec3(pos.x +0.5f, pos.z, pos.y + 0.5f));
 		modelMatrices[i] = model;
 	}
 	entityPos_mutex.unlock();

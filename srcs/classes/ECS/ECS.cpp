@@ -12,13 +12,19 @@ ECS::ECS(std::vector<std::vector<AChunk*>> 	&tabChunks, std::mutex &tabChunks_mu
 		endThread(endThread), 		endThread_mutex(endThread_mutex),
 		entityPos(entityPos), 		entityPos_mutex(entityPos_mutex)
 {
+	/*
+	Activate the system and components we want
+	*/
+	
 	// systems.push_back(new SystemGetChunk());
 	// systems.push_back(new SystemIsOnGround());
 	systems.push_back(new SystemChase());
 	// systems.push_back(new SystemGarvity());
 	systems.push_back(new SystemMove());
 
+	// position
 	components.push_back(new Component(0, sizeof(glm::vec3)));
+	//movement
 	components.push_back(new Component(1, sizeof(glm::vec3)));
 	*entityPos = components[0]->getComponents();
 }
@@ -106,6 +112,11 @@ void ECS::update()
 	int nbr = 0;
 	int nbrTick = 20;
 	int timeSleepToTick = 1000 / nbrTick;
+
+
+	/*
+	The loop runs while the thread is up
+	*/
 	endThread_mutex.lock();
 	while (!endThread)
 	{
@@ -120,7 +131,13 @@ void ECS::update()
 		if (PROFILER_ON)
 			Profiler::StartTracking("ECS cycle");
 		nbr++;
+
+		/*
+		This is where the logic happens
+		*/
 		cycle();
+		
+		
 		if (false && std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now() - begin).count() >= 1000)
 		{
 			std::cout << "ECS cycles : " << nbr << std::endl;
@@ -136,6 +153,11 @@ void ECS::update()
 
 }
 
+/*
+Get all the entities and data a system needs
+(different systems can be applied to only some entities
+and need different datas, for example may not need the chunks)
+*/
 void ECS::makeData(int i, std::vector<void*> &data, std::vector<int> &order, glm::vec3 &cp_playerPose,
 					std::vector<Component*> &vec_components, std::unordered_map<glm::ivec2, AChunk*,  IVec2Hash, IVec2Equal> &chunks_needed)
 {
@@ -189,7 +211,9 @@ void ECS::cycle()
 	std::vector<const char *> systemeNames = {"SystemGetChunk", "SystemIsOnGround", "SystemChase", "SystemGarvity", "SystemMove"};
 
 	
-
+	/*
+	child pornography player pos
+	*/
 	cp_playerPose = {cp_playerPose.x, cp_playerPose.z, cp_playerPose.y};
 	
 	int y = 0;
@@ -214,7 +238,7 @@ void ECS::cycle()
 			std::vector<int> order = getDataOrder(system_flag_compo, system_flag_info);
 
 			makeData(i, data, order, cp_playerPose, components, chunks_needed);
-			
+
 			system->apply(data);
 		}
 		if (PROFILER_ON)
