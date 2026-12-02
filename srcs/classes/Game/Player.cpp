@@ -12,11 +12,10 @@ Player::Player(Window *window, Camera &camera)
 {
 }
 
-bool Player::SetupChunks(std::vector<std::vector<AChunk*>> &tabChunks, std::mutex &tabChunks_mutex)
+void Player::SetupChunks(std::vector<std::vector<AChunk*>> &tabChunks, std::mutex &tabChunks_mutex)
 {
 	this->tabChunks = &tabChunks;
 	this->tabChunks_mutex = &tabChunks_mutex;
-	return true;
 }
 
 void Player::DrawUI()
@@ -27,7 +26,8 @@ void Player::DrawUI()
 	ImGui::SliderFloat("Movement speed", &speed, 0.01f, 0.5f, "%.2f");
 	ImGui::SliderFloat("Collision radius", &collisionRadius, 0.1f, 0.5f, "%.2f");
 	ImGui::Text("Position: (%.2f, %.2f, %.2f)", position.x, position.y, position.z);
-	if (ImGui::Button("Explosion (E)"))
+	ImGui::Text("Dash charges: %d", dashCharges);
+	if (ImGui::Button("Explosion test (immediate)"))
 		TriggerExplosion();
 	if (ImGui::Button("Toggle Auto Move (Q)"))
 		autoMove = !autoMove;
@@ -42,9 +42,9 @@ void Player::SendInput(const InputFrame &input)
 
 	const bool freeCamera = window->getCursorMode() == GLFW_CURSOR_DISABLED;
 	const float speedMultiplier = (keyState[KEY_SPRINT] & KEY_HOLD) ? 20.0f : 1.0f;
-	if (keyState[KEY_DELETE_MORE_BLOCK] & KEY_PRESS)
-		TriggerExplosion();
 	std::lock_guard<std::mutex> lock(positionMutex);
+	if (keyState[KEY_DELETE_MORE_BLOCK] & KEY_PRESS)
+		bombPlacementRequested = true;
 
 	if (!freeCamera)
 	{
@@ -86,6 +86,12 @@ void Player::SendInput(const InputFrame &input)
 			const float distance = speed * speedMultiplier * movementMagnitude;
 			moveWithCollision(direction, distance);
 		}
+
+		if ((keyState[KEY_DASH] & KEY_PRESS) && dashCharges > 0)
+		{
+			moveWithCollision(movementDirection, 2.0f, true);
+			--dashCharges;
+		}
 	}
 
 	position.y = 0.0f;
@@ -98,18 +104,73 @@ void Player::SendInput(const InputFrame &input)
 void Player::TriggerExplosion()
 {
 	std::lock_guard<std::mutex> lock(positionMutex);
-	explodeAtPosition();
+	explodeAtPosition(glm::ivec3(
+		static_cast<int>(std::floor(position.x)),
+		static_cast<int>(std::floor(position.y)),
+		static_cast<int>(std::floor(position.z))), 20);
 }
 
-void Player::explodeAtPosition()
+std::vector<glm::ivec3> Player::TriggerExplosionAt(
+	const glm::ivec3 &explosionPosition,
+	int explosionRadius)
 {
-	if (!tabChunks || !tabChunks_mutex)
-		return;
+	std::lock_guard<std::mutex> lock(positionMutex);
+	return explodeAtPosition(explosionPosition, explosionRadius);
+}
 
+void Player::GrantDashCharge()
+{
+	std::lock_guard<std::mutex> lock(positionMutex);
+	dashCharges = std::min(dashCharges + 1, 3);
+}
+
+int Player::GetDashCharges()
+{
+	std::lock_guard<std::mutex> lock(positionMutex);
+	return dashCharges;
+}
+
+bool Player::ConsumeBombPlacementRequest(glm::ivec3 &bombPosition)
+{
+	std::lock_guard<std::mutex> lock(positionMutex);
+	if (!bombPlacementRequested)
+		return false;
+
+	bombPlacementRequested = false;
 	const int centerX = static_cast<int>(std::floor(position.x));
 	const int centerZ = static_cast<int>(std::floor(position.z));
-	const int blockHeight = static_cast<int>(std::floor(position.y));
-	constexpr int explosionRadius = 20;
+	const float absDirectionX = std::abs(movementDirection.x);
+	const float absDirectionZ = std::abs(movementDirection.z);
+	if (absDirectionX > absDirectionZ)
+		bombPosition = glm::ivec3(
+			centerX + (movementDirection.x > 0.0f ? 1 : -1),
+			static_cast<int>(std::floor(position.y)),
+			centerZ);
+	else
+		bombPosition = glm::ivec3(
+			centerX,
+			static_cast<int>(std::floor(position.y)),
+			centerZ + (movementDirection.z > 0.0f ? 1 : -1));
+	return true;
+}
+
+bool Player::CanPlaceBombAt(const glm::ivec3 &bombPosition) const
+{
+	bool isFilled = false;
+	return tryGetBlockState(bombPosition, isFilled) && !isFilled;
+}
+
+std::vector<glm::ivec3> Player::explodeAtPosition(
+	const glm::ivec3 &explosionPosition,
+	int explosionRadius)
+{
+	std::vector<glm::ivec3> destroyedBlocks;
+	if (!tabChunks || !tabChunks_mutex)
+		return destroyedBlocks;
+
+	const int centerX = explosionPosition.x;
+	const int centerZ = explosionPosition.z;
+	const int blockHeight = explosionPosition.y;
 	const int chunkSizeX = static_cast<int>(AChunk::sizeX);
 	const int chunkSizeZ = static_cast<int>(AChunk::sizeY);
 
@@ -136,55 +197,67 @@ void Player::explodeAtPosition()
 			if (!chunk)
 				continue;
 
-			chunk->pubChangeBlock(
+			const bool blockDestroyed = chunk->pubChangeBlock(
 				blockX - chunkOriginX,
 				blockZ - chunkOriginZ,
 				blockHeight,
 				AIR);
+			if (blockDestroyed)
+				destroyedBlocks.emplace_back(blockX, blockHeight, blockZ);
 			{
 				std::lock_guard<std::mutex> lock(*tabChunks_mutex);
 				chunk->deleter();
 			}
 		}
 	}
+	return destroyedBlocks;
 }
 
 bool Player::isBlockFilled(int blockX, int blockZ, int blockHeight) const
 {
+	bool isFilled = false;
+	return tryGetBlockState(glm::ivec3(blockX, blockHeight, blockZ), isFilled) && isFilled;
+}
+
+bool Player::tryGetBlockState(const glm::ivec3 &position, bool &isFilled) const
+{
+	isFilled = false;
 	if (!tabChunks || !tabChunks_mutex
-		|| blockHeight < 0 || blockHeight >= static_cast<int>(AChunk::sizeZ))
+		|| position.y < 0 || position.y >= static_cast<int>(AChunk::sizeZ))
 		return false;
 
 	const int chunkX = static_cast<int>(std::floor(
-		static_cast<float>(blockX) / AChunk::sizeX));
+		static_cast<float>(position.x) / AChunk::sizeX));
 	const int chunkZ = static_cast<int>(std::floor(
-		static_cast<float>(blockZ) / AChunk::sizeY));
+		static_cast<float>(position.z) / AChunk::sizeY));
 	const int chunkOriginX = chunkX * static_cast<int>(AChunk::sizeX);
 	const int chunkOriginZ = chunkZ * static_cast<int>(AChunk::sizeY);
 
 	AChunk *chunk = getChunk(
 		*tabChunks,
 		*tabChunks_mutex,
-		glm::vec3(chunkOriginX, chunkOriginZ, blockHeight));
+		glm::vec3(chunkOriginX, chunkOriginZ, position.y));
 	if (!chunk)
 		return false;
 
-	const bool filled = chunk->pubIsFilled(
-		blockX - chunkOriginX,
-		blockZ - chunkOriginZ,
-		blockHeight);
+	isFilled = chunk->pubIsFilled(
+		position.x - chunkOriginX,
+		position.z - chunkOriginZ,
+		position.y);
 	{
 		std::lock_guard<std::mutex> lock(*tabChunks_mutex);
 		chunk->deleter();
 	}
-	return filled;
+	return true;
 }
 
 bool Player::findBlockingNormal(
 	const glm::vec3 &center,
 	const glm::vec3 &previousCenter,
 	const glm::vec2 &direction,
-	glm::vec2 &normal) const
+	glm::vec2 &normal,
+	const glm::ivec2 *ignoredBlock,
+	glm::ivec2 *blockingBlock) const
 {
 	const int blockHeight = static_cast<int>(std::floor(center.y));
 	const int minBlockX = static_cast<int>(std::floor(center.x - collisionRadius));
@@ -199,6 +272,9 @@ bool Player::findBlockingNormal(
 	{
 		for (int blockZ = minBlockZ; blockZ <= maxBlockZ; ++blockZ)
 		{
+			if (ignoredBlock && ignoredBlock->x == blockX && ignoredBlock->y == blockZ)
+				continue;
+
 			const float closestX = std::max(
 				static_cast<float>(blockX),
 				std::min(center.x, static_cast<float>(blockX + 1)));
@@ -257,6 +333,8 @@ bool Player::findBlockingNormal(
 			{
 				mostInward = intoWall;
 				normal = contactNormal;
+				if (blockingBlock)
+					*blockingBlock = glm::ivec2(blockX, blockZ);
 				foundBlockingBlock = true;
 			}
 		}
@@ -264,7 +342,10 @@ bool Player::findBlockingNormal(
 	return foundBlockingBlock;
 }
 
-void Player::moveWithCollision(const glm::vec3 &direction, float distance)
+void Player::moveWithCollision(
+	const glm::vec3 &direction,
+	float distance,
+	bool dashThroughOneBlock)
 {
 	const glm::vec2 horizontalDirection(direction.x, direction.z);
 	if (distance <= 0.000001f || glm::length(horizontalDirection) <= 0.000001f)
@@ -272,6 +353,8 @@ void Player::moveWithCollision(const glm::vec3 &direction, float distance)
 
 	const int steps = static_cast<int>(std::ceil(distance / (collisionRadius * 0.5f)));
 	const glm::vec2 step = glm::normalize(horizontalDirection) * distance / static_cast<float>(steps);
+	glm::ivec2 ignoredDashBlock(-1);
+	bool hasIgnoredDashBlock = false;
 
 	for (int i = 0; i < steps; ++i)
 	{
@@ -284,11 +367,25 @@ void Player::moveWithCollision(const glm::vec3 &direction, float distance)
 			if (allowedDistance <= 0.000001f)
 				break;
 			const glm::vec2 stepDirection = allowedStep / allowedDistance;
-			if (!enableColision || !findBlockingNormal(candidate, position, stepDirection, normal))
+			glm::ivec2 blockingBlock(-1);
+			if (!enableColision || !findBlockingNormal(
+				candidate,
+				position,
+				stepDirection,
+				normal,
+				hasIgnoredDashBlock ? &ignoredDashBlock : nullptr,
+				&blockingBlock))
 			{
 				position.x += allowedStep.x;
 				position.z += allowedStep.y;
 				break;
+			}
+
+			if (dashThroughOneBlock && !hasIgnoredDashBlock)
+			{
+				ignoredDashBlock = blockingBlock;
+				hasIgnoredDashBlock = true;
+				continue;
 			}
 
 			const float intoWall = glm::dot(allowedStep, normal);

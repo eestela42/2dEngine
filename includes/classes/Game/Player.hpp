@@ -20,22 +20,30 @@ public:
 	void SendInput(const InputFrame &input) override;
 	void DrawUI();
 	void TriggerExplosion();
+	std::vector<glm::ivec3> TriggerExplosionAt(const glm::ivec3 &position, int explosionRadius);
+	bool ConsumeBombPlacementRequest(glm::ivec3 &position);
+	bool CanPlaceBombAt(const glm::ivec3 &position) const;
+	void GrantDashCharge();
+	int GetDashCharges();
 	glm::vec3 &GetPosition();
 	glm::vec3 GetMovementDirection();
 	std::mutex &GetPositionMutex();
 
-	bool SetupChunks(std::vector<std::vector<AChunk*>> &tabChunks, std::mutex &tabChunks_mutex);
+	void SetupChunks(std::vector<std::vector<AChunk*>> &tabChunks, std::mutex &tabChunks_mutex);
 
 
 private:
-	void explodeAtPosition();
+	std::vector<glm::ivec3> explodeAtPosition(const glm::ivec3 &position, int explosionRadius);
+	bool tryGetBlockState(const glm::ivec3 &position, bool &isFilled) const;
 	bool isBlockFilled(int blockX, int blockZ, int blockHeight) const;
 	bool findBlockingNormal(
 		const glm::vec3 &center,
 		const glm::vec3 &previousCenter,
 		const glm::vec2 &direction,
-		glm::vec2 &normal) const;
-	void moveWithCollision(const glm::vec3 &direction, float distance);
+		glm::vec2 &normal,
+		const glm::ivec2 *ignoredBlock = nullptr,
+		glm::ivec2 *blockingBlock = nullptr) const;
+	void moveWithCollision(const glm::vec3 &direction, float distance, bool dashThroughOneBlock = false);
 
 	Window *window;
 	Camera &camera;
@@ -47,6 +55,8 @@ private:
 	std::mutex positionMutex;
 	bool autoMove = false;
 	bool enableColision = true;
+	bool bombPlacementRequested = false;
+	int dashCharges = 0;
 
 	//THIS IS TEMPORARY AND SHOULD BE PUT IN THE ECS
 	std::vector<std::vector<AChunk*>> *tabChunks = nullptr;

@@ -6,6 +6,7 @@
 #include <map>
 #include <chrono>
 #include <deque>
+#include <vector>
 
 #include <glm/gtc/matrix_transform.hpp>
 #include <glm/gtc/type_ptr.hpp>
@@ -16,6 +17,7 @@
 #include <classes/Game/InputHandler.hpp>
 #include <classes/Game/Camera.hpp>
 #include <classes/Game/Player.hpp>
+#include <classes/Game/BombManager.hpp>
 #include <classes/ShaderHandler.hpp>
 
 #include <classes/Texture/TextureLoader.hpp>
@@ -40,8 +42,6 @@ struct DrawInfo
 	size_t indices_size;
 	glm::ivec2 pos;
 };
-
-
 
 struct pair_hash {
     template <class T1, class T2>
@@ -90,6 +90,7 @@ private :
 
 	mesh *model_mesh;
 	std::map<std::string, unsigned int> modelTextureIds;
+	BombManager *bombManager = nullptr;
 	glm::vec3 modelRotation = glm::vec3(180.f, 0.0f, -90.0f);
 	float modelScale = 0.10f;
 	float modelGroundOffset = 0.0f;

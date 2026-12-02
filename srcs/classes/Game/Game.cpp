@@ -153,11 +153,12 @@ Game::Game()
 		new VertexBufferObject(model_mesh->dataStruct),
 		new ElementBufferObject(model_mesh->shapeAssemblyData),
 		shaderHandler->GetShader(model_mesh->hasTexture ? "model_texture" : "model"));
-
+	bombManager = new BombManager(*player, *shaderHandler);
 }
 
 Game::~Game() {
 	std::cout << "start game destructor" << std::endl;
+	delete bombManager;
 	ImGui_ImplOpenGL3_Shutdown();
 	ImGui_ImplGlfw_Shutdown();
 	ImGui::DestroyContext();
@@ -236,6 +237,12 @@ void Game::drawUI()
 }
 
 void Game::Loop() {
+	static auto previousFrameTime = std::chrono::steady_clock::now();
+	const auto currentFrameTime = std::chrono::steady_clock::now();
+	const float deltaTime = std::chrono::duration<float>(
+		currentFrameTime - previousFrameTime).count();
+	previousFrameTime = currentFrameTime;
+
 	ImGui_ImplOpenGL3_NewFrame();
 	ImGui_ImplGlfw_NewFrame();
 	ImGui::NewFrame();
@@ -246,8 +253,10 @@ void Game::Loop() {
 	// Render
 	ImGui::Render();
 
-	
+
 	inputHandler->HandleInput();
+	bombManager->Update(deltaTime);
+
 	const glm::vec3 playerPosition = player->GetPosition();
 	const glm::vec3 movementDirection = player->GetMovementDirection();
 
@@ -348,6 +357,7 @@ void Game::Loop() {
 		glDrawElements(GL_TRIANGLES, static_cast<GLsizei>(model_VAO->GetIndicesSize()), GL_UNSIGNED_INT, nullptr);
 	model_VAO->Unbind();
 
+	bombManager->Draw(view, proj);
 
 	shaderHandler->Use("entity");
 	if (Shader::GetActiveShader()) {
@@ -612,6 +622,7 @@ void Game::manageUI()
 	ImGui::Text("Seed: %ld", chunkInstanciator->getCurrentSeed());
 	ImGui::Text("Entities: %d", amount);
 	ImGui::Text("VAOs: %d", vao_counter);
+	bombManager->DrawUI();
 
 	if (ImGui::CollapsingHeader("Actions"))
 	{
@@ -658,7 +669,8 @@ void Game::manageUI()
 		ImGui::Text("Mouse wheel: Zoom along camera axis");
 		ImGui::Text("Space / Left Control: Zoom in / out (normal cursor); move up / down (free camera)");
 		ImGui::Text("Left Shift: Sprint");
-		ImGui::Text("E: Trigger explosion");
+		ImGui::Text("E: Place a bomb (explodes after 5 seconds)");
+		ImGui::Text("F: Use a collected dash charge");
 		ImGui::Text("Left ALT: Toggle free mouse");
 	}
 

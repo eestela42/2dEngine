@@ -30,10 +30,11 @@
 #define KEY_DISPLAY_INFO        18
 
 #define KEY_SWITCH_CURSOR_MODE	19
+#define KEY_DASH				20
 
 
 
-#define KEY_LAST				19
+#define KEY_LAST				20
 
 
 struct InputFrame {
