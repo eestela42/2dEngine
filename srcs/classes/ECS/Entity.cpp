@@ -31,6 +31,15 @@ void Entity::removeComponent(int type)
 	}
 }
 
+void Entity::shiftComponentOffset(int type, unsigned int removed_offset, unsigned int data_size)
+{
+	for (id &component : ids)
+	{
+		if (component.type == type && component.value > static_cast<int>(removed_offset))
+			component.value -= static_cast<int>(data_size);
+	}
+}
+
 bool Entity::hasComponent(int type)
 {
 	return flag_compo.test(type);

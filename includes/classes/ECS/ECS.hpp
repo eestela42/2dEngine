@@ -32,6 +32,8 @@ class ECS
 		std::vector<std::vector<AChunk*>> 	&tabChunks;
 		std::mutex 							&tabChunks_mutex;
 
+		bool systems_setup = false;
+
 		glm::vec3 							&playerPos;
 		std::mutex 							&playerPos_mutex;
 
@@ -51,12 +53,14 @@ class ECS
 		void addEntity();
 		void addEntity(int x, int y, int z);
 		void removeEntity(int index);
+		void setupSystems();
 
 		void update();
 		void cycle();
 
-		void makeData(int i, std::vector<void*> &data, std::vector<int> &order, glm::vec3 &cp_playerPose,
-			std::vector<Component*> &vec_components, std::unordered_map<glm::ivec2, AChunk*,  IVec2Hash, IVec2Equal> &chunks_needed);
+		void prepareData(ASystem &system, std::vector<void*> &data,
+			glm::vec3 &cp_playerPose,
+			std::unordered_map<glm::ivec2, AChunk*, IVec2Hash, IVec2Equal> &chunks_needed);
 
 		void printAll();
 

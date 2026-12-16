@@ -1,5 +1,6 @@
 #include <classes/ECS/Component.hpp>
 #include <iostream>
+#include <stdexcept>
 #include <glm/glm.hpp>
 
 Component::Component(unsigned int id, unsigned int data_size) : id(id), data_size(data_size)
@@ -37,8 +38,9 @@ unsigned int Component::addComponent(void* value)
 
 void Component::removeComponent(unsigned int index)
 {
-	// std::memcpy(values.data() + index * data_size, NULL, data_size); //zeroed
-	free_indices.push_back(index);
+	if (index > values.size() || data_size > values.size() - index)
+		throw std::out_of_range("Component::removeComponent index is out of range");
+	values.erase(values.begin() + index, values.begin() + index + data_size);
 }
 
 

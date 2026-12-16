@@ -399,6 +399,7 @@ void Game::setupECS()
 
 	for (int i = 0; i < amount; i++)
 		ecs->addEntity(player->GetPosition().x + std::rand() % 500 - 250, player->GetPosition().z + std::rand() % 500 - 250, 0);
+	ecs->setupSystems();
 	
 	modelMatrices.resize(amount);
 

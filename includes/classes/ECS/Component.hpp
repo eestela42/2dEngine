@@ -12,7 +12,6 @@ class Component
 		unsigned int id;
 		unsigned int data_size;
 		std::vector<unsigned char> values;
-		std::vector<unsigned int> free_indices;
 	
 	public :
 		Component(unsigned int id, unsigned int data_size);
@@ -20,6 +19,7 @@ class Component
 		
 		unsigned int addComponent(void* value);
 		void removeComponent(unsigned int index);
+		unsigned int getDataSize() const { return data_size; }
 		
 		void* getComponent(unsigned int index);
 		std::vector<unsigned char>* getComponents();
