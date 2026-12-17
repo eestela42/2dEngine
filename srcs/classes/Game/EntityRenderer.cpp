@@ -47,6 +47,17 @@ static const t_model_info	g_models[MODEL_COUNT] = {
 		{-4, 0, -2,		4, 12, 4,	0, 16,	1, 12},		// right leg
 		{0, 0, -2,		4, 12, 4,	0, 16,	-1, 12},	// left leg
 	}},
+	/* MODEL_BOMB */
+	{"textures/entity/bomb.png", 1.0f / 16, 2, {
+		{-4, 0, -4,		8, 8, 8,	0, 0,	0, 0},
+		{-1, 8, -1,		2, 3, 2,	0, 16,	0, 0},		// fuse
+	}},
+	/* MODEL_BLAST : a rough ball with a radius of 1 block */
+	{"textures/entity/blast.png", 1.0f / 8, 3, {
+		{-8, -5, -5,	16, 10, 10,	0, 0,	0, 0},
+		{-5, -8, -5,	10, 16, 10,	0, 0,	0, 0},
+		{-5, -5, -8,	10, 10, 16,	0, 0,	0, 0},
+	}},
 };
 
 /* origin is the bottom left corner of the face, right and up are its sides. The uv rect is in pixels. */

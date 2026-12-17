@@ -30,12 +30,17 @@ enum e_component
 	COMP_COLLIDER	= 1 << 3,	// blocked by the terrain
 	COMP_PUSH		= 1 << 4,	// pushed by the other entities
 	COMP_CHASE		= 1 << 5,
+	COMP_HEALTH		= 1 << 6,
+	COMP_BOMB		= 1 << 7,
+	COMP_LIFETIME	= 1 << 8,	// removed when the timer ends
 	COMP_RENDER		= 1 << 9
 };
 
 enum e_model
 {
 	MODEL_WALKER,
+	MODEL_BOMB,
+	MODEL_BLAST,
 	MODEL_COUNT
 };
 
@@ -68,6 +73,24 @@ typedef struct s_chase
 	glm::vec2	detour_dir;
 }	t_chase;
 
+typedef struct s_health
+{
+	float	hp;
+	float	hurt_time;		// > 0 : flashes red
+}	t_health;
+
+typedef struct s_bomb
+{
+	float	fuse;			// seconds left
+	float	radius;
+}	t_bomb;
+
+typedef struct s_lifetime
+{
+	float	left;
+	float	total;
+}	t_lifetime;
+
 typedef struct s_render
 {
 	int		model;
@@ -89,6 +112,7 @@ typedef struct s_terrain
 {
 	void	*ctx;
 	int		(*tile)(void *ctx, int x, int y);
+	void	(*break_tile)(void *ctx, int x, int y);
 }	t_terrain;
 
 /*** What the render thread sees ***/
@@ -119,6 +143,7 @@ typedef struct s_snapshot
 enum e_command
 {
 	CMD_WALKERS,
+	CMD_BOMB,
 	CMD_CLEAR
 };
 
@@ -145,6 +170,9 @@ typedef struct s_ecs
 	t_rotation	rotation[ECS_MAX_ENTITIES];
 	t_collider	collider[ECS_MAX_ENTITIES];
 	t_chase		chase[ECS_MAX_ENTITIES];
+	t_health	health[ECS_MAX_ENTITIES];
+	t_bomb		bomb[ECS_MAX_ENTITIES];
+	t_lifetime	lifetime[ECS_MAX_ENTITIES];
 	t_render	render[ECS_MAX_ENTITIES];
 	t_pose		prev_pose[ECS_MAX_ENTITIES];	// pose at the previous tick
 
@@ -175,6 +203,8 @@ void	ecs_stop(t_ecs *ecs);
 
 int		ecs_spawn(t_ecs *ecs, uint32_t mask, glm::vec2 pos);	// -1 if full
 int		ecs_spawn_walker(t_ecs *ecs, glm::vec2 pos);
+int		ecs_spawn_bomb(t_ecs *ecs, glm::vec2 pos, glm::vec2 velocity);
+int		ecs_spawn_blast(t_ecs *ecs, glm::vec2 pos, float radius);
 void	ecs_kill(t_ecs *ecs, int id);
 bool	ecs_has(const t_ecs *ecs, int id, uint32_t mask);
 int		ecs_count(const t_ecs *ecs, uint32_t mask);

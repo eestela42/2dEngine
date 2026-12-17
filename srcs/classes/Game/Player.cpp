@@ -19,6 +19,26 @@ bool Player::SetupChunks(std::vector<std::vector<AChunk*>> &tabChunks, std::mute
 	return true;
 }
 
+void Player::SetupECS(t_ecs *ecs)
+{
+	this->ecs = ecs;
+}
+
+/*
+Throw a bomb in front of the player. It is an entity, the ECS does the rest.
+*/
+void Player::DropBomb()
+{
+	if (!ecs)
+		return;
+	std::lock_guard<std::mutex> lock(positionMutex);
+	t_command command = t_command();
+	command.type = CMD_BOMB;
+	command.pos = glm::vec2(position.x, position.z);
+	command.dir = glm::vec2(movementDirection.x, movementDirection.z) * 14.0f;
+	ecs_send(ecs, command);
+}
+
 void Player::DrawUI()
 {
 	if (!ImGui::CollapsingHeader("Player"))
@@ -29,6 +49,8 @@ void Player::DrawUI()
 	ImGui::Text("Position: (%.2f, %.2f, %.2f)", position.x, position.y, position.z);
 	if (ImGui::Button("Explosion (E)"))
 		TriggerExplosion();
+	if (ImGui::Button("Throw bomb (B)"))
+		DropBomb();
 	if (ImGui::Button("Toggle Auto Move (Q)"))
 		autoMove = !autoMove;
 	if (ImGui::Button("Toggle Collision"))
@@ -44,6 +66,8 @@ void Player::SendInput(const InputFrame &input)
 	const float speedMultiplier = (keyState[KEY_SPRINT] & KEY_HOLD) ? 20.0f : 1.0f;
 	if (keyState[KEY_DELETE_MORE_BLOCK] & KEY_PRESS)
 		TriggerExplosion();
+	if (keyState[KEY_BOMB] & KEY_PRESS)
+		DropBomb();
 	std::lock_guard<std::mutex> lock(positionMutex);
 
 	if (!freeCamera)

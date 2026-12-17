@@ -51,9 +51,21 @@ static int	chunk_tile(void *ctx, int x, int y)
 	return chunk->pubIsFilled(mod_floor(x, size_x), mod_floor(y, size_y), 0) ? TILE_SOLID : TILE_EMPTY;
 }
 
+static void	chunk_break(void *ctx, int x, int y)
+{
+	t_chunk_map	*map = (t_chunk_map *)ctx;
+	const int	size_x = AChunk::sizeX;
+	const int	size_y = AChunk::sizeY;
+	std::lock_guard<std::mutex> lock(*map->mutex);
+
+	AChunk *chunk = find_chunk(*map->tab, floor_div(x, size_x), floor_div(y, size_y));
+	if (chunk)
+		chunk->pubChangeBlock(mod_floor(x, size_x), mod_floor(y, size_y), 0, AIR);
+}
+
 t_terrain	terrain_from_chunks(t_chunk_map *map)
 {
-	t_terrain terrain = {map, chunk_tile};
+	t_terrain terrain = {map, chunk_tile, chunk_break};
 
 	return terrain;
 }

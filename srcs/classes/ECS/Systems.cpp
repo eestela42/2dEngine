@@ -159,7 +159,7 @@ static void	sys_chase(t_ecs *ecs, const int *ids, int count)
 			dir = chase->detour_dir;
 		}
 
-		/* blend, so the speed does not jump */
+		/* blend, so the push of an explosion is not erased at once */
 		glm::vec2 *v = &ecs->velocity[id].v;
 		*v += (dir * chase->speed - *v) * glm::min(1.0f, 6 * ECS_DT);
 		if (dist > 0.001f)
@@ -272,10 +272,12 @@ static void	sys_push(t_ecs *ecs, const int *ids, int count)
 						push_pair(ecs, a, b);
 			}
 		}
-		/* the player is never pushed */
+		/* the player is never pushed, a bomb can be dropped at its feet */
 		for (int i = 0; i < count; i++)
 		{
 			const int id = ids[i];
+			if (ecs_has(ecs, id, COMP_BOMB))
+				continue;
 			const glm::vec2 push = overlap(ecs->player, ecs->position[id],
 				PLAYER_RADIUS + ecs->collider[id].radius, id);
 			if (push == glm::vec2(0))
@@ -299,6 +301,73 @@ static void	sys_rotate(t_ecs *ecs, const int *ids, int count)
 	}
 }
 
+static void	explode(t_ecs *ecs, int bomb)
+{
+	const glm::vec2	center = ecs->position[bomb];
+	const float		radius = ecs->bomb[bomb].radius;
+
+	ecs_kill(ecs, bomb);
+	ecs_spawn_blast(ecs, center, radius);
+
+	for (int x = floor_int(center.x - radius); x <= floor_int(center.x + radius); x++)
+		for (int y = floor_int(center.y - radius); y <= floor_int(center.y + radius); y++)
+			if (glm::length(glm::vec2(x + 0.5f, y + 0.5f) - center) <= radius)
+				ecs->terrain.break_tile(ecs->terrain.ctx, x, y);
+
+	for (int id = 0; id < ecs->end; id++)
+	{
+		if (!ecs_has(ecs, id, COMP_POSITION | COMP_VELOCITY))
+			continue;
+		const glm::vec2	diff = ecs->position[id] - center;
+		const float		dist = glm::length(diff);
+		if (dist >= radius)
+			continue;
+
+		const float power = 1 - dist / radius;			// 1 at the center, 0 at the edge
+		if (dist > 0.001f)
+			ecs->velocity[id].v += diff / dist * (4 + 12 * power);
+		if (ecs_has(ecs, id, COMP_BOMB))				// chain reaction
+			ecs->bomb[id].fuse = glm::min(ecs->bomb[id].fuse, 0.15f);
+		if (!ecs_has(ecs, id, COMP_HEALTH))
+			continue;
+		ecs->health[id].hp -= 200 * power;
+		ecs->health[id].hurt_time = 0.3f;
+	}
+}
+
+static void	sys_bomb(t_ecs *ecs, const int *ids, int count)
+{
+	for (int i = 0; i < count; i++)
+	{
+		const int id = ids[i];
+
+		ecs->rotation[id].target = ecs->rotation[id].yaw + glm::length(ecs->velocity[id].v) * ECS_DT;
+		ecs->rotation[id].turn_speed = 20;
+		ecs->bomb[id].fuse -= ECS_DT;
+		if (ecs->bomb[id].fuse <= 0)
+			explode(ecs, id);
+	}
+}
+
+/* Without hp, an entity loses its brain, falls and disappears */
+static void	sys_health(t_ecs *ecs, const int *ids, int count)
+{
+	for (int i = 0; i < count; i++)
+	{
+		const int id = ids[i];
+
+		if (ecs->health[id].hurt_time > 0)
+			ecs->health[id].hurt_time -= ECS_DT;
+		if (ecs->health[id].hp > 0)
+			continue;
+		ecs->mask[id] &= ~(COMP_HEALTH | COMP_CHASE | COMP_PUSH | COMP_ROTATION);
+		ecs->mask[id] |= COMP_LIFETIME;
+		ecs->health[id].hurt_time = 0;
+		ecs->lifetime[id].left = ecs->lifetime[id].total = 1;
+		ecs->velocity[id].drag = 4;
+	}
+}
+
 /* The legs follow the real speed : a blocked entity does not walk */
 static void	sys_animate(t_ecs *ecs, const int *ids, int count)
 {
@@ -313,12 +382,25 @@ static void	sys_animate(t_ecs *ecs, const int *ids, int count)
 	}
 }
 
+static void	sys_lifetime(t_ecs *ecs, const int *ids, int count)
+{
+	for (int i = 0; i < count; i++)
+	{
+		ecs->lifetime[ids[i]].left -= ECS_DT;
+		if (ecs->lifetime[ids[i]].left <= 0)
+			ecs_kill(ecs, ids[i]);
+	}
+}
+
 const t_system	g_systems[] = {
 	{"unstick",		COMP_POSITION | COMP_COLLIDER,								sys_unstick},
 	{"chase",		COMP_POSITION | COMP_VELOCITY | COMP_ROTATION | COMP_CHASE,	sys_chase},
 	{"move",		COMP_POSITION | COMP_VELOCITY | COMP_COLLIDER,				sys_move},
 	{"push",		COMP_POSITION | COMP_COLLIDER | COMP_PUSH,					sys_push},
+	{"bomb",		COMP_POSITION | COMP_BOMB,									sys_bomb},
 	{"rotate",		COMP_ROTATION,												sys_rotate},
+	{"health",		COMP_HEALTH,												sys_health},
 	{"animate",		COMP_VELOCITY | COMP_RENDER,								sys_animate},
+	{"lifetime",	COMP_LIFETIME,												sys_lifetime},
 };
 const int		g_system_count = sizeof(g_systems) / sizeof(g_systems[0]);

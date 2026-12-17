@@ -43,6 +43,9 @@ int	ecs_spawn(t_ecs *ecs, uint32_t mask, glm::vec2 pos)
 	ecs->rotation[id] = t_rotation();
 	ecs->collider[id] = t_collider();
 	ecs->chase[id] = t_chase();
+	ecs->health[id] = t_health();
+	ecs->bomb[id] = t_bomb();
+	ecs->lifetime[id] = t_lifetime();
 	ecs->render[id] = t_render();
 	ecs->render[id].scale = 1;
 	ecs->prev_pose[id] = ecs_pose(ecs, id);
@@ -52,7 +55,7 @@ int	ecs_spawn(t_ecs *ecs, uint32_t mask, glm::vec2 pos)
 int	ecs_spawn_walker(t_ecs *ecs, glm::vec2 pos)
 {
 	int id = ecs_spawn(ecs, COMP_POSITION | COMP_VELOCITY | COMP_ROTATION | COMP_COLLIDER
-		| COMP_PUSH | COMP_CHASE | COMP_RENDER, pos);
+		| COMP_PUSH | COMP_CHASE | COMP_HEALTH | COMP_RENDER, pos);
 	if (id < 0)
 		return -1;
 
@@ -61,8 +64,41 @@ int	ecs_spawn_walker(t_ecs *ecs, glm::vec2 pos)
 	ecs->rotation[id].turn_speed = 8;
 	ecs->collider[id].radius = 0.35f;
 	ecs->chase[id].speed = ecs_random(ecs, 2.5f, 4.0f);
+	ecs->health[id].hp = 100;
 	ecs->render[id].model = MODEL_WALKER;
 	ecs->render[id].phase = ecs_random(ecs, 0, 6);
+	ecs->prev_pose[id] = ecs_pose(ecs, id);
+	return id;
+}
+
+int	ecs_spawn_bomb(t_ecs *ecs, glm::vec2 pos, glm::vec2 velocity)
+{
+	int id = ecs_spawn(ecs, COMP_POSITION | COMP_VELOCITY | COMP_ROTATION | COMP_COLLIDER
+		| COMP_PUSH | COMP_BOMB | COMP_RENDER, pos);
+	if (id < 0)
+		return -1;
+
+	ecs->velocity[id].v = velocity;
+	ecs->velocity[id].drag = 2.5f;
+	ecs->collider[id].radius = 0.2f;
+	ecs->bomb[id].fuse = 2;
+	ecs->bomb[id].radius = 3.5f;
+	ecs->render[id].model = MODEL_BOMB;
+	ecs->prev_pose[id] = ecs_pose(ecs, id);
+	return id;
+}
+
+/* only the picture of the explosion */
+int	ecs_spawn_blast(t_ecs *ecs, glm::vec2 pos, float radius)
+{
+	int id = ecs_spawn(ecs, COMP_POSITION | COMP_LIFETIME | COMP_RENDER, pos);
+	if (id < 0)
+		return -1;
+
+	ecs->lifetime[id].left = ecs->lifetime[id].total = 0.5f;
+	ecs->rotation[id].yaw = ecs_random(ecs, 0, 6);
+	ecs->render[id].model = MODEL_BLAST;
+	ecs->render[id].scale = radius;
 	ecs->prev_pose[id] = ecs_pose(ecs, id);
 	return id;
 }
@@ -99,14 +135,36 @@ float	ecs_random(t_ecs *ecs, float min, float max)
 /* Everything the renderer needs to draw an entity right now */
 t_pose	ecs_pose(const t_ecs *ecs, int id)
 {
-	const t_render	*render = &ecs->render[id];
-	t_pose			pose = t_pose();
+	const t_render		*render = &ecs->render[id];
+	const t_lifetime	*lifetime = &ecs->lifetime[id];
+	t_pose				pose = t_pose();
 
 	pose.pos = ecs->position[id];
 	pose.yaw = ecs->rotation[id].yaw;
 	pose.phase = render->phase;
 	pose.swing = render->swing;
 	pose.scale = render->scale;
+	const float age = lifetime->total > 0 ? 1 - lifetime->left / lifetime->total : 0;
+
+	if (render->model == MODEL_WALKER)
+	{
+		pose.flash = ecs->health[id].hurt_time > 0 ? 1 : 0;
+		pose.tilt = glm::min(age * 2, 1.0f) * (float)M_PI_2;	// falls, then dissolves
+		pose.fade = glm::max(age * 2 - 1, 0.0f);
+	}
+	else if (render->model == MODEL_BOMB)
+	{
+		/* swells and blinks, faster and faster */
+		const float burnt = 1 / (0.25f + glm::max(ecs->bomb[id].fuse, 0.0f));
+		const float pulse = 0.5f + 0.5f * sinf(burnt * 12);
+		pose.scale = render->scale * (1 + 0.25f * pulse);
+		pose.flash = pulse * 0.8f;
+	}
+	else if (render->model == MODEL_BLAST)
+	{
+		pose.scale = render->scale * sqrtf(age);
+		pose.fade = age * age;
+	}
 	return pose;
 }
 
@@ -123,6 +181,9 @@ static void	run_command(t_ecs *ecs, const t_command *command)
 			const float dist = command->radius * sqrtf(ecs_random(ecs, 0.1f, 1));
 			ecs_spawn_walker(ecs, command->pos + dist * glm::vec2(cosf(angle), sinf(angle)));
 		}
+		break;
+	case CMD_BOMB:
+		ecs_spawn_bomb(ecs, command->pos, command->dir);
 		break;
 	case CMD_CLEAR:
 		for (int id = 0; id < ecs->end; id++)

@@ -384,6 +384,7 @@ void Game::setupECS()
 	chunkMap.mutex = &chunkInstanciator->getTabChunks_mutex();
 	ecs = ecs_create(terrain_from_chunks(&chunkMap));
 	entityRenderer = entity_renderer_create(shaderHandler->GetShader("entity"));
+	player->SetupECS(ecs);
 	spawnWalkers(spawnCount, 60);
 }
 
@@ -643,6 +644,7 @@ void Game::manageUI()
 		ImGui::Text("Space / Left Control: Zoom in / out (normal cursor); move up / down (free camera)");
 		ImGui::Text("Left Shift: Sprint");
 		ImGui::Text("E: Trigger explosion");
+		ImGui::Text("B: Throw a bomb");
 		ImGui::Text("Left ALT: Toggle free mouse");
 	}
 

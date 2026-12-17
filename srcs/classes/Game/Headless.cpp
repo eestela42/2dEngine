@@ -32,6 +32,7 @@ typedef struct s_headless
 
 	t_snapshot							snapshot;
 	int									bad_entities;
+	int									blasts;			// frames where an explosion is visible
 }	t_headless;
 
 /* A mesh that would make the GPU read outside of its buffers */
@@ -77,11 +78,12 @@ static void	check_entities(t_headless *h, t_ecs *ecs)
 	for (int i = 0; i < h->snapshot.count; i++)
 	{
 		const t_pose *pose = &h->snapshot.curr[i];
+		h->blasts += h->snapshot.model[i] == MODEL_BLAST;
 		h->bad_entities += !std::isfinite(pose->pos.x + pose->pos.y + pose->yaw);
 	}
 }
 
-/* Run in a square, an explosion every second */
+/* Run in a square, an explosion and a bomb every second */
 static void	play(Player *player, int frame)
 {
 	const int		keys[4] = {KEY_MOVE_FORWARD, KEY_MOVE_RIGHTWARD, KEY_MOVE_BACKWARD, KEY_MOVE_LEFTWARD};
@@ -92,6 +94,8 @@ static void	play(Player *player, int frame)
 	state[KEY_SPRINT] = KEY_HOLD;
 	if (frame % HEADLESS_FPS == HEADLESS_FPS / 2)
 		state[KEY_DELETE_MORE_BLOCK] = KEY_PRESS;
+	if (frame % HEADLESS_FPS == 0)
+		state[KEY_BOMB] = KEY_PRESS;
 	player->SendInput(input);
 }
 
@@ -126,6 +130,8 @@ int	headless_run(float seconds)
 	t_command	walkers = {CMD_WALKERS, HEADLESS_ENTITIES, glm::vec2(0), glm::vec2(0), 50};
 	ecs_send(ecs, walkers);
 
+	player.SetupECS(ecs);
+
 	std::thread	chunk_thread(&ChunkInstanciator::update, chunks);
 	std::thread	ecs_thread(ecs_run, ecs);
 
@@ -152,9 +158,9 @@ int	headless_run(float seconds)
 	take_meshes(&h);
 
 	const bool ok = h.meshes > 0 && h.bad_meshes == 0
-		&& h.snapshot.count >= HEADLESS_ENTITIES && h.bad_entities == 0;
-	printf("headless: %d frames, %d meshes (%d bad), %d removed, %d entities (%d bad) : %s\n",
-		frames, h.meshes, h.bad_meshes, h.removed, h.snapshot.count, h.bad_entities, ok ? "OK" : "FAILED");
+		&& (h.blasts > 0 || seconds < 4) && h.bad_entities == 0;
+	printf("headless: %d frames, %d meshes (%d bad), %d removed, %d entities (%d bad), %d blast frames : %s\n",
+		frames, h.meshes, h.bad_meshes, h.removed, h.snapshot.count, h.bad_entities, h.blasts, ok ? "OK" : "FAILED");
 	delete state;
 	return ok ? 0 : 1;
 }

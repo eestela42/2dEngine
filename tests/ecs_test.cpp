@@ -31,6 +31,12 @@ static int	map_tile(void *ctx, int x, int y)
 	return ((t_map *)ctx)->tiles[x + MAP_HALF][y + MAP_HALF];
 }
 
+static void	map_break(void *ctx, int x, int y)
+{
+	if (inside(x, y))
+		((t_map *)ctx)->tiles[x + MAP_HALF][y + MAP_HALF] = TILE_EMPTY;
+}
+
 static void	map_set(t_map *map, int x, int y, int tile)
 {
 	map->tiles[x + MAP_HALF][y + MAP_HALF] = (char)tile;
@@ -38,7 +44,7 @@ static void	map_set(t_map *map, int x, int y, int tile)
 
 static t_ecs	*new_ecs(t_map *map)
 {
-	t_terrain	terrain = {map, map_tile};
+	t_terrain	terrain = {map, map_tile, map_break};
 
 	memset(map, 0, sizeof(*map));
 	t_ecs *ecs = ecs_create(terrain);
@@ -89,6 +95,7 @@ static void	test_spawn_and_kill(t_map *map)
 		ecs_spawn(ecs, COMP_POSITION, glm::vec2(0));
 	CHECK(ecs_count(ecs, COMP_POSITION) == ECS_MAX_ENTITIES);
 	CHECK(ecs_spawn_walker(ecs, glm::vec2(0)) == -1);
+	CHECK(ecs_spawn_bomb(ecs, glm::vec2(0), glm::vec2(0)) == -1);
 	ecs_free(ecs);
 }
 
@@ -238,6 +245,35 @@ static void	test_crowd(t_map *map)
 	ecs_free(ecs);
 }
 
+static void	test_bomb(t_map *map)
+{
+	t_ecs *ecs = new_ecs(map);
+	map_set(map, 2, 0, TILE_SOLID);
+	map_set(map, 12, 0, TILE_SOLID);
+	int bomb = ecs_spawn_bomb(ecs, glm::vec2(0.5f), glm::vec2(0));
+	int chained = ecs_spawn_bomb(ecs, glm::vec2(0.5f, 3), glm::vec2(0));
+	ecs->bomb[chained].fuse = 100;
+	int near_id = ecs_spawn_walker(ecs, glm::vec2(1.2f, 0.5f));
+	int far_id = ecs_spawn_walker(ecs, glm::vec2(-12.5f, 0.5f));
+	ecs->chase[near_id].speed = ecs->chase[far_id].speed = 0;
+	ecs->bomb[bomb].fuse = 0.5f;
+
+	ticks(ecs, 9);
+	CHECK(map_tile(map, 2, 0) == TILE_SOLID);
+	CHECK(ecs_has(ecs, bomb, COMP_BOMB));
+	ticks(ecs, 2);
+	CHECK(map_tile(map, 2, 0) == TILE_EMPTY);
+	CHECK(map_tile(map, 12, 0) == TILE_SOLID);
+	CHECK(!ecs_has(ecs, bomb, COMP_BOMB));
+	CHECK(!ecs_has(ecs, near_id, COMP_HEALTH));			// dying
+	CHECK(ecs_has(ecs, near_id, COMP_LIFETIME));
+	CHECK(ecs_has(ecs, far_id, COMP_HEALTH) && ecs->health[far_id].hp == 100);
+	ticks(ecs, 2 * ECS_TICK_RATE);
+	CHECK(ecs_count(ecs, COMP_BOMB) == 0);				// chain reaction
+	CHECK(ecs_count(ecs, COMP_POSITION) == 1);			// only far_id, no leftovers
+	ecs_free(ecs);
+}
+
 static void	test_commands_and_snapshot(t_map *map)
 {
 	t_ecs		*ecs = new_ecs(map);
@@ -248,6 +284,9 @@ static void	test_commands_and_snapshot(t_map *map)
 	CHECK(ecs_send(ecs, walkers));
 	for (int i = 0; i < 300; i++)
 	{
+		t_command bomb = {CMD_BOMB, 1, glm::vec2(0.5f), glm::vec2(1, 0), 0};
+		if (i % 60 == 0)
+			ecs_send(ecs, bomb);
 		ecs_set_player(ecs, glm::vec2(i * 0.01f, 0));
 		float blend = ecs_read_snapshot(ecs, snapshot);
 		CHECK(blend >= 0 && blend <= 1);
@@ -279,6 +318,7 @@ int	main()
 		{"entities collide", test_entities_collide},
 		{"chase", test_chase},
 		{"crowd", test_crowd},
+		{"bomb", test_bomb},
 		{"commands and snapshot", test_commands_and_snapshot},
 	};
 	t_map	*map = new t_map();
