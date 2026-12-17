@@ -155,9 +155,21 @@ test:
 	@$(CC) -std=c++17 -g3 -Wall -Wextra -Iincludes $(TEST_FLAGS) $(TEST_FILES) -o $(TEST_NAME) -lpthread
 	@./$(TEST_NAME)
 
+# The real rendering, on the CPU and in memory : no window, no GPU.
+# The frames are saved in $(FRAMES). OFF_FLAGS="$(sanitize)" to check the memory.
+FRAMES = $(OBJS_DIR)/frames
+OFF_FLAGS =
+OFF_NAME = $(OBJS_DIR)/offscreen
+
+offscreen: $(CPP_OBJS) $(C_OBJS)
+	@mkdir -p $(FRAMES)
+	@$(CC) $(CFLAGS) $(OFF_FLAGS) tests/offscreen_glfw.cpp $(if $(OFF_FLAGS),$(CPP_FILES) $(C_FILES),$(CPP_OBJS) $(C_OBJS)) \
+		$(IMGUI_FILES) -MF /dev/null -o $(OFF_NAME) -Llibs -lEGL -llmdb -lX11 -ldl -lpthread
+	@OFFSCREEN_DIR=$(FRAMES) ./$(OFF_NAME)
+
 .SILENT:
 		all
 
-.PHONY: all clean fclean re headless test
+.PHONY: all clean fclean re headless test offscreen
 
 -include $(DEP_FILES)
