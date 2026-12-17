@@ -194,6 +194,7 @@ static void	test_chase(t_map *map)
 	int id = ecs_spawn_walker(ecs, glm::vec2(0.5f));
 	ticks(ecs, 10);
 	CHECK(fabsf(ecs->rotation[id].yaw - (float)M_PI_2) < 0.05f);	// looks at +x
+	CHECK(ecs->render[id].swing > 0.5f && ecs->render[id].phase != 0);
 	ticks(ecs, 12 * ECS_TICK_RATE);
 	float dist = glm::length(ecs->position[id] - glm::vec2(10.5f, 0.5f));
 	CHECK(dist < 1.0f);

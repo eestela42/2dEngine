@@ -299,11 +299,26 @@ static void	sys_rotate(t_ecs *ecs, const int *ids, int count)
 	}
 }
 
+/* The legs follow the real speed : a blocked entity does not walk */
+static void	sys_animate(t_ecs *ecs, const int *ids, int count)
+{
+	for (int i = 0; i < count; i++)
+	{
+		t_render	*render = &ecs->render[ids[i]];
+		const float	speed = glm::length(ecs->velocity[ids[i]].v);
+		const float	swing = glm::min(1.0f, speed / 2.5f);
+
+		render->swing += (swing - render->swing) * glm::min(1.0f, 8 * ECS_DT);
+		render->phase = wrap_angle(render->phase + glm::min(speed, 5.0f) * 4.2f * ECS_DT);
+	}
+}
+
 const t_system	g_systems[] = {
 	{"unstick",		COMP_POSITION | COMP_COLLIDER,								sys_unstick},
 	{"chase",		COMP_POSITION | COMP_VELOCITY | COMP_ROTATION | COMP_CHASE,	sys_chase},
 	{"move",		COMP_POSITION | COMP_VELOCITY | COMP_COLLIDER,				sys_move},
 	{"push",		COMP_POSITION | COMP_COLLIDER | COMP_PUSH,					sys_push},
 	{"rotate",		COMP_ROTATION,												sys_rotate},
+	{"animate",		COMP_VELOCITY | COMP_RENDER,								sys_animate},
 };
 const int		g_system_count = sizeof(g_systems) / sizeof(g_systems[0]);

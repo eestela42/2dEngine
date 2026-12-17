@@ -29,6 +29,7 @@
 
 #include <classes/ECS/ECS.hpp>
 #include <classes/ECS/Terrain.hpp>
+#include <classes/Game/EntityRenderer.hpp>
 
 #include <thread>
 
@@ -57,15 +58,6 @@ class Game
 {
 	VertexArrayObject *player_model_VAO;
 
-	//tmp for ECS
-	unsigned int buffer;
-	VertexArrayObject *model_VAO;
-	int amount = 100;
-
-	std::vector<glm::mat4> modelMatrices;
-	t_snapshot snapshot;
-
-
 private :
 
 	Window *window;
@@ -81,6 +73,9 @@ private :
 
 	t_chunk_map chunkMap;
 	t_ecs *ecs;
+	t_entity_renderer *entityRenderer;
+	int spawnCount = 100;
+
 	bool casse_block = false;
 	
 	//config
@@ -120,8 +115,7 @@ private :
 	void draw();
 
 	void setupECS();
-	void manageVaoEntity();
-	void drawEntity();
+	void spawnWalkers(int count, float radius);
 
 	void setupUI();
 	void manageUI();

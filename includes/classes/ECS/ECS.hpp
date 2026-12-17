@@ -29,7 +29,14 @@ enum e_component
 	COMP_ROTATION	= 1 << 2,
 	COMP_COLLIDER	= 1 << 3,	// blocked by the terrain
 	COMP_PUSH		= 1 << 4,	// pushed by the other entities
-	COMP_CHASE		= 1 << 5
+	COMP_CHASE		= 1 << 5,
+	COMP_RENDER		= 1 << 9
+};
+
+enum e_model
+{
+	MODEL_WALKER,
+	MODEL_COUNT
 };
 
 /*** Components ***/
@@ -61,6 +68,14 @@ typedef struct s_chase
 	glm::vec2	detour_dir;
 }	t_chase;
 
+typedef struct s_render
+{
+	int		model;
+	float	scale;
+	float	phase;			// walk cycle, radians
+	float	swing;			// limb amplitude, 0..1
+}	t_render;
+
 /*** Terrain, given by the game (or by the tests) ***/
 
 enum e_tile
@@ -82,12 +97,19 @@ typedef struct s_pose
 {
 	glm::vec2	pos;
 	float		yaw;
+	float		phase;
+	float		swing;
+	float		scale;
+	float		tilt;		// falling body, radians
+	float		flash;		// 0..1
+	float		fade;		// 0 = visible, 1 = dissolved
 }	t_pose;
 
 typedef struct s_snapshot
 {
 	int										count;
 	std::chrono::steady_clock::time_point	time;
+	int										model[ECS_MAX_ENTITIES];
 	t_pose									prev[ECS_MAX_ENTITIES];
 	t_pose									curr[ECS_MAX_ENTITIES];
 }	t_snapshot;
@@ -123,6 +145,7 @@ typedef struct s_ecs
 	t_rotation	rotation[ECS_MAX_ENTITIES];
 	t_collider	collider[ECS_MAX_ENTITIES];
 	t_chase		chase[ECS_MAX_ENTITIES];
+	t_render	render[ECS_MAX_ENTITIES];
 	t_pose		prev_pose[ECS_MAX_ENTITIES];	// pose at the previous tick
 
 	int			ids[ECS_MAX_ENTITIES];			// entities of the running system

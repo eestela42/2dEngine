@@ -43,6 +43,8 @@ int	ecs_spawn(t_ecs *ecs, uint32_t mask, glm::vec2 pos)
 	ecs->rotation[id] = t_rotation();
 	ecs->collider[id] = t_collider();
 	ecs->chase[id] = t_chase();
+	ecs->render[id] = t_render();
+	ecs->render[id].scale = 1;
 	ecs->prev_pose[id] = ecs_pose(ecs, id);
 	return id;
 }
@@ -50,7 +52,7 @@ int	ecs_spawn(t_ecs *ecs, uint32_t mask, glm::vec2 pos)
 int	ecs_spawn_walker(t_ecs *ecs, glm::vec2 pos)
 {
 	int id = ecs_spawn(ecs, COMP_POSITION | COMP_VELOCITY | COMP_ROTATION | COMP_COLLIDER
-		| COMP_PUSH | COMP_CHASE, pos);
+		| COMP_PUSH | COMP_CHASE | COMP_RENDER, pos);
 	if (id < 0)
 		return -1;
 
@@ -59,6 +61,8 @@ int	ecs_spawn_walker(t_ecs *ecs, glm::vec2 pos)
 	ecs->rotation[id].turn_speed = 8;
 	ecs->collider[id].radius = 0.35f;
 	ecs->chase[id].speed = ecs_random(ecs, 2.5f, 4.0f);
+	ecs->render[id].model = MODEL_WALKER;
+	ecs->render[id].phase = ecs_random(ecs, 0, 6);
 	ecs->prev_pose[id] = ecs_pose(ecs, id);
 	return id;
 }
@@ -95,10 +99,14 @@ float	ecs_random(t_ecs *ecs, float min, float max)
 /* Everything the renderer needs to draw an entity right now */
 t_pose	ecs_pose(const t_ecs *ecs, int id)
 {
-	t_pose pose = t_pose();
+	const t_render	*render = &ecs->render[id];
+	t_pose			pose = t_pose();
 
 	pose.pos = ecs->position[id];
 	pose.yaw = ecs->rotation[id].yaw;
+	pose.phase = render->phase;
+	pose.swing = render->swing;
+	pose.scale = render->scale;
 	return pose;
 }
 
@@ -171,9 +179,10 @@ static void	write_snapshot(t_ecs *ecs)
 	snapshot->count = 0;
 	for (int id = 0; id < ecs->end; id++)
 	{
-		if (!ecs_has(ecs, id, COMP_POSITION))
+		if (!ecs_has(ecs, id, COMP_POSITION | COMP_RENDER))
 			continue;
 		const int i = snapshot->count++;
+		snapshot->model[i] = ecs->render[id].model;
 		snapshot->prev[i] = ecs->prev_pose[id];
 		snapshot->curr[i] = ecs_pose(ecs, id);
 	}
@@ -252,6 +261,7 @@ float	ecs_read_snapshot(t_ecs *ecs, t_snapshot *out)
 	ecs->mutex.lock();
 	out->count = in->count;
 	out->time = in->time;
+	std::copy(in->model, in->model + in->count, out->model);
 	std::copy(in->prev, in->prev + in->count, out->prev);
 	std::copy(in->curr, in->curr + in->count, out->curr);
 	ecs->mutex.unlock();
