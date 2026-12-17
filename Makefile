@@ -124,9 +124,28 @@ fclean: clean
 
 re: fclean all
 
+################################################################################
+#                                   Headless                                   #
+################################################################################
+
+# No window and no OpenGL : checks that the world runs.
+# SAN=address or SAN=thread builds it apart, with the sanitizer.
+TIME = 10
+SAN =
+
+ifeq ($(SAN),)
+headless: $(NAME)
+	@./$(NAME) --headless $(TIME)
+else
+headless:
+	@$(MAKE) --no-print-directory NAME=$(OBJS_DIR)/headless-$(SAN) OBJS_DIR=$(OBJS_DIR)/$(SAN) \
+		CFLAGS="$(CFLAGS) -O1 -fsanitize=$(SAN) -fno-omit-frame-pointer" $(OBJS_DIR)/headless-$(SAN)
+	@./$(OBJS_DIR)/headless-$(SAN) --headless $(TIME)
+endif
+
 .SILENT:
 		all
 
-.PHONY: all clean fclean re
+.PHONY: all clean fclean re headless
 
 -include $(DEP_FILES)

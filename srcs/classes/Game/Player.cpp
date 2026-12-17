@@ -40,7 +40,7 @@ void Player::SendInput(const InputFrame &input)
 {
 	const unsigned char *keyState = input.keyState;
 
-	const bool freeCamera = window->getCursorMode() == GLFW_CURSOR_DISABLED;
+	const bool freeCamera = window && window->getCursorMode() == GLFW_CURSOR_DISABLED; // no window in headless
 	const float speedMultiplier = (keyState[KEY_SPRINT] & KEY_HOLD) ? 20.0f : 1.0f;
 	if (keyState[KEY_DELETE_MORE_BLOCK] & KEY_PRESS)
 		TriggerExplosion();
