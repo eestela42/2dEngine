@@ -2,6 +2,7 @@
 
 #define ACHUNK_HPP
 
+#include <atomic>
 #include <iostream>
 #include <vector>
 #include <glm/glm.hpp>
@@ -49,7 +50,11 @@ class AChunk {
 
 protected :
 
-	u_int sharedHolder = 1;
+	/*
+	Atomic : a borrower can give the chunk back from any thread, without tabChunks_mutex.
+	Borrowing still needs that mutex, the tab's own reference keeps the chunk alive meanwhile.
+	*/
+	std::atomic<u_int> sharedHolder{1};
 
 private:
 	
@@ -66,7 +71,7 @@ private:
 	bool isCompiled = false;
 	bool toUpdate = false;
 
-	s_neighbours neighbours;
+	s_neighbours neighbours = {NULL, NULL, NULL, NULL};
 
 
 	virtual void privGenerate(u_char *data) = 0;
@@ -136,6 +141,7 @@ public :
 	s_neighbours getNeighbours();
 	void setNeighbours(s_neighbours neighbours);
 	void setNeighbour(int direction, AChunk* chunk);
+	void unlinkNeighbours();
 
 };
 

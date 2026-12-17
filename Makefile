@@ -140,7 +140,7 @@ else
 headless:
 	@$(MAKE) --no-print-directory NAME=$(OBJS_DIR)/headless-$(SAN) OBJS_DIR=$(OBJS_DIR)/$(SAN) \
 		CFLAGS="$(CFLAGS) -O1 -fsanitize=$(SAN) -fno-omit-frame-pointer" $(OBJS_DIR)/headless-$(SAN)
-	@./$(OBJS_DIR)/headless-$(SAN) --headless $(TIME)
+	@setarch -R ./$(OBJS_DIR)/headless-$(SAN) --headless $(TIME)	# -R : TSan needs fixed addresses
 endif
 
 .SILENT:

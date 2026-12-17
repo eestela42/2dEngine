@@ -12,10 +12,8 @@ ChunkClassic::~ChunkClassic()
 
 void ChunkClassic::deleter()
 {
-	if (this->sharedHolder == 1)
+	if (--sharedHolder == 0)
 		delete this;
-	else
-		this->sharedHolder--;
 }
 
 //NORD SUD EST OUEST HAUT BAS

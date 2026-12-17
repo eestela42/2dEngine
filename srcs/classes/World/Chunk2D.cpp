@@ -23,10 +23,8 @@ This allows neighbour or instanciator cleanup to share ownership safely.
 */
 void Chunk2D::deleter()
 {
-	if (this->sharedHolder == 1)
+	if (--sharedHolder == 0)
 		delete this;
-	else
-		this->sharedHolder--;
 }
 
 

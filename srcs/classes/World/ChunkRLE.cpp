@@ -16,10 +16,8 @@ ChunkRLE::~ChunkRLE()
 
 void ChunkRLE::deleter()
 {
-	if (this->sharedHolder == 1)
+	if (--sharedHolder == 0)
 		delete this;
-	else
-		this->sharedHolder--;
 }
 
 

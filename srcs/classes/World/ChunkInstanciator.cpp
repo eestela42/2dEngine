@@ -83,6 +83,10 @@ bool ChunkInstanciator::compileChunksWithNeighbours(AChunk *chunk, s_neighbours 
 		|| neighbours.west->getPos() != chunkPos + glm::ivec2(-1, 0))
 			return false;
 
+	/*
+	Before the compilation : a block changed during or after it will trigger a new one
+	*/
+	chunk->setToUpdate(false);
 	chunk->pubCompile();
 
 	const t_vbo_data vertexData = chunk->pubGetPtrVertices();
@@ -110,7 +114,6 @@ bool ChunkInstanciator::compileChunksWithNeighbours(AChunk *chunk, s_neighbours 
 	info.release();
 
 	chunk->setIsCompiled(true);
-	chunk->setToUpdate(false);
 
 	return true;
 
@@ -214,6 +217,7 @@ void ChunkInstanciator::deleteBadChunk(glm::ivec2 chunkTabPos)
 	if (tabChunks[chunkTabPos.x][chunkTabPos.y]->getIsGeneratedMutex())
 	{
 		tabChunks_mutex.lock();
+		tabChunks[chunkTabPos.x][chunkTabPos.y]->unlinkNeighbours();
 		tabChunks[chunkTabPos.x][chunkTabPos.y]->deleter();	
 		tabChunks[chunkTabPos.x][chunkTabPos.y] = NULL;
 		tabChunks_mutex.unlock();
@@ -231,7 +235,11 @@ void ChunkInstanciator::createGoodChunk(glm::ivec2 chunkPos, glm::ivec2 chunkTab
 	
 	if (!tabChunks[chunkTabPos.x][chunkTabPos.y] || tabChunks[chunkTabPos.x][chunkTabPos.y]->getIsGeneratedMutex() == false)
 	{
-		tabChunks[chunkTabPos.x][chunkTabPos.y] = new Chunk2D(chunkPos.x, chunkPos.y, 0);
+		AChunk *newChunk = new Chunk2D(chunkPos.x, chunkPos.y, 0);
+		{
+			std::lock_guard<std::mutex> lock(tabChunks_mutex);
+			tabChunks[chunkTabPos.x][chunkTabPos.y] = newChunk;
+		}
 		// tabChunks[chunkTabPos.x][chunkTabPos.y] = new Chunk2D(chunkPos.x, chunkPos.y, 0);
 		setChunkNeighbours(tabChunks[chunkTabPos.x][chunkTabPos.y], getNeighbours(chunkTabPos, chunkPos));
 		tabChunks[chunkTabPos.x][chunkTabPos.y]->pubGenerate(generator.generator(chunkPos));
@@ -421,6 +429,11 @@ void ChunkInstanciator::deleteAllChunks()
 			}
 		}
 	}
+
+	/*
+	The player and the ECS read the tab from other threads
+	*/
+	std::lock_guard<std::mutex> lock(tabChunks_mutex);
 	tabChunks.clear();
 	tabChunks.resize((size_tab), std::vector<AChunk*>());
 
@@ -443,8 +456,8 @@ void ChunkInstanciator::changeSeed(long int seed)
 	setKeepUpdating(false); 
 	
 	_currentSeed = seed;
+	_updateMutex.lock();	// the chunk thread is reading the noise
 	ChunkGenerator::initNoise(_currentSeed);
-	_updateMutex.lock();
 	deleteAllChunks();
 	_updateMutex.unlock();
 	setKeepUpdating(true);

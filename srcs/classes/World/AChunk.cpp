@@ -17,11 +17,16 @@ AChunk::AChunk(int x, int y, int z) : posX(x), posY(y), posZ(z)
 {
 }
 
-/*
-Disconnect this chunk from all neighbouring chunks before it is destroyed.
-This prevents a neighbour from keeping a dangling pointer to this object.
-*/
 AChunk::~AChunk()
+{
+}
+
+/*
+Disconnect this chunk from all neighbouring chunks, when it leaves the tab.
+Not done in the destructor : the last holder can be another thread,
+at a moment when the neighbours are already deleted.
+*/
+void AChunk::unlinkNeighbours()
 {
 	if (neighbours.north)
 		neighbours.north->setNeighbour(NEIGHB_SOUTH, NULL);
@@ -31,9 +36,8 @@ AChunk::~AChunk()
 		neighbours.east->setNeighbour(NEIGHB_WEST, NULL);
 	if (neighbours.west)
 		neighbours.west->setNeighbour(NEIGHB_EAST, NULL);
+	setNeighbours({NULL, NULL, NULL, NULL});
 }
-
-
 
 /*
 Generate the chunk through the concrete implementation while protecting its state
