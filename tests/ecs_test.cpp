@@ -1,0 +1,293 @@
+/*
+Headless tests of the ECS : make test
+*/
+#include <classes/ECS/ECS.hpp>
+#include <cmath>
+#include <cstdio>
+#include <cstring>
+#include <thread>
+
+static int	g_failed = 0;
+
+#define CHECK(test) do { if (!(test)) { \
+	printf("  FAIL %s:%d  %s\n", __FILE__, __LINE__, #test); g_failed++; } } while (0)
+
+#define MAP_HALF 32
+
+typedef struct s_map
+{
+	char	tiles[MAP_HALF * 2][MAP_HALF * 2];
+}	t_map;
+
+static bool	inside(int x, int y)
+{
+	return x >= -MAP_HALF && x < MAP_HALF && y >= -MAP_HALF && y < MAP_HALF;
+}
+
+static int	map_tile(void *ctx, int x, int y)
+{
+	if (!inside(x, y))
+		return TILE_UNLOADED;
+	return ((t_map *)ctx)->tiles[x + MAP_HALF][y + MAP_HALF];
+}
+
+static void	map_set(t_map *map, int x, int y, int tile)
+{
+	map->tiles[x + MAP_HALF][y + MAP_HALF] = (char)tile;
+}
+
+static t_ecs	*new_ecs(t_map *map)
+{
+	t_terrain	terrain = {map, map_tile};
+
+	memset(map, 0, sizeof(*map));
+	t_ecs *ecs = ecs_create(terrain);
+	ecs_set_player(ecs, glm::vec2(1000, 1000));
+	return ecs;
+}
+
+static void	ticks(t_ecs *ecs, int count)
+{
+	while (count-- > 0)
+		ecs_tick(ecs);
+}
+
+static bool	in_wall(t_map *map, glm::vec2 p, float r)
+{
+	const float e = 0.01f;
+	for (int x = (int)floorf(p.x - r + e); x <= (int)floorf(p.x + r - e); x++)
+		for (int y = (int)floorf(p.y - r + e); y <= (int)floorf(p.y + r - e); y++)
+			if (map_tile(map, x, y) == TILE_SOLID)
+				return true;
+	return false;
+}
+
+/* a box without a brain */
+static int	spawn_box(t_ecs *ecs, glm::vec2 pos, glm::vec2 velocity)
+{
+	int id = ecs_spawn(ecs, COMP_POSITION | COMP_VELOCITY | COMP_COLLIDER, pos);
+	ecs->collider[id].radius = 0.35f;
+	ecs->velocity[id].v = velocity;
+	return id;
+}
+
+static void	test_spawn_and_kill(t_map *map)
+{
+	t_ecs *ecs = new_ecs(map);
+	int a = ecs_spawn_walker(ecs, glm::vec2(0.5f));
+	int b = ecs_spawn_walker(ecs, glm::vec2(5.5f));
+	int c = ecs_spawn_walker(ecs, glm::vec2(9.5f));
+	CHECK(ecs_count(ecs, COMP_CHASE) == 3);
+	ecs_kill(ecs, b);
+	ecs_kill(ecs, b);
+	ticks(ecs, 1);
+	CHECK(ecs_count(ecs, COMP_CHASE) == 2);
+	CHECK(ecs_has(ecs, a, COMP_CHASE) && ecs_has(ecs, c, COMP_CHASE));
+	CHECK(ecs_spawn_walker(ecs, glm::vec2(3.5f)) == b);
+	CHECK(ecs_spawn_walker(ecs, glm::vec2(4.5f)) == 3);
+	for (int i = 0; i < ECS_MAX_ENTITIES + 10; i++)
+		ecs_spawn(ecs, COMP_POSITION, glm::vec2(0));
+	CHECK(ecs_count(ecs, COMP_POSITION) == ECS_MAX_ENTITIES);
+	CHECK(ecs_spawn_walker(ecs, glm::vec2(0)) == -1);
+	ecs_free(ecs);
+}
+
+static void	test_move(t_map *map)
+{
+	t_ecs *ecs = new_ecs(map);
+	int id = spawn_box(ecs, glm::vec2(0.5f), glm::vec2(2, -1));
+	ticks(ecs, ECS_TICK_RATE);
+	CHECK(fabsf(ecs->position[id].x - 2.5f) < 0.01f);
+	CHECK(fabsf(ecs->position[id].y + 0.5f) < 0.01f);
+	ecs_free(ecs);
+}
+
+/* every direction, normal and very high speed, positive and negative coordinates */
+static void	test_terrain(t_map *map)
+{
+	const int	dirs[4][2] = {{1, 0}, {-1, 0}, {0, 1}, {0, -1}};
+	const float	speeds[2] = {3, 200};
+
+	for (int start = -17; start <= 17; start += 17)
+	for (int d = 0; d < 4; d++)
+	for (int s = 0; s < 2; s++)
+	{
+		t_ecs *ecs = new_ecs(map);
+		glm::vec2 dir(dirs[d][0], dirs[d][1]);
+		map_set(map, start + dirs[d][0] * 3, start + dirs[d][1] * 3, TILE_SOLID);
+		glm::vec2 from(start + 0.5f, start + 0.5f);
+		int id = spawn_box(ecs, from, dir * speeds[s]);
+		ticks(ecs, 40);
+		/* 3 blocks away, flush : 3 - half block - radius */
+		CHECK(fabsf(glm::length(ecs->position[id] - from) - (2.5f - 0.35f)) < 0.01f);
+		ecs_free(ecs);
+	}
+	t_ecs *ecs = new_ecs(map);
+	for (int y = -10; y < 10; y++)
+		map_set(map, 3, y, TILE_SOLID);
+	int id = spawn_box(ecs, glm::vec2(2.5f, 0.5f), glm::vec2(3, 2));
+	ticks(ecs, ECS_TICK_RATE);
+	CHECK(fabsf(ecs->position[id].y - 2.5f) < 0.01f);	// slides along the wall
+	CHECK(!in_wall(map, ecs->position[id], 0.35f));
+	ecs_free(ecs);
+}
+
+static void	test_unloaded(t_map *map)
+{
+	t_ecs *ecs = new_ecs(map);
+	int out = spawn_box(ecs, glm::vec2(100.5f), glm::vec2(3, 0));
+	int edge = spawn_box(ecs, glm::vec2(MAP_HALF - 1.5f, 0.5f), glm::vec2(5, 0));
+	ticks(ecs, 40);
+	CHECK(ecs->position[out].x == 100.5f);
+	CHECK(ecs->position[edge].x < MAP_HALF);
+	ecs_free(ecs);
+}
+
+static void	test_spawn_in_wall(t_map *map)
+{
+	t_ecs *ecs = new_ecs(map);
+	for (int x = -2; x <= 2; x++)
+		for (int y = -2; y <= 2; y++)
+			map_set(map, x, y, TILE_SOLID);
+	int id = spawn_box(ecs, glm::vec2(0.9f), glm::vec2(0));
+	ticks(ecs, 1);
+	CHECK(!in_wall(map, ecs->position[id], 0.35f));
+	CHECK(glm::length(ecs->position[id]) < 5);
+	ecs_free(ecs);
+}
+
+static void	test_entities_collide(t_map *map)
+{
+	t_ecs *ecs = new_ecs(map);
+	uint32_t mask = COMP_POSITION | COMP_VELOCITY | COMP_COLLIDER | COMP_PUSH;
+	int a = ecs_spawn(ecs, mask, glm::vec2(0.5f));
+	int b = ecs_spawn(ecs, mask, glm::vec2(0.5f));		// exactly on top of a
+	ecs->collider[a].radius = ecs->collider[b].radius = 0.35f;
+	ticks(ecs, 5);
+	CHECK(glm::length(ecs->position[a] - ecs->position[b]) > 0.69f);
+
+	/* pushed in a corner : still out of the walls */
+	map_set(map, 10, 10, TILE_SOLID);
+	map_set(map, 11, 9, TILE_SOLID);
+	for (int i = 0; i < 12; i++)
+	{
+		int id = ecs_spawn(ecs, mask, glm::vec2(10.5f, 9.5f));
+		ecs->collider[id].radius = 0.35f;
+	}
+	for (int t = 0; t < 60; t++)
+	{
+		ecs_tick(ecs);
+		for (int i = 0; i < ecs->end; i++)
+			CHECK(!in_wall(map, ecs->position[i], 0.35f));
+	}
+	for (int i = 0; i < ecs->end; i++)
+		for (int j = i + 1; j < ecs->end; j++)
+			CHECK(glm::length(ecs->position[i] - ecs->position[j]) > 0.65f);
+	ecs_free(ecs);
+}
+
+static void	test_chase(t_map *map)
+{
+	t_ecs *ecs = new_ecs(map);
+	ecs_set_player(ecs, glm::vec2(10.5f, 0.5f));
+	map_set(map, 5, 0, TILE_SOLID);						// exactly on the way
+	int id = ecs_spawn_walker(ecs, glm::vec2(0.5f));
+	ticks(ecs, 10);
+	CHECK(fabsf(ecs->rotation[id].yaw - (float)M_PI_2) < 0.05f);	// looks at +x
+	ticks(ecs, 12 * ECS_TICK_RATE);
+	float dist = glm::length(ecs->position[id] - glm::vec2(10.5f, 0.5f));
+	CHECK(dist < 1.0f);
+	CHECK(dist > 0.5f);									// not inside the player
+
+	ecs_set_player(ecs, ecs->position[id]);				// same position : no NaN
+	ticks(ecs, 5);
+	CHECK(std::isfinite(ecs->position[id].x) && std::isfinite(ecs->rotation[id].yaw));
+	ecs_free(ecs);
+}
+
+static void	test_crowd(t_map *map)
+{
+	t_ecs *ecs = new_ecs(map);
+	ecs_set_player(ecs, glm::vec2(0.5f));
+	for (int x = -MAP_HALF; x < MAP_HALF; x++)
+		for (int y = -MAP_HALF; y < MAP_HALF; y++)
+			if ((x || y) && ecs_random(ecs, 0, 1) < 0.05f)
+				map_set(map, x, y, TILE_SOLID);
+	for (int i = 0; i < 300; i++)
+		ecs_spawn_walker(ecs, glm::vec2(ecs_random(ecs, -30, 30), ecs_random(ecs, -30, 30)));
+	int bad = 0;
+	for (int t = 0; t < 20 * ECS_TICK_RATE; t++)
+	{
+		ecs_tick(ecs);
+		for (int i = 0; i < ecs->end; i++)
+			bad += in_wall(map, ecs->position[i], ecs->collider[i].radius)
+				|| !std::isfinite(ecs->position[i].x);
+	}
+	CHECK(bad == 0);
+	int deep = 0, arrived = 0;
+	for (int i = 0; i < ecs->end; i++)
+	{
+		arrived += glm::length(ecs->position[i] - glm::vec2(0.5f)) < 14;
+		for (int j = i + 1; j < ecs->end; j++)
+			deep += glm::length(ecs->position[i] - ecs->position[j]) < 0.35f;
+	}
+	printf("  crowd : %d/300 arrived, %d pairs overlapping by half\n", arrived, deep);
+	CHECK(arrived >= 290);
+	CHECK(deep == 0);
+	ecs_free(ecs);
+}
+
+static void	test_commands_and_snapshot(t_map *map)
+{
+	t_ecs		*ecs = new_ecs(map);
+	t_snapshot	*snapshot = new t_snapshot();
+	std::thread	thread(ecs_run, ecs);
+
+	t_command walkers = {CMD_WALKERS, 50, glm::vec2(0), glm::vec2(0), 20};
+	CHECK(ecs_send(ecs, walkers));
+	for (int i = 0; i < 300; i++)
+	{
+		ecs_set_player(ecs, glm::vec2(i * 0.01f, 0));
+		float blend = ecs_read_snapshot(ecs, snapshot);
+		CHECK(blend >= 0 && blend <= 1);
+		std::this_thread::sleep_for(std::chrono::milliseconds(1));
+	}
+	CHECK(snapshot->count >= 50);
+	t_command clear = {CMD_CLEAR, 0, glm::vec2(0), glm::vec2(0), 0};
+	ecs_send(ecs, clear);
+	std::this_thread::sleep_for(std::chrono::milliseconds(150));
+	ecs_read_snapshot(ecs, snapshot);
+	CHECK(snapshot->count == 0);
+	ecs_stop(ecs);
+	thread.join();
+	for (int i = 0; i < ECS_MAX_COMMANDS; i++)
+		CHECK(ecs_send(ecs, walkers));
+	CHECK(!ecs_send(ecs, walkers));
+	delete snapshot;
+	ecs_free(ecs);
+}
+
+int	main()
+{
+	static const struct { const char *name; void (*run)(t_map *map); } tests[] = {
+		{"spawn and kill", test_spawn_and_kill},
+		{"move", test_move},
+		{"terrain", test_terrain},
+		{"unloaded chunks", test_unloaded},
+		{"spawn in a wall", test_spawn_in_wall},
+		{"entities collide", test_entities_collide},
+		{"chase", test_chase},
+		{"crowd", test_crowd},
+		{"commands and snapshot", test_commands_and_snapshot},
+	};
+	t_map	*map = new t_map();
+
+	for (const auto &test : tests)
+	{
+		printf("%s\n", test.name);
+		test.run(map);
+	}
+	delete map;
+	printf(g_failed ? "%d FAILED\n" : "all good\n", g_failed);
+	return g_failed != 0;
+}

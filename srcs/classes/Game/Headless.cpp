@@ -3,8 +3,10 @@
 #include <classes/Game/Player.hpp>
 #include <classes/World/ChunkInstanciator.hpp>
 #include <classes/ECS/ECS.hpp>
+#include <classes/ECS/Terrain.hpp>
 
 #include <chrono>
+#include <cmath>
 #include <cstdio>
 #include <thread>
 
@@ -27,6 +29,9 @@ typedef struct s_headless
 	int									meshes;
 	int									bad_meshes;
 	int									removed;
+
+	t_snapshot							snapshot;
+	int									bad_entities;
 }	t_headless;
 
 /* A mesh that would make the GPU read outside of its buffers */
@@ -63,6 +68,19 @@ static void	take_meshes(t_headless *h)
 	h->remove_mutex.unlock();
 }
 
+/* Takes the place of the entity rendering */
+static void	check_entities(t_headless *h, t_ecs *ecs)
+{
+	const float blend = ecs_read_snapshot(ecs, &h->snapshot);
+
+	h->bad_entities += !(blend >= 0 && blend <= 1);
+	for (int i = 0; i < h->snapshot.count; i++)
+	{
+		const t_pose *pose = &h->snapshot.curr[i];
+		h->bad_entities += !std::isfinite(pose->pos.x + pose->pos.y + pose->yaw);
+	}
+}
+
 /* Run in a square, an explosion every second */
 static void	play(Player *player, int frame)
 {
@@ -92,11 +110,10 @@ static void	press_buttons(ChunkInstanciator *chunks, int frame)
 
 int	headless_run(float seconds)
 {
-	t_headless					h = t_headless();
+	t_headless					*state = new t_headless();	// too big for the stack
+	t_headless					&h = *state;
 	Camera						camera(NULL);
 	Player						player(NULL, camera);
-	std::vector<unsigned char>	*entity_pos = NULL;
-	std::mutex					entity_pos_mutex;
 
 	ChunkInstanciator *chunks = new ChunkInstanciator(HEADLESS_DISTANCE,
 		player.GetPosition(), player.GetPositionMutex(),
@@ -104,15 +121,13 @@ int	headless_run(float seconds)
 		h.stop, h.stop_mutex, h.break_block, h.display_distance);
 	player.SetupChunks(chunks->getTabChunks(), chunks->getTabChunks_mutex());
 
-	ECS ecs(chunks->getTabChunks(), chunks->getTabChunks_mutex(),
-		player.GetPosition(), player.GetPositionMutex(),
-		h.stop, h.stop_mutex, &entity_pos, entity_pos_mutex);
-	for (int i = 0; i < HEADLESS_ENTITIES; i++)
-		ecs.addEntity(std::rand() % 100 - 50, std::rand() % 100 - 50, 0);
-	ecs.setupSystems();
+	t_chunk_map	map = {&chunks->getTabChunks(), &chunks->getTabChunks_mutex()};
+	t_ecs		*ecs = ecs_create(terrain_from_chunks(&map));
+	t_command	walkers = {CMD_WALKERS, HEADLESS_ENTITIES, glm::vec2(0), glm::vec2(0), 50};
+	ecs_send(ecs, walkers);
 
 	std::thread	chunk_thread(&ChunkInstanciator::update, chunks);
-	std::thread	ecs_thread(&ECS::update, &ecs);
+	std::thread	ecs_thread(ecs_run, ecs);
 
 	const int frames = (int)(seconds * HEADLESS_FPS);
 	for (int frame = 0; frame < frames; frame++)
@@ -120,19 +135,26 @@ int	headless_run(float seconds)
 		play(&player, frame);
 		press_buttons(chunks, frame);
 		take_meshes(&h);
+		const glm::vec3 position = player.GetPosition();	// only this thread writes it
+		ecs_set_player(ecs, glm::vec2(position.x, position.z));
+		check_entities(&h, ecs);
 		std::this_thread::sleep_for(std::chrono::microseconds(1000000 / HEADLESS_FPS));
 	}
 
 	h.stop_mutex.lock();
 	h.stop = true;
 	h.stop_mutex.unlock();
+	ecs_stop(ecs);
 	ecs_thread.join();
 	chunk_thread.join();
+	ecs_free(ecs);
 	delete chunks;
 	take_meshes(&h);
 
-	const bool ok = h.meshes > 0 && h.bad_meshes == 0;
-	printf("headless: %d frames, %d meshes (%d bad), %d removed : %s\n",
-		frames, h.meshes, h.bad_meshes, h.removed, ok ? "OK" : "FAILED");
+	const bool ok = h.meshes > 0 && h.bad_meshes == 0
+		&& h.snapshot.count >= HEADLESS_ENTITIES && h.bad_entities == 0;
+	printf("headless: %d frames, %d meshes (%d bad), %d removed, %d entities (%d bad) : %s\n",
+		frames, h.meshes, h.bad_meshes, h.removed, h.snapshot.count, h.bad_entities, ok ? "OK" : "FAILED");
+	delete state;
 	return ok ? 0 : 1;
 }

@@ -28,6 +28,7 @@
 #include <classes/types.hpp>
 
 #include <classes/ECS/ECS.hpp>
+#include <classes/ECS/Terrain.hpp>
 
 #include <thread>
 
@@ -62,8 +63,8 @@ class Game
 	int amount = 100;
 
 	std::vector<glm::mat4> modelMatrices;
-	glm::vec3 *oldPos = NULL;
-	
+	t_snapshot snapshot;
+
 
 private :
 
@@ -78,7 +79,8 @@ private :
 	std::vector<std::vector<AChunk*>> *tabChunks;
 	std::mutex *tabChunks_mutex;
 
-	ECS *ecs;
+	t_chunk_map chunkMap;
+	t_ecs *ecs;
 	bool casse_block = false;
 	
 	//config
@@ -110,9 +112,6 @@ private :
 
 	std::mutex					endThreads_mutex;
 	bool 						endThreads = false;
-
-	std::mutex					entityPos_mutex;
-	std::vector<unsigned char>		*entityPos = NULL;
 
 	std::vector<DrawInfo> Vao_draw;
 	

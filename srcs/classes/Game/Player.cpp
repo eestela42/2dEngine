@@ -4,7 +4,7 @@
 #include <cmath>
 
 #include <classes/World/AChunk.hpp>
-#include <classes/ECS/Systems/SystemUtils.hpp>
+#include <classes/ECS/Terrain.hpp>
 #include "../../../imgui/imgui.h"
 
 Player::Player(Window *window, Camera &camera)

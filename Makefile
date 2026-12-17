@@ -143,9 +143,21 @@ headless:
 	@setarch -R ./$(OBJS_DIR)/headless-$(SAN) --headless $(TIME)	# -R : TSan needs fixed addresses
 endif
 
+################################################################################
+#                                    Tests                                     #
+################################################################################
+
+TEST_NAME = $(OBJS_DIR)/ecs_test
+TEST_FILES = tests/ecs_test.cpp $(SRCS_DIR)/classes/ECS/ECS.cpp $(SRCS_DIR)/classes/ECS/Systems.cpp
+
+# make test TEST_FLAGS="$(sanitize)" to check the memory
+test:
+	@$(CC) -std=c++17 -g3 -Wall -Wextra -Iincludes $(TEST_FLAGS) $(TEST_FILES) -o $(TEST_NAME) -lpthread
+	@./$(TEST_NAME)
+
 .SILENT:
 		all
 
-.PHONY: all clean fclean re headless
+.PHONY: all clean fclean re headless test
 
 -include $(DEP_FILES)
