@@ -120,7 +120,7 @@ clean:
 
 fclean: clean
 	@ echo "$(_RED)[cleaning up .out, objects & library files]$(_NC)"
-	@$(RM) $(NAME) $(HEADLESS_BASE) $(HEADLESS_BASE)-*
+	@$(RM) $(NAME) $(HEADLESS_BASE) $(HEADLESS_BASE)-* $(TEST_BASE) $(TEST_BASE)-*
 
 re: fclean all
 
@@ -133,10 +133,18 @@ re: fclean all
 # What happens is written in headless/<date>_<time>/, headless/latest is the last run.
 #
 #   make headless                 build ./ft_miencraft_headless
-#   make headless-run TIME=10     build and run it for TIME seconds (TIME=0: until Ctrl+C)
+#   make headless-run             build and run it (headless.seconds of the parameters, 10 by default)
+#        TIME=30                  for 30 seconds (TIME=0: until Ctrl+C)
+#        PARAMS=file.conf         with these parameters (else params.conf when it exists)
 #   SAN=address or SAN=thread     build it apart with that sanitizer (./ft_miencraft_headless-address ...)
+#
+#   make test                     build and run every test of tests/ (see tests/README.md)
+#        T=entities               only the tests whose name contains "entities"
+#   make params-example           write params.example.conf: every parameter, with its default
 
-TIME = 10
+TIME =
+PARAMS =
+T =
 SAN =
 
 HEADLESS_BASE		:= $(NAME)_headless
@@ -145,7 +153,11 @@ HEADLESS_OBJS_DIR	:= $(OBJS_DIR)/headless
 HEADLESS_FLAGS		:= -std=c++17 -g3 -Iincludes -MMD -MP -DHEADLESS
 HEADLESS_LIBS		:= -Llibs -llmdb -lpthread
 
+TEST_BASE			:= run_tests
+TEST_NAME			:= $(TEST_BASE)
+
 ifneq ($(SAN),)
+TEST_NAME			:= $(TEST_BASE)-$(SAN)
 HEADLESS_NAME		:= $(HEADLESS_BASE)-$(SAN)
 HEADLESS_OBJS_DIR	:= $(OBJS_DIR)/headless-$(SAN)
 HEADLESS_FLAGS		+= -O1 -fsanitize=$(SAN) -fno-omit-frame-pointer
@@ -155,6 +167,8 @@ HEADLESS_SRCS		:= $(shell find $(SRCS_DIR)/classes/World $(SRCS_DIR)/classes/ECS
 						$(SRCS_DIR)/classes/Game/Player.cpp \
 						$(SRCS_DIR)/classes/Game/Camera.cpp \
 						$(SRCS_DIR)/classes/Game/Headless.cpp \
+						$(SRCS_DIR)/classes/Game/Simulation.cpp \
+						$(SRCS_DIR)/classes/Params.cpp \
 						$(SRCS_DIR)/classes/Profiler.cpp \
 						$(SRCS_DIR)/main.cpp
 HEADLESS_OBJS		:= $(patsubst $(SRCS_DIR)/%.cpp,$(HEADLESS_OBJS_DIR)/%.o,$(HEADLESS_SRCS))
@@ -172,12 +186,38 @@ $(HEADLESS_NAME): $(HEADLESS_OBJS)
 headless: $(HEADLESS_NAME)
 
 headless-run: $(HEADLESS_NAME)
-	@./$(HEADLESS_NAME) $(TIME)
+	@./$(HEADLESS_NAME) $(TIME) $(if $(PARAMS),--params $(PARAMS))
+
+params-example: $(HEADLESS_NAME)
+	@./$(HEADLESS_NAME) --params /dev/null --dump-params | sed 's/^\([a-z]\)/# \1/' > params.example.conf
+	@ echo "$(_GREEN)[params.example.conf written]$(_NC)"
+
+################################################################################
+#                                     Tests                                    #
+################################################################################
+
+# The tests are built on the headless objects (no graphics), plus every .cpp of tests/.
+
+TEST_SRCS			:= $(shell find tests -name '*.cpp')
+TEST_OBJS			:= $(patsubst %.cpp,$(HEADLESS_OBJS_DIR)/%.o,$(TEST_SRCS))
+TEST_ENGINE_OBJS	:= $(filter-out $(HEADLESS_OBJS_DIR)/main.o,$(HEADLESS_OBJS))
+
+$(HEADLESS_OBJS_DIR)/tests/%.o: tests/%.cpp
+	@mkdir -p $(dir $@)
+	@ echo "\t$(_YELLOW) compiling (tests)... $*.cpp$(_NC)"
+	@$(CC) $(HEADLESS_FLAGS) -Itests -c $< -o $@
+
+$(TEST_NAME): $(TEST_ENGINE_OBJS) $(TEST_OBJS)
+	@$(CC) $(HEADLESS_FLAGS) $(TEST_ENGINE_OBJS) $(TEST_OBJS) $(HEADLESS_LIBS) -o $(TEST_NAME)
+
+test: $(TEST_NAME)
+	@./$(TEST_NAME) $(T)
 
 .SILENT:
 		all
 
-.PHONY: all clean fclean re headless headless-run
+.PHONY: all clean fclean re headless headless-run params-example test
 
 -include $(DEP_FILES)
 -include $(HEADLESS_OBJS:.o=.d)
+-include $(TEST_OBJS:.o=.d)
