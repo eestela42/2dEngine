@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <cmath>
 
+#include <classes/Params.hpp>
 #include <classes/World/AChunk.hpp>
 #include <classes/ECS/Systems/SystemUtils.hpp>
 #ifndef HEADLESS
@@ -13,6 +14,21 @@
 Player::Player(Window *window, Camera &camera)
 	: window(window), camera(camera)
 {
+}
+
+void Player::ApplyParams(const Params &params)
+{
+	speed = params.player_speed;
+	collisionRadius = params.player_collision_radius;
+	enableColision = params.player_collision;
+	SetPosition(glm::vec3(params.player_start.x, 0.0f, params.player_start.y));
+}
+
+void Player::SetPosition(const glm::vec3 &newPosition)
+{
+	std::lock_guard<std::mutex> lock(positionMutex);
+	position = newPosition;
+	camera.SetFollowPosition(position);
 }
 
 bool Player::SetupChunks(std::vector<std::vector<AChunk*>> &tabChunks, std::mutex &tabChunks_mutex)
