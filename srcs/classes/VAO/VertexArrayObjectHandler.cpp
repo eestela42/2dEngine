@@ -35,6 +35,21 @@ void VertexArrayObjectHandler::DrawArray() {
 }
 
 
+glm::vec2 VertexArrayObjectHandler::SeenDepths(const t_frustum &frustum,
+	glm::vec3 position, glm::vec3 direction) const {
+	glm::vec2 seen(FLT_MAX, 0);
+
+	for (auto const& x : vaoMap)
+	{
+		if (!frustum_sees_box(&frustum, &x.second->bounds))
+			continue;
+		const glm::vec2 depths = box_depths(&x.second->bounds, position, direction);
+		seen.x = std::min(seen.x, depths.x);
+		seen.y = std::max(seen.y, depths.y);
+	}
+	return glm::vec2(glm::clamp(seen.x, 0.0f, seen.y), seen.y);
+}
+
 int VertexArrayObjectHandler::DrawAll(u_int type, const t_frustum &frustum) {
 	switch (type) {
 		case 0:

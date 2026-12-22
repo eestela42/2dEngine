@@ -18,6 +18,9 @@ public:
 	void DrawElements();
 	void DrawArray();
 	
+	/* The distances of the closest and the furthest parts of what the frustum sees, (0, 0) for nothing */
+	glm::vec2 SeenDepths(const t_frustum &frustum, glm::vec3 position, glm::vec3 direction) const;
+
 	/* Only what the frustum sees, with the active shader. Return how many were drawn. */
 	int DrawAll(u_int type, const t_frustum &frustum);
 	int DrawAllElements(const t_frustum &frustum);

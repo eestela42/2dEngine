@@ -118,7 +118,7 @@ Game::Game(const Params &params)
 	player->SetupChunks(chunkInstanciator->getTabChunks(), chunkInstanciator->getTabChunks_mutex());
 
 	setupECS();
-	shadow_map_create(&shadowMap);
+	shadow_maps_create(&shadows);
 
 
 
@@ -182,7 +182,7 @@ Game::~Game() {
 	glDeleteTextures(1, &outTexture);
 
 	entity_renderer_free(entityRenderer);
-	shadow_map_free(&shadowMap);
+	shadow_maps_free(&shadows);
 	ecs_free(ecs);
 	delete player_model_VAO;
 	delete model_mesh;
@@ -266,7 +266,7 @@ void Game::Loop() {
 	const glm::mat4 model = playerModelMatrix(playerPosition);
 
 	manageVAO();
-	drawShadows(playerPosition, model);
+	drawShadows(playerPosition, proj, model);
 
 	glBindFramebuffer(GL_FRAMEBUFFER, frontGroundFBO);
     glViewport(0, 0, DEFAULT_WINDOW_WIDTH, DEFAULT_WINDOW_HEIGHT);
@@ -299,7 +299,7 @@ void Game::Loop() {
 		glActiveTexture(GL_TEXTURE0);
 		glBindTexture(GL_TEXTURE_2D_ARRAY, blockTextureArray.id);
 		Shader::GetActiveShader()->SetInt("ourTextureArray", 0);
-		sun_send(&shadowMap, &sun, Shader::GetActiveShader());
+		sun_send(&shadows, &sun, Shader::GetActiveShader());
 	}
 	draw();
 
@@ -309,7 +309,7 @@ void Game::Loop() {
 		Shader::GetActiveShader()->Setmat4("view", view);
 		Shader::GetActiveShader()->Setmat4("proj", proj);
 	}
-	sun_send(&shadowMap, &sun, shaderHandler->GetShader(model_mesh->hasTexture ? "model_texture" : "model"));
+	sun_send(&shadows, &sun, shaderHandler->GetShader(model_mesh->hasTexture ? "model_texture" : "model"));
 	player_model_VAO->Bind();
 	if (model_mesh->hasTexture)
 	{
@@ -328,7 +328,7 @@ void Game::Loop() {
 	player_model_VAO->Unbind();
 
 
-	sun_send(&shadowMap, &sun, entityRenderer->shader);
+	sun_send(&shadows, &sun, entityRenderer->shader);
 	entity_renderer_draw(entityRenderer, ecs, view, proj, &frustum);
 
 	//tmpuseComputeShader();
@@ -392,9 +392,9 @@ glm::mat4 Game::playerModelMatrix(const glm::vec3 &playerPosition)
 }
 
 /*
-Draw the depth of everything around the player, seen from the sun.
+Draw the depth of everything that can shade what the camera sees, from the sun.
 */
-void Game::drawShadows(const glm::vec3 &playerPosition, const glm::mat4 &model)
+void Game::drawShadows(const glm::vec3 &playerPosition, const glm::mat4 &proj, const glm::mat4 &model)
 {
 	/* the chunks store the height in z (see chunk_to_world) */
 	const glm::mat4 chunkToWorld(
@@ -405,19 +405,34 @@ void Game::drawShadows(const glm::vec3 &playerPosition, const glm::mat4 &model)
 
 	if (!sun.shadows)
 		return;
-	shadow_map_begin(&shadowMap, &sun, playerPosition);
+
+	t_viewer viewer;
+	viewer.position = camera->GetPosition(playerPosition);
+	viewer.direction = glm::normalize(camera->GetDirection());
+	viewer.spread = viewer_spread(proj);
+	const glm::vec2 depths = vertexArrayObjectHandler->SeenDepths(frustum, viewer.position, viewer.direction);
+	/* the player and the entities can stand out of the box of their chunk */
+	viewer.near = std::max(0.0f, depths.x - 4);
+	viewer.far = depths.y + 4;
+	shadow_maps_update(&shadows, &sun, &viewer);
 
 	Shader *shader = shaderHandler->GetShader("shadow");
-	shader->Use();
-	shader->Setmat4("matrix", shadowMap.matrix * chunkToWorld);
-	vertexArrayObjectHandler->DrawAll(0, shadowMap.frustum);
+	for (int i = 0; i < SUN_MAPS; i++)
+	{
+		const t_sun_map &map = shadows.maps[i];
 
-	shader->Setmat4("matrix", shadowMap.matrix * model);
-	glBindVertexArray(player_model_VAO->GetVAO());
-	glDrawElements(GL_TRIANGLES, static_cast<GLsizei>(player_model_VAO->GetIndicesSize()), GL_UNSIGNED_INT, nullptr);
-	glBindVertexArray(0);
+		shadow_map_begin(&shadows, i);
+		shader->Use();
+		shader->Setmat4("matrix", map.matrix * chunkToWorld);
+		vertexArrayObjectHandler->DrawAll(0, map.frustum);
 
-	entity_renderer_draw_shadows(entityRenderer, ecs, shadowMap.matrix, &shadowMap.frustum);
+		shader->Setmat4("matrix", map.matrix * model);
+		glBindVertexArray(player_model_VAO->GetVAO());
+		glDrawElements(GL_TRIANGLES, static_cast<GLsizei>(player_model_VAO->GetIndicesSize()), GL_UNSIGNED_INT, nullptr);
+		glBindVertexArray(0);
+
+		entity_renderer_draw_shadows(entityRenderer, ecs, map.matrix, &map.frustum);
+	}
 	shadow_map_end();
 }
 
@@ -679,7 +694,8 @@ void Game::manageUI()
 		ImGui::SliderFloat("Strength", &sun.strength, 0, 2);
 		ImGui::SliderFloat("Ambient light", &sun.ambient, 0, 1);
 		ImGui::Checkbox("Shadows", &sun.shadows);
-		ImGui::SliderFloat("Shadow distance", &sun.shadow_distance, 10, 300, "%.0f blocks");
+		ImGui::SliderFloat("Shadow distance", &sun.shadow_distance, 0, 500,
+			sun.shadow_distance > 0 ? "%.0f blocks" : "no limit");
 	}
 
 	if (ImGui::CollapsingHeader("Entities"))

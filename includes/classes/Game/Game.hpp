@@ -119,7 +119,7 @@ private :
 	
 	void manageVAO();
 	void draw();
-	void drawShadows(const glm::vec3 &playerPosition, const glm::mat4 &model);
+	void drawShadows(const glm::vec3 &playerPosition, const glm::mat4 &proj, const glm::mat4 &model);
 	glm::mat4 playerModelMatrix(const glm::vec3 &playerPosition);
 
 	void setupECS();
@@ -143,7 +143,7 @@ private :
 	bool freezeFrustum = false;
 
 	t_sun sun;
-	t_shadow_map shadowMap;
+	t_shadow_maps shadows;
 
 	int fpsCounter = 0;
 
