@@ -191,7 +191,7 @@ vec3 light_material(Material material, vec3 position, vec3 face)
 		shine = visible * material.gloss * pow(half_way, mix(12.0f, 60.0f, material.gloss)) * 0.16f;
 	}
 	// what is wet reflects the sky, more when we look along it
-	float graze = pow(1.0f - max(0.0f, dot(material.normal, look)), 4.0f);
+	float graze = pow(clamp(1.0f - dot(material.normal, look), 0.0f, 1.0f), 4.0f);
 	return material.color * light + vec3(sunColor) * shine
 		+ vec3(skyColor) * (ambientLight * material.gloss * (0.01f + 0.12f * graze) * material.open);
 }

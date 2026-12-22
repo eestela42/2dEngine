@@ -71,15 +71,21 @@ void	look_send_blocks(const t_look_renderer *renderer, const t_look *look, Shade
 
 void	look_finish(t_look_renderer *renderer, const t_look *look, Shader *shader, GLuint image)
 {
+	GLint lines[2] = {GL_FILL, GL_FILL};
+
 	renderer->time = std::fmod(renderer->time + 0.617f, 100.0f);
 	shader->Use();
 	shader->SetFloat4("lookImage", look->exposure, look->contrast, look->saturation, look->vignette);
 	shader->SetFloat("lookGrain", look->grain);
 	shader->SetFloat("time", renderer->time);
 	shader->SetTexture("scene", image, GL_TEXTURE0);
+	/* when the triangles are drawn as lines (Window.cpp), this one still has to be full */
+	glGetIntegerv(GL_POLYGON_MODE, lines);
+	glPolygonMode(GL_FRONT_AND_BACK, GL_FILL);
 	glDisable(GL_DEPTH_TEST);
 	glBindVertexArray(renderer->vao);
 	glDrawArrays(GL_TRIANGLES, 0, 3);
 	glBindVertexArray(0);
 	glEnable(GL_DEPTH_TEST);
+	glPolygonMode(GL_FRONT_AND_BACK, lines[0]);
 }

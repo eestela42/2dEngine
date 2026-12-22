@@ -13,6 +13,9 @@ uniform vec4 cameraDirection;
 uniform vec4 depthToDistance;		// proj[2][2], proj[3][2]
 uniform sampler2D sceneDepth;
 
+// gas_ball gives the color of an image, not linear light: the sun is too strong for it
+const float GAS_LIGHT = 0.45;
+
 #include "../look.glsl"
 #include "../sun.glsl"
 #include "ball.glsl"
@@ -30,7 +33,7 @@ void main()
 
 	// the gas takes the color of the light around it
 	vec4 tinted = vec4(color.rgb * mix(skyColor.rgb, sunColor.rgb, 0.5), color.a);
-	FragColor = gas_ball(camera.xyz, ray, scene, ball, tinted, shape, vec4(sunLight.xyz, sunHere), ambientLight, jitter);
+	FragColor = gas_ball(camera.xyz, ray, scene, ball, tinted, shape, vec4(sunLight.xyz, sunHere * GAS_LIGHT), ambientLight * GAS_LIGHT, jitter);
 	if (FragColor.a <= 0.0)
 		discard;
 	// its colors are the ones of an image: to linear, without the opacity they are multiplied by

@@ -2,10 +2,10 @@
 
 ## The character
 
-Code: `PlayerAnimation.hpp/.cpp` (the movements), `EntityRenderer.cpp` (the boxes),
+Code: `PlayerAnimation.hpp/.cpp` (the movements), `EntityModels.cpp` (the shapes),
 `shaders/entity/animation.glsl` (turns the limbs).
 
-It is made of boxes, with a skin laid out like the ones of Minecraft: `textures/entity/player.png`.
+It is made of rounded parts, each with a material: see [look.md](look.md).
 Each frame, `player_anim_update` looks at where the player really is. So the legs follow the real speed, and
 they stop against a wall. `player_anim_body` then gives the angles of the arms, the body and the head.
 
@@ -25,7 +25,8 @@ to the body in `player_anim_body`.
 
 ## The guns
 
-Code: `Guns.hpp/.cpp`. All the numbers of a gun are on its line of `g_guns`.
+Code: `Guns.hpp/.cpp`. All the numbers of a gun are on its line of `g_guns`,
+and `params.conf` can change them: `guns.rifle.delay = 0.03`.
 
 What happens on a click:
 
@@ -40,5 +41,5 @@ What happens on a click:
   *drawn* from the end of the gun (`t_shot.muzzle`).
 - They fly at `GUN_HEIGHT`, lower than the walls (1 block) that stop them.
 
-**Add a gun:** a name in `e_gun`, a line in `g_guns`, its boxes in `g_gun_models` (`EntityRenderer.cpp`).
+**Add a gun:** a name in `e_gun`, a line in `g_guns`, its parts in `g_gun_parts` (`EntityModels.cpp`).
 The wheel and the display at the bottom of the screen find it alone.

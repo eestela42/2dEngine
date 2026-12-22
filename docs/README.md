@@ -6,6 +6,7 @@
 | [entities.md](entities.md) | the ECS: walkers, bombs, bullets |
 | [player.md](player.md) | the character, its animations, the guns |
 | [light.md](light.md) | culling, the sun and its shadows |
+| [look.md](look.md) | the ground, the stones, the fog, the colors |
 | [gas.md](gas.md) | smoke, fire, dust, clouds |
 | [../tests/README.md](../tests/README.md) | how to write a test |
 
@@ -21,8 +22,18 @@ make test T=guns                       only the tests with "guns" in their name
 make test SAN=address                  with the memory checker
 ```
 
-The starting conditions (seed, number of walkers, look of the player...) are read from `params.conf`
-if there is one. `params.example.conf` lists them all.
+## Parameters
+
+The game reads `params.conf` if there is one: start, guns, enemies, bomb, camera, sun, look, gas...
+`params.example.conf` lists them all with their defaults. Copy only the lines to change:
+
+```
+guns.rifle.delay = 0.03
+walkers.speed = 1 6
+look.fog_color = 0.2 0.1 0.1
+```
+
+**Add a parameter:** a member in `Params.hpp`, a line in `Params::fields()`, then `make params-example`.
 
 ## Controls
 
@@ -63,7 +74,7 @@ The main thread never touches the entities: it sends orders (`ecs_send_...`) and
 6. the 4 shadow maps, seen from the sun
 7. the sky, the chunks, the entities, the player
 8. the gas, last because we see through it
-9. the image is copied to the window, with the menu over it
+9. the final image: exposure, contrast, grain... then the menu over it
 
 ## Axes
 
@@ -79,8 +90,9 @@ The main thread never touches the entities: it sends orders (`ecs_send_...`) and
 |---|---|
 | `Sun` | `ShadowMap` |
 | `Gas` | `GasRenderer` |
-| `PlayerAnimation`, `Guns` | `EntityRenderer` |
+| `PlayerAnimation`, `Guns`, `EntityModels` | `EntityRenderer` |
+| `Surface`, `Look` | `LookRenderer` |
 
 A new `Game/*.cpp` without OpenGL has to be added to `HEADLESS_SRCS` in the `Makefile`.
-Two shader files, `shaders/gas/ball.glsl` and `shaders/entity/animation.glsl`, are also compiled in C++ by the
+Some shader files (`gas/ball`, `entity/animation`, `look`, `sun`, `block`, `post/grade`) are also compiled in C++ by the
 tests: they only use what exists in glm, and their numbers end with `f`.

@@ -21,9 +21,9 @@ closest to the furthest, with one map each.
 
 | setting | where |
 |---|---|
-| direction, height, strength, ambient light | *Sun* menu, defaults in `t_sun` |
+| direction, height, strength, ambient light | *Sun* menu, `sun.*` in `params.conf`, defaults in `t_sun` |
 | shadow distance | the same. 0: everything the camera sees |
-| size of the maps | `SHADOW_MAP_SIZE`. 4096 takes 256 MB on the GPU, 2048 takes 64 MB |
+| size of the maps | `sun.shadow_map_size` in `params.conf`. 4096 takes 256 MB on the GPU, 2048 takes 64 MB |
 
 **Light a new shader with the sun:** `#include "../sun.glsl"`, multiply the color by
 `sunlight(position, normal)`, and call `sun_send` before drawing. (`#include` is not GLSL: `Shader.cpp` does it.)

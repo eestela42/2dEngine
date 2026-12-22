@@ -42,5 +42,5 @@ events are numbered, the last ones stay in the snapshot, and the reader remember
 
 - **a component**: a `COMP_` bit, a struct, an array in `t_ecs`, its reset in `ecs_spawn`
 - **a system**: a function, and its line in `g_systems`
-- **an entity**: an `ecs_spawn_...` function, a `MODEL_`, its boxes in `g_models` (`EntityRenderer.cpp`)
+- **an entity**: an `ecs_spawn_...` function, a `MODEL_`, its parts in `entity_model` (`EntityModels.cpp`)
 - **an order from the main thread**: a `CMD_`, an `ecs_send_...` function, its case in `run_command`
