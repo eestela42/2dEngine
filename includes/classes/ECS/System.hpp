@@ -37,7 +37,7 @@ class ASystem
 		std::bitset<8> flag_info; 		//tabChunk:0
 
 		ASystem();
-		~ASystem();
+		virtual ~ASystem();
 
 		std::vector<unsigned int> entity_ids;
 		std::vector<unsigned int> component_ids;

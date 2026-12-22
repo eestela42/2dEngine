@@ -38,6 +38,10 @@ ECS::ECS(std::vector<std::vector<AChunk*>> 	&tabChunks, std::mutex &tabChunks_mu
 
 ECS::~ECS()
 {
+	for (ASystem *system : systems)
+		delete system;
+	for (Component *component : components)
+		delete component;
 }
 
 void ECS::printAll()
