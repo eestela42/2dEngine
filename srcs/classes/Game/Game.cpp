@@ -43,12 +43,6 @@ namespace
 	};
 }
 
-unsigned int depthMapFBO;
-const unsigned int SHADOW_WIDTH = 1024, SHADOW_HEIGHT = 1024;
-
-unsigned int depthMap;
-
-
 Game::Game(const Params &params)
 	: params(params)
 {
@@ -124,6 +118,7 @@ Game::Game(const Params &params)
 	player->SetupChunks(chunkInstanciator->getTabChunks(), chunkInstanciator->getTabChunks_mutex());
 
 	setupECS();
+	shadow_maps_create(&shadows);
 
 
 
@@ -187,6 +182,7 @@ Game::~Game() {
 	glDeleteTextures(1, &outTexture);
 
 	entity_renderer_free(entityRenderer);
+	shadow_maps_free(&shadows);
 	ecs_free(ecs);
 	delete player_model_VAO;
 	delete model_mesh;
@@ -257,7 +253,6 @@ void Game::Loop() {
 	inputHandler->HandleInput();
 	const glm::vec3 playerPosition = player->GetPosition();
 	ecs_set_player(ecs, glm::vec2(playerPosition.x, playerPosition.z));
-	const glm::vec3 movementDirection = player->GetMovementDirection();
 
 	const glm::vec3 cameraPosition = camera->GetPosition(playerPosition);
 	const glm::mat4 view = camera->GetViewMatrix(playerPosition);
@@ -268,6 +263,11 @@ void Game::Loop() {
 		frustum = frustum_from_matrix(matrix);
 	
 	
+	const glm::mat4 model = playerModelMatrix(playerPosition);
+
+	manageVAO();
+	drawShadows(playerPosition, proj, model);
+
 	glBindFramebuffer(GL_FRAMEBUFFER, frontGroundFBO);
     glViewport(0, 0, DEFAULT_WINDOW_WIDTH, DEFAULT_WINDOW_HEIGHT);
     glClearColor(0.0f, 0.0f, 0.0f, 1.0f);
@@ -299,48 +299,17 @@ void Game::Loop() {
 		glActiveTexture(GL_TEXTURE0);
 		glBindTexture(GL_TEXTURE_2D_ARRAY, blockTextureArray.id);
 		Shader::GetActiveShader()->SetInt("ourTextureArray", 0);
+		sun_send(&shadows, &sun, Shader::GetActiveShader());
 	}
-	manageVAO();
 	draw();
 
 	shaderHandler->Use(model_mesh->hasTexture ? "model_texture" : "model");
 	if (Shader::GetActiveShader()) {
-		// Preserve the current model orientation for the player's default -Z facing.
-		const float movementYaw = std::atan2(-movementDirection.x, -movementDirection.z);
-		glm::mat4 meshTransform = glm::rotate(
-			glm::mat4(1.0f), movementYaw, glm::vec3(0.0f, 1.0f, 0.0f));
-		meshTransform = glm::rotate(
-			meshTransform, glm::radians(90.0f), glm::vec3(0.0f, 0.0f, 1.0f));
-		meshTransform = glm::rotate(meshTransform, glm::radians(modelRotation.x), glm::vec3(1.0f, 0.0f, 0.0f));
-		meshTransform = glm::rotate(meshTransform, glm::radians(modelRotation.y), glm::vec3(0.0f, 1.0f, 0.0f));
-		meshTransform = glm::rotate(meshTransform, glm::radians(modelRotation.z), glm::vec3(0.0f, 0.0f, 1.0f));
-		meshTransform = glm::scale(meshTransform, glm::vec3(modelScale));
-
-
-		/*
-		Compute the model's ground offset so it rests on the ground plane.
-		THIS IS TEMPORARY
-		*/
-		if (modelGroundOffsetDirty)
-		{
-			modelGroundOffset = 0.0f;
-			if (!model_mesh->vertexes.empty())
-			{
-				modelGroundOffset = (meshTransform * glm::vec4(model_mesh->vertexes.front(), 1.0f)).y;
-				for (const glm::vec3 &vertex : model_mesh->vertexes)
-					modelGroundOffset = std::min(
-						modelGroundOffset, (meshTransform * glm::vec4(vertex, 1.0f)).y);
-			}
-			modelGroundOffsetDirty = false;
-		}
-
-		glm::vec3 modelPosition = playerPosition;
-		modelPosition.y -= modelGroundOffset;
-		glm::mat4 model = glm::translate(glm::mat4(1.0f), modelPosition) * meshTransform;
 		Shader::GetActiveShader()->Setmat4("model", model);
 		Shader::GetActiveShader()->Setmat4("view", view);
 		Shader::GetActiveShader()->Setmat4("proj", proj);
 	}
+	sun_send(&shadows, &sun, shaderHandler->GetShader(model_mesh->hasTexture ? "model_texture" : "model"));
 	player_model_VAO->Bind();
 	if (model_mesh->hasTexture)
 	{
@@ -359,6 +328,7 @@ void Game::Loop() {
 	player_model_VAO->Unbind();
 
 
+	sun_send(&shadows, &sun, entityRenderer->shader);
 	entity_renderer_draw(entityRenderer, ecs, view, proj, &frustum);
 
 	//tmpuseComputeShader();
@@ -380,6 +350,92 @@ void Game::Loop() {
 	window->SwapBuffersAndPollEvents();
 }
 
+/*
+Turned towards where the player goes, with its lowest point on the ground.
+*/
+glm::mat4 Game::playerModelMatrix(const glm::vec3 &playerPosition)
+{
+	const glm::vec3 movementDirection = player->GetMovementDirection();
+
+	// Preserve the current model orientation for the player's default -Z facing.
+	const float movementYaw = std::atan2(-movementDirection.x, -movementDirection.z);
+	glm::mat4 meshTransform = glm::rotate(
+		glm::mat4(1.0f), movementYaw, glm::vec3(0.0f, 1.0f, 0.0f));
+	meshTransform = glm::rotate(
+		meshTransform, glm::radians(90.0f), glm::vec3(0.0f, 0.0f, 1.0f));
+	meshTransform = glm::rotate(meshTransform, glm::radians(modelRotation.x), glm::vec3(1.0f, 0.0f, 0.0f));
+	meshTransform = glm::rotate(meshTransform, glm::radians(modelRotation.y), glm::vec3(0.0f, 1.0f, 0.0f));
+	meshTransform = glm::rotate(meshTransform, glm::radians(modelRotation.z), glm::vec3(0.0f, 0.0f, 1.0f));
+	meshTransform = glm::scale(meshTransform, glm::vec3(modelScale));
+
+
+	/*
+	Compute the model's ground offset so it rests on the ground plane.
+	THIS IS TEMPORARY
+	*/
+	if (modelGroundOffsetDirty)
+	{
+		modelGroundOffset = 0.0f;
+		if (!model_mesh->vertexes.empty())
+		{
+			modelGroundOffset = (meshTransform * glm::vec4(model_mesh->vertexes.front(), 1.0f)).y;
+			for (const glm::vec3 &vertex : model_mesh->vertexes)
+				modelGroundOffset = std::min(
+					modelGroundOffset, (meshTransform * glm::vec4(vertex, 1.0f)).y);
+		}
+		modelGroundOffsetDirty = false;
+	}
+
+	glm::vec3 modelPosition = playerPosition;
+	modelPosition.y -= modelGroundOffset;
+	return glm::translate(glm::mat4(1.0f), modelPosition) * meshTransform;
+}
+
+/*
+Draw the depth of everything that can shade what the camera sees, from the sun.
+*/
+void Game::drawShadows(const glm::vec3 &playerPosition, const glm::mat4 &proj, const glm::mat4 &model)
+{
+	/* the chunks store the height in z (see chunk_to_world) */
+	const glm::mat4 chunkToWorld(
+		1, 0, 0, 0,
+		0, 0, 1, 0,
+		0, 1, 0, 0,
+		0, 0, 0, 1);
+
+	if (!sun.shadows)
+		return;
+
+	t_viewer viewer;
+	viewer.position = camera->GetPosition(playerPosition);
+	viewer.direction = glm::normalize(camera->GetDirection());
+	viewer.spread = viewer_spread(proj);
+	const glm::vec2 depths = vertexArrayObjectHandler->SeenDepths(frustum, viewer.position, viewer.direction);
+	/* the player and the entities can stand out of the box of their chunk */
+	viewer.near = std::max(0.0f, depths.x - 4);
+	viewer.far = depths.y + 4;
+	shadow_maps_update(&shadows, &sun, &viewer);
+
+	Shader *shader = shaderHandler->GetShader("shadow");
+	for (int i = 0; i < SUN_MAPS; i++)
+	{
+		const t_sun_map &map = shadows.maps[i];
+
+		shadow_map_begin(&shadows, i);
+		shader->Use();
+		shader->Setmat4("matrix", map.matrix * chunkToWorld);
+		vertexArrayObjectHandler->DrawAll(0, map.frustum);
+
+		shader->Setmat4("matrix", map.matrix * model);
+		glBindVertexArray(player_model_VAO->GetVAO());
+		glDrawElements(GL_TRIANGLES, static_cast<GLsizei>(player_model_VAO->GetIndicesSize()), GL_UNSIGNED_INT, nullptr);
+		glBindVertexArray(0);
+
+		entity_renderer_draw_shadows(entityRenderer, ecs, map.matrix, &map.frustum);
+	}
+	shadow_map_end();
+}
+
 void Game::draw()
 {
 	vao_drawn = vertexArrayObjectHandler->DrawAll(0, frustum);
@@ -395,7 +451,8 @@ void Game::setupECS()
 	chunkMap.tab = &chunkInstanciator->getTabChunks();
 	chunkMap.mutex = &chunkInstanciator->getTabChunks_mutex();
 	ecs = ecs_create(terrain_from_chunks(&chunkMap));
-	entityRenderer = entity_renderer_create(shaderHandler->GetShader("entity"));
+	entityRenderer = entity_renderer_create(shaderHandler->GetShader("entity"),
+		shaderHandler->GetShader("entity_shadow"));
 	player->SetupECS(ecs);
 	/* the ECS thread is not running yet: the entities can be placed directly */
 	spawnCount = std::max(1, params.entities_count);
@@ -628,6 +685,17 @@ void Game::manageUI()
 			modelGroundOffsetDirty = true;
 		if (ImGui::DragFloat3("Rotation (degrees)", glm::value_ptr(modelRotation), 1.0f, -360.0f, 360.0f))
 			modelGroundOffsetDirty = true;
+	}
+
+	if (ImGui::CollapsingHeader("Sun"))
+	{
+		ImGui::SliderFloat("Direction", &sun.azimuth, 0, 360, "%.0f deg");
+		ImGui::SliderFloat("Height", &sun.elevation, SUN_MIN_ELEVATION, 90, "%.0f deg");
+		ImGui::SliderFloat("Strength", &sun.strength, 0, 2);
+		ImGui::SliderFloat("Ambient light", &sun.ambient, 0, 1);
+		ImGui::Checkbox("Shadows", &sun.shadows);
+		ImGui::SliderFloat("Shadow distance", &sun.shadow_distance, 0, 500,
+			sun.shadow_distance > 0 ? "%.0f blocks" : "no limit");
 	}
 
 	if (ImGui::CollapsingHeader("Entities"))

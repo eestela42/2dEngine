@@ -7,16 +7,16 @@ layout (location = 3) in int type;
 
 
 out vec2 TexCoord;
-out float out_light;
+out vec3 position;
 flat out int out_type;
 
 uniform mat4 matrix;
 
 void main()
 {
-	out_light = 0.5f + 0.5f * float(light);
 	TexCoord = aTexCoord;
 	out_type =  type;
 	// Chunk data stores height in Z; render it as Y-up.
-    gl_Position = matrix * vec4(aPos.xzy, 1.0);
+	position = aPos.xzy;
+    gl_Position = matrix * vec4(position, 1.0);
 }

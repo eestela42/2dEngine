@@ -44,6 +44,7 @@ class Shader
 		static Shader *activeShader;
 		std::vector<t_vertexAttribute> attributes;
 			
+		static std::string ReadSource(const std::filesystem::path &path);
 		u_int CompileSingleShader(const char *path, GLenum type, std::string sType);
 		void parseAttributes(const char *path);
 		void CheckCompileErrors(unsigned int shader, std::string type);

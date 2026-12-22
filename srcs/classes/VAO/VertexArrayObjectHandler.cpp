@@ -35,6 +35,21 @@ void VertexArrayObjectHandler::DrawArray() {
 }
 
 
+glm::vec2 VertexArrayObjectHandler::SeenDepths(const t_frustum &frustum,
+	glm::vec3 position, glm::vec3 direction) const {
+	glm::vec2 seen(FLT_MAX, 0);
+
+	for (auto const& x : vaoMap)
+	{
+		if (!frustum_sees_box(&frustum, &x.second->bounds))
+			continue;
+		const glm::vec2 depths = box_depths(&x.second->bounds, position, direction);
+		seen.x = std::min(seen.x, depths.x);
+		seen.y = std::max(seen.y, depths.y);
+	}
+	return glm::vec2(glm::clamp(seen.x, 0.0f, seen.y), seen.y);
+}
+
 int VertexArrayObjectHandler::DrawAll(u_int type, const t_frustum &frustum) {
 	switch (type) {
 		case 0:
@@ -52,7 +67,7 @@ int VertexArrayObjectHandler::DrawAllElements(const t_frustum &frustum) {
 	{
 		if (!frustum_sees_box(&frustum, &x.second->bounds))
 			continue;
-		x.second->Bind();
+		glBindVertexArray(x.second->GetVAO());
 		glDrawElements(GL_TRIANGLES, x.second->GetIndicesSize(), GL_UNSIGNED_INT, nullptr);
 		drawn++;
 	}
@@ -67,7 +82,7 @@ int VertexArrayObjectHandler::DrawAllArray(const t_frustum &frustum) {
 	{
 		if (!frustum_sees_box(&frustum, &x.second->bounds))
 			continue;
-		x.second->Bind();
+		glBindVertexArray(x.second->GetVAO());
 		glDrawArrays(GL_POINTS, 0, x.second->GetIndicesSize());
 		drawn++;
 	}

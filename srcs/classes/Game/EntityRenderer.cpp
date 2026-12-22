@@ -144,11 +144,12 @@ static void	create_model(t_entity_model *model, const t_model_info *info)
 	glBindVertexArray(0);
 }
 
-t_entity_renderer	*entity_renderer_create(Shader *shader)
+t_entity_renderer	*entity_renderer_create(Shader *shader, Shader *shadow_shader)
 {
 	t_entity_renderer *renderer = new t_entity_renderer();
 
 	renderer->shader = shader;
+	renderer->shadow_shader = shadow_shader;
 	for (int i = 0; i < MODEL_COUNT; i++)
 		create_model(&renderer->models[i], &g_models[i]);
 	return renderer;
@@ -188,8 +189,38 @@ static t_instance	make_instance(int model, const t_pose *a, const t_pose *b, flo
 }
 
 /*
+Fill renderer->instances with the entities that use this model, and return how many.
+Only the ones the frustum sees are sent to the GPU.
+*/
+static int	collect_instances(t_entity_renderer *renderer, const t_snapshot *snapshot, float blend,
+				int model, const t_frustum *frustum)
+{
+	const float	radius = renderer->models[model].radius;
+	int			count = 0;
+
+	for (int i = 0; i < snapshot->count; i++)
+	{
+		if (snapshot->model[i] != model)
+			continue;
+		const t_instance instance = make_instance(model, &snapshot->prev[i], &snapshot->curr[i], blend);
+		if (frustum_sees_sphere(frustum, glm::vec3(instance.place), radius * instance.anim.z))
+			renderer->instances[count++] = instance;
+	}
+	return count;
+}
+
+static void	draw_instances(const t_entity_renderer *renderer, const t_entity_model *model, Shader *shader, int count)
+{
+	shader->SetTexture("entityTexture", model->texture, GL_TEXTURE0);
+	glBindBuffer(GL_ARRAY_BUFFER, model->instance_vbo);
+	glBufferData(GL_ARRAY_BUFFER, count * sizeof(t_instance), renderer->instances, GL_STREAM_DRAW);
+	glBindVertexArray(model->vao);
+	glDrawArraysInstanced(GL_TRIANGLES, 0, model->vertex_count, count);
+	glBindVertexArray(0);
+}
+
+/*
 The ECS ticks 20 times per second : draw between its last two ticks to look smooth.
-Only the entities seen by the camera are sent to the GPU.
 */
 void	entity_renderer_draw(t_entity_renderer *renderer, t_ecs *ecs,
 			const glm::mat4 &view, const glm::mat4 &proj, const t_frustum *frustum)
@@ -199,33 +230,36 @@ void	entity_renderer_draw(t_entity_renderer *renderer, t_ecs *ecs,
 
 	renderer->total = snapshot->count;
 	renderer->drawn = 0;
-
 	renderer->shader->Use();
 	renderer->shader->Setmat4("view", view);
 	renderer->shader->Setmat4("proj", proj);
-
 	for (int m = 0; m < MODEL_COUNT; m++)
 	{
-		const t_entity_model	*model = &renderer->models[m];
-		int						count = 0;
+		const int count = collect_instances(renderer, snapshot, blend, m, frustum);
 
-		for (int i = 0; i < snapshot->count; i++)
-		{
-			if (snapshot->model[i] != m)
-				continue;
-			const t_instance instance = make_instance(m, &snapshot->prev[i], &snapshot->curr[i], blend);
-			if (frustum_sees_sphere(frustum, glm::vec3(instance.place), model->radius * instance.anim.z))
-				renderer->instances[count++] = instance;
-		}
 		if (count == 0)
 			continue;
+		renderer->shader->SetFloat("glow", m == MODEL_BLAST ? 1 : 0);
+		draw_instances(renderer, &renderer->models[m], renderer->shader, count);
 		renderer->drawn += count;
-
-		renderer->shader->SetTexture("entityTexture", model->texture, GL_TEXTURE0);
-		glBindBuffer(GL_ARRAY_BUFFER, model->instance_vbo);
-		glBufferData(GL_ARRAY_BUFFER, count * sizeof(t_instance), renderer->instances, GL_STREAM_DRAW);
-		glBindVertexArray(model->vao);
-		glDrawArraysInstanced(GL_TRIANGLES, 0, model->vertex_count, count);
 	}
-	glBindVertexArray(0);
+}
+
+void	entity_renderer_draw_shadows(t_entity_renderer *renderer, t_ecs *ecs,
+			const glm::mat4 &sun_matrix, const t_frustum *frustum)
+{
+	float				blend;
+	const t_snapshot	*snapshot = ecs_read_snapshot(ecs, &blend);
+
+	renderer->shadow_shader->Use();
+	renderer->shadow_shader->Setmat4("view", glm::mat4(1));
+	renderer->shadow_shader->Setmat4("proj", sun_matrix);
+	for (int m = 0; m < MODEL_COUNT; m++)
+	{
+		/* an explosion is light */
+		const int count = m == MODEL_BLAST ? 0 : collect_instances(renderer, snapshot, blend, m, frustum);
+
+		if (count > 0)
+			draw_instances(renderer, &renderer->models[m], renderer->shadow_shader, count);
+	}
 }

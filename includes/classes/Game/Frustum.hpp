@@ -38,6 +38,15 @@ inline bool	frustum_sees_box(const t_frustum *frustum, const t_bounds *box)
 	return true;
 }
 
+/* The closest and the furthest parts of a box, along a direction (of length 1) */
+inline glm::vec2	box_depths(const t_bounds *box, glm::vec3 position, glm::vec3 direction)
+{
+	const float	center = glm::dot((box->min + box->max) * 0.5f - position, direction);
+	const float	half = glm::dot((box->max - box->min) * 0.5f, glm::abs(direction));
+
+	return glm::vec2(center - half, center + half);
+}
+
 inline bool	frustum_sees_sphere(const t_frustum *frustum, glm::vec3 center, float radius)
 {
 	for (const glm::vec4 &plane : frustum->planes)

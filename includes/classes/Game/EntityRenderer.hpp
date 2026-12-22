@@ -33,15 +33,19 @@ typedef struct s_entity_model
 typedef struct s_entity_renderer
 {
 	Shader			*shader;
+	Shader			*shadow_shader;
 	t_entity_model	models[MODEL_COUNT];
 	int				total;		// entities in the last frame
-	int				drawn;		// the ones the camera saw
+	int				drawn;		// the ones the camera saw, in the last frame
 	t_instance		instances[ECS_MAX_ENTITIES];
 }	t_entity_renderer;
 
-t_entity_renderer	*entity_renderer_create(Shader *shader);
+t_entity_renderer	*entity_renderer_create(Shader *shader, Shader *shadow_shader);
 void				entity_renderer_free(t_entity_renderer *renderer);
 void				entity_renderer_draw(t_entity_renderer *renderer, t_ecs *ecs,
 						const glm::mat4 &view, const glm::mat4 &proj, const t_frustum *frustum);
+/* their depth only, seen from the sun */
+void				entity_renderer_draw_shadows(t_entity_renderer *renderer, t_ecs *ecs,
+						const glm::mat4 &sun_matrix, const t_frustum *frustum);
 
 #endif
