@@ -117,6 +117,7 @@ void	ecs_spawn_bullets(t_ecs *ecs, const t_shot *shot)
 		ecs->rotation[id].yaw = yaw;
 		ecs->render[id].model = MODEL_BULLET;
 		ecs->last_pose[id] = get_pose(ecs, id);
+		ecs->last_pose[id].pos += shot->muzzle;
 	}
 }
 

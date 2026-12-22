@@ -185,6 +185,7 @@ typedef struct s_shot
 	float		speed;			// blocks per second
 	float		range;			// blocks
 	float		damage;			// of each bullet
+	glm::vec2	muzzle;			// from pos, where the bullets are first drawn
 }	t_shot;
 
 typedef struct s_command

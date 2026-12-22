@@ -31,6 +31,7 @@ typedef struct s_gun_info
 	float		delay;			// seconds between two shots
 	bool		automatic;		// shoots as long as the trigger is held
 	bool		two_hands;
+	float		length;			// blocks, from the player to the end of the gun
 	int			bullets;		// per shot
 	float		spread;			// radians, on each side
 	float		damage;			// of each bullet. A walker has 100 hp
@@ -56,11 +57,13 @@ typedef struct s_trigger
 	bool	reload;
 }	t_trigger;
 
-#define GUN_HEIGHT	1.15f		// of the bullets and of the hands, in blocks
+#define GUN_HEIGHT	0.85f		// of the bullets, in blocks: lower than the walls that stop them
 
 void	guns_init(t_guns *guns);
 void	guns_scroll(t_guns *guns, int steps);
 bool	guns_update(t_guns *guns, const t_trigger *trigger, float dt);
+/* The end of the gun when it aims, from the player. y: the one of the hands */
+glm::vec3	guns_muzzle(const t_guns *guns, glm::vec2 direction);
 t_shot	guns_shot(const t_guns *guns, glm::vec2 position, glm::vec2 direction);
 
 /*

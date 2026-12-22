@@ -210,3 +210,79 @@ TEST(player_anim_survives_bad_frames)
 		CHECK_LT(body.swing, 1.5);
 	}
 }
+
+/* ---------------------------------------------------------------- guns */
+
+/* a point of the gun: +y is behind it, see g_gun_models in EntityRenderer.cpp */
+static glm::vec3	gun_point(const t_body &body, float y)
+{
+	return glsl::place(body, glm::vec3(-6, y, 1), -1, 22, 1);
+}
+
+/* standing, walking and running: the gun is level, at its place, and its flash is at its end */
+TEST(player_anim_gun_aims_straight)
+{
+	for (float step : {0.0f, 0.1f, 0.6f})
+		for (int gun = 0; gun < GUN_COUNT; gun++)
+		{
+			t_player_anim	anim = {};
+			t_guns			guns;
+			float			tilt = 0, away = 0;
+
+			guns_init(&guns);
+			guns_scroll(&guns, gun);
+			for (int i = 0; i < 120; i++)
+			{
+				player_anim_update(&anim, glm::vec3(i * step, 0, 0), glm::vec3(1, 0, 0), 0, DT);
+				player_anim_guns(&anim, &guns, true, DT);
+				if (i < 60)
+					continue;
+				const t_body	body = player_anim_body(&anim);
+				const glm::vec3	hand = gun_point(body, 12);
+				const glm::vec3	end = gun_point(body, 4);
+				const glm::vec3	flash = body.position + guns_muzzle(&guns, glm::vec2(1, 0));
+
+				REQUIRE(body.gun == gun);
+				REQUIRE(end.x > hand.x + 0.4f);
+				tilt = std::max(tilt, std::abs(end.y - hand.y));
+				away = std::max(away, glm::length(glm::vec2(end.y, end.z) - glm::vec2(flash.y, flash.z)));
+			}
+			test_log("%s, %.1f per frame: tilt %.3f, flash at %.2f", g_guns[gun].name, step, tilt, away);
+			CHECK_LT(tilt, 0.02);
+			CHECK_LT(away, 0.25);
+		}
+}
+
+TEST(player_anim_gun_recoils_and_reloads)
+{
+	t_player_anim	anim = {};
+	t_guns			guns;
+	const auto		frame = [&](bool aiming) {
+		player_anim_update(&anim, glm::vec3(0), glm::vec3(1, 0, 0), 0, DT);
+		player_anim_guns(&anim, &guns, aiming, DT);
+		return player_anim_body(&anim);
+	};
+
+	guns_init(&guns);
+	CHECK_EQ(player_anim_body(&anim).gun, -1);
+	for (int i = 0; i < 60; i++)
+		frame(true);
+	const float aiming = frame(true).right_arm;
+	guns.shots++;
+	CHECK_LT(frame(true).right_arm, aiming - 0.2);		// the hand jumps up
+	for (int i = 0; i < 60; i++)
+		frame(true);
+	CHECK_NEAR(frame(true).right_arm, aiming, 0.02);
+
+	guns.reload = g_guns[guns.current].reload / 2;
+	for (int i = 0; i < 60; i++)
+		frame(true);
+	CHECK_GT(frame(true).right_arm, aiming + 0.5);		// the gun goes down
+	CHECK_NEAR(anim.reload, 0.5, 0.01);
+
+	/* it never goes through the ground */
+	guns.reload = 0;
+	for (int i = 0; i < 60; i++)
+		frame(false);
+	CHECK_GT(gun_point(frame(false), -3).y, 0);
+}

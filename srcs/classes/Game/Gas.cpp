@@ -1,4 +1,5 @@
 #include <classes/Game/Gas.hpp>
+#include <classes/Game/Guns.hpp>
 
 #include <algorithm>
 #include <cmath>
@@ -142,6 +143,17 @@ void	gas_explosion(t_gas *gas, glm::vec3 position, float radius)
 	}
 }
 
+void	gas_gunshot(t_gas *gas, glm::vec3 muzzle, glm::vec3 direction)
+{
+	t_puff *flash = gas_puff(gas, GAS_FIRE, muzzle, 0.35f);
+	t_puff *smoke = gas_puff(gas, GAS_SMOKE, muzzle, 0.2f);
+
+	flash->velocity = direction * 3.0f;
+	flash->life = 0.1f;
+	smoke->velocity = direction * 2.0f;
+	smoke->life = 0.5f;
+}
+
 void	gas_follow_ecs(t_gas *gas, const t_snapshot *snapshot, float dt)
 {
 	for (int i = 0; i < snapshot->count; i++)
@@ -159,6 +171,17 @@ void	gas_follow_ecs(t_gas *gas, const t_snapshot *snapshot, float dt)
 		gas_explosion(gas, glm::vec3(explosion->pos.x, 0, explosion->pos.y), explosion->radius);
 	}
 	gas->explosions_seen = snapshot->explosion_count;
+
+	first = std::max(gas->impacts_seen, snapshot->impact_count - ECS_MAX_IMPACTS);
+	for (; first < snapshot->impact_count; first++)
+	{
+		const t_impact *impact = &snapshot->impacts[first % ECS_MAX_IMPACTS];
+		if (!impact->wall)
+			continue;				// the walker turns red
+		for (int i = 0; i < 3; i++)
+			gas_puff(gas, GAS_DUST, glm::vec3(impact->pos.x, GUN_HEIGHT, impact->pos.y), 0.3f)->life = 0.5f;
+	}
+	gas->impacts_seen = snapshot->impact_count;
 }
 
 /* ---------------------------------------------------------------- looking at it */

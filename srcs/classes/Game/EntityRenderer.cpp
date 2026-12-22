@@ -62,9 +62,9 @@ static const t_model_info	g_models[MODEL_COUNT] = {
 		{-4, 0, -4,		8, 8, 8,	0, 0,	0, 0},
 		{-1, 8, -1,		2, 3, 2,	0, 16,	0, 0},		// fuse
 	}},
-	/* MODEL_BULLET : a line of light, as high as the hands of the player */
+	/* MODEL_BULLET : a line of light, at GUN_HEIGHT */
 	{"textures/entity/bullet.png", 1.0f / 16, 1, {
-		{-0.5f, 18, -8,	1, 1, 14,	0, 0,	0, 0},
+		{-0.5f, 13, -8,	1, 1, 14,	0, 0,	0, 0},
 	}},
 };
 
@@ -77,6 +77,44 @@ static const t_model_info	g_player = {"textures/entity/player.png", PLAYER_PIXEL
 	{0, 0, -2,		4, 12, 4,	0, 16,	-1, 12},	// left leg
 	{-3, 14, -5,	6, 8, 3,	0, 32,	0, 0},		// backpack
 }};
+
+/*
+In the right hand, moved with the arm. The arm hangs: the gun looks down (-y) and its top is +z.
+When the arm is raised, it looks forward and its top is up. The hand is at y = 12.
+guns.png is a palette: (0, 0) dark metal, (0, 32) light metal, (32, 0) wood, (32, 32) glass
+*/
+#define GUN_BOX(x, y, z, w, h, d, u, v)	{x, y, z, w, h, d, u, v, -1, 22, PART_RIGHT_ARM}
+
+static const t_model_info	g_gun_models[GUN_COUNT] = {
+	/* GUN_PISTOL */
+	{"textures/entity/guns.png", PLAYER_PIXEL, 2, {
+		GUN_BOX(-7, 7, 1,		2, 7, 2,	0, 32),			// barrel
+		GUN_BOX(-7, 11, -3,		2, 2, 4,	0, 0),			// grip
+	}},
+	/* GUN_RIFLE */
+	{"textures/entity/guns.png", PLAYER_PIXEL, 5, {
+		GUN_BOX(-7, 5, 0,		2, 10, 3,	0, 0),			// body
+		GUN_BOX(-6.5f, 1, 1,	1, 4, 1,	0, 32),			// barrel
+		GUN_BOX(-7, 7, -4,		2, 2, 4,	0, 32),			// magazine
+		GUN_BOX(-7, 15, 2,		2, 5, 2,	32, 0),			// stock, over the arm
+		GUN_BOX(-6.5f, 9, 3,	1, 3, 1,	0, 32),			// sight
+	}},
+	/* GUN_SHOTGUN */
+	{"textures/entity/guns.png", PLAYER_PIXEL, 4, {
+		GUN_BOX(-7.5f, 2, 1,	3, 9, 1.5f,	0, 32),			// two barrels
+		GUN_BOX(-7.5f, 5, -1,	3, 4, 2,	32, 0),			// pump
+		GUN_BOX(-7, 10, 0,		2, 4, 3,	0, 0),			// body
+		GUN_BOX(-7, 14, 2,		2, 6, 2,	32, 0),			// stock
+	}},
+	/* GUN_SNIPER */
+	{"textures/entity/guns.png", PLAYER_PIXEL, 5, {
+		GUN_BOX(-7, 6, 0,		2, 9, 3,	32, 0),			// body
+		GUN_BOX(-6.5f, -3, 1,	1, 9, 1,	0, 0),			// barrel
+		GUN_BOX(-7, 7, 4,		2, 6, 2,	0, 0),			// scope
+		GUN_BOX(-6.5f, 6.9f, 4.5f,	1, 1, 1,	32, 32),	// its glass
+		GUN_BOX(-7, 15, 2,		2, 6, 2,	32, 0),			// stock
+	}},
+};
 
 /* origin is the bottom left corner of the face, right and up are its sides. The uv rect is in pixels. */
 static void	add_face(std::vector<t_entity_vertex> &out, const t_box *box, float pixel, glm::vec2 texture_size,
@@ -171,6 +209,8 @@ t_entity_renderer	*entity_renderer_create(Shader *shader, Shader *shadow_shader)
 	for (int i = 0; i < MODEL_COUNT; i++)
 		create_model(&renderer->models[i], &g_models[i]);
 	create_model(&renderer->player, &g_player);
+	for (int i = 0; i < GUN_COUNT; i++)
+		create_model(&renderer->guns[i], &g_gun_models[i]);
 	return renderer;
 }
 
@@ -187,6 +227,8 @@ void	entity_renderer_free(t_entity_renderer *renderer)
 	for (int i = 0; i < MODEL_COUNT; i++)
 		free_model(&renderer->models[i]);
 	free_model(&renderer->player);
+	for (int i = 0; i < GUN_COUNT; i++)
+		free_model(&renderer->guns[i]);
 	delete renderer;
 }
 
@@ -305,6 +347,8 @@ static void	draw_player(t_entity_renderer *renderer, Shader *shader, const t_bod
 	shader->Setmat4("proj", proj);
 	renderer->instances[0] = body_instance(body);
 	draw_instances(renderer, &renderer->player, shader, 1);
+	if (body->gun >= 0)
+		draw_instances(renderer, &renderer->guns[body->gun], shader, 1);
 }
 
 void	entity_renderer_draw_player(t_entity_renderer *renderer, const t_body *body,

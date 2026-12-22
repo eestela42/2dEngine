@@ -49,6 +49,40 @@ void	player_anim_update(t_player_anim *anim, glm::vec3 position, glm::vec3 direc
 	anim->bombs = bombs;
 }
 
+void	player_anim_guns(t_player_anim *anim, const t_guns *guns, bool aiming, float dt)
+{
+	const t_gun_info *gun = &g_guns[guns->current];
+
+	anim->recoil = approach(anim->recoil, 0, 12, dt);
+	if (anim->armed && guns->shots != anim->shots)
+		anim->recoil = 1;
+	if (guns->current != anim->gun)
+		anim->aim = 0;			// it comes from below
+	anim->armed = true;
+	anim->gun = guns->current;
+	anim->shots = guns->shots;
+	anim->aim = approach(anim->aim, aiming && guns->reload <= 0 ? 1 : 0, aiming ? 30 : 8, dt);
+	anim->reload = guns->reload > 0 ? 1 - guns->reload / gun->reload : 0;
+}
+
+/* The arms hold the gun: they swing less, and not at all when it aims, whatever the body does */
+static void	hold_gun(const t_player_anim *anim, t_body *body)
+{
+	const bool	two_hands = g_guns[anim->gun].two_hands;
+	const float	hold = glm::mix(0.75f, 1.0f, anim->aim);
+	const float	swing = LIMB_SWING_ANGLE * body->swing * std::sin(body->phase);
+	const float	angle = glm::mix(-0.8f, -(float)M_PI_2, anim->aim) - 0.3f * anim->recoil - body->lean;
+	float		left = angle;
+
+	/* the left hand goes to the belt, comes back with a magazine, and pushes it */
+	if (anim->reload > 0)
+		left += 0.7f * std::sin((float)M_PI * anim->reload) + 0.2f * std::sin(6 * (float)M_PI * anim->reload);
+	body->right_arm = glm::mix(body->right_arm, angle + swing, hold);
+	if (two_hands || anim->reload > 0)
+		body->left_arm = glm::mix(body->left_arm, left - swing, hold);
+	body->head *= 1 - anim->aim;
+}
+
 t_body	player_anim_body(const t_player_anim *anim)
 {
 	const float	still = 1 - std::min(1.0f, anim->swing / 0.5f);
@@ -69,6 +103,10 @@ t_body	player_anim_body(const t_player_anim *anim)
 	body.right_arm = still * 0.06f * std::sin(anim->time * 1.8f);
 	body.left_arm = -body.right_arm;
 	body.head = still * 0.45f * std::sin(anim->time * 0.7f) * std::abs(std::sin(anim->time * 0.31f));
+
+	body.gun = anim->armed ? anim->gun : -1;
+	if (anim->armed)
+		hold_gun(anim, &body);
 
 	/* bends forward, the hands down in front, then stands up */
 	if (anim->place_time > 0)

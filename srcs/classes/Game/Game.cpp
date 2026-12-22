@@ -418,6 +418,7 @@ void Game::animatePlayer(const glm::vec3 &playerPosition)
 
 	playerAnimTime = now;
 	player_anim_update(&playerAnim, playerPosition, player->GetFacingDirection(), player->GetBombsPlaced(), dt);
+	player_anim_guns(&playerAnim, &player->GetGuns(), player->IsAiming(), dt);
 	playerBody = player_anim_body(&playerAnim);
 }
 
@@ -524,6 +525,13 @@ void Game::updateGas()
 
 	gasTime = now;
 	gas_follow_ecs(gas, ecs_read_snapshot(ecs, &blend), dt);
+	const t_guns &guns = player->GetGuns();
+	if (guns.shots != shotsSeen)
+	{
+		const glm::vec3 direction = player->GetFacingDirection();
+		gas_gunshot(gas, player->GetPosition() + guns_muzzle(&guns, glm::vec2(direction.x, direction.z)), direction);
+	}
+	shotsSeen = guns.shots;
 	if (gasSource)
 		gas_source(gas, gasType, gasSourcePosition, gasSize, 15, dt);
 	gas_update(gas, dt);
@@ -723,6 +731,37 @@ void Game::manageVAO()
 	vao_counter += additions;
 }
 
+/*
+The gun and its magazine, at the bottom of the window. The mouse goes through it.
+*/
+void Game::drawGunUI()
+{
+	const t_guns &guns = player->GetGuns();
+	const t_gun_info &gun = g_guns[guns.current];
+	const ImGuiViewport *viewport = ImGui::GetMainViewport();
+	const ImVec2 bottom(viewport->WorkPos.x + viewport->WorkSize.x / 2, viewport->WorkPos.y + viewport->WorkSize.y - 20);
+
+	ImGui::SetNextWindowPos(bottom, ImGuiCond_Always, ImVec2(0.5f, 1));
+	ImGui::SetNextWindowBgAlpha(0.6f);
+	ImGui::Begin("Gun", nullptr, ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_NoInputs | ImGuiWindowFlags_NoNav
+		| ImGuiWindowFlags_AlwaysAutoResize | ImGuiWindowFlags_NoSavedSettings | ImGuiWindowFlags_NoFocusOnAppearing);
+	for (int i = 0; i < GUN_COUNT; i++)
+	{
+		if (i > 0)
+			ImGui::SameLine();
+		if (i == guns.current)
+			ImGui::Text("[%s]", g_guns[i].name);
+		else
+			ImGui::TextDisabled(" %s ", g_guns[i].name);
+	}
+	const float full = guns.reload > 0 ? 1 - guns.reload / gun.reload
+		: static_cast<float>(guns.ammo[guns.current]) / gun.magazine;
+	const std::string text = guns.reload > 0 ? "Reloading"
+		: std::to_string(guns.ammo[guns.current]) + " / " + std::to_string(gun.magazine);
+	ImGui::ProgressBar(full, ImVec2(260, 0), text.c_str());
+	ImGui::End();
+}
+
 void Game::manageUI()
 {
 	/*
@@ -735,6 +774,7 @@ void Game::manageUI()
 	
 	
 	*/
+	drawGunUI();
 	ImGui::Begin("This is nice UI", nullptr, ImGuiWindowFlags_AlwaysAutoResize);;
 
 	ImGui::Text("FPS: %d", fpsCounter);

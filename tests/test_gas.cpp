@@ -236,3 +236,24 @@ TEST(gas_shader_through_a_ball)
 	/* the edge is soft */
 	CHECK_LT(look({0, 0, 10}, {1.9f, 0, 0}, 1000).a, 0.2);
 }
+
+TEST(gas_bullet_makes_dust_on_walls_only)
+{
+	Simulation	sim(test_params("open_field.conf", "entity = -5 0.5"));
+	auto		gas = new_gas();
+	float		blend;
+
+	REQUIRE(sim.waitForChunks());
+	sim.setBlock(5, 0, STONE);
+	sim.shootAt(glm::vec2(-5, 0.5f));
+	sim.frames(20);
+	CHECK_EQ(sim.ecs().impact_count, 1);
+	gas_follow_ecs(gas.get(), ecs_read_snapshot(&sim.ecs(), &blend), 1 / 60.0f);
+	CHECK_EQ(gas->count, 0);
+	sim.shootAt(glm::vec2(5.5f, 0.5f));
+	sim.frames(20);
+	CHECK_EQ(sim.ecs().impact_count, 2);
+	for (int i = 0; i < 2; i++)			// seen once
+		gas_follow_ecs(gas.get(), ecs_read_snapshot(&sim.ecs(), &blend), 1 / 60.0f);
+	CHECK_EQ(gas->count, 3);
+}

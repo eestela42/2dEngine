@@ -38,6 +38,7 @@ typedef struct s_entity_renderer
 	Shader			*shadow_shader;
 	t_entity_model	models[MODEL_COUNT];
 	t_entity_model	player;
+	t_entity_model	guns[GUN_COUNT];
 	int				total;		// entities in the last frame
 	int				drawn;		// the ones the camera saw, in the last frame
 	t_instance		instances[ECS_MAX_ENTITIES];
