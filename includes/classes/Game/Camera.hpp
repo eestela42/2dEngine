@@ -8,6 +8,11 @@
 
 class Window; /* only a pointer here: the headless build has no Window */
 
+/*
+Two modes, changed with the cursor (Left Alt):
+- it follows the player, turned around a point above it
+- free: it flies, and the mouse turns it
+*/
 class Camera : public I_Input
 {
 public:

@@ -60,7 +60,9 @@ typedef struct s_trigger
 #define GUN_HEIGHT	0.85f		// of the bullets, in blocks: lower than the walls that stop them
 
 void	guns_init(t_guns *guns);
+/* steps: guns to go forward, or back when it is negative. It goes around */
 void	guns_scroll(t_guns *guns, int steps);
+/* The time goes on. True when a shot goes out: at most one per frame */
 bool	guns_update(t_guns *guns, const t_trigger *trigger, float dt);
 /* The end of the gun when it aims, from the player. y: the one of the hands */
 glm::vec3	guns_muzzle(const t_guns *guns, glm::vec2 direction);

@@ -58,6 +58,10 @@ struct pair_hash {
     }
 };
 
+/*
+The game with its window: owns everything, and draws it. docs/README.md has the big picture.
+Only the main thread runs these functions. What the other threads share with it is behind a mutex.
+*/
 class Game
 {
 	VertexArrayObject *player_model_VAO = nullptr;
@@ -78,6 +82,7 @@ private :
 	std::vector<std::vector<AChunk*>> *tabChunks;
 	std::mutex *tabChunks_mutex;
 
+	/* the entities, on their own thread: only use ecs_send_... and ecs_read_snapshot on it */
 	t_chunk_map chunkMap;
 	t_ecs *ecs;
 	t_entity_renderer *entityRenderer;
@@ -108,6 +113,7 @@ private :
 	bool modelGroundOffsetDirty = true;
 
 
+	/* meshes made by the chunk thread, waiting for manageVAO: to send to the GPU, and to remove from it */
 	std::mutex					dequeueVAO_mutex;
 	std::deque<info_VAO*>		dequeueVAO;
 
@@ -124,22 +130,29 @@ private :
 	std::vector<DrawInfo> Vao_draw;
 	
 	
+	/* --- the steps of a frame, see Loop */
+	/* the new meshes go to the GPU, the old ones leave it */
 	void manageVAO();
+	/* the chunks */
 	void draw();
 	void updateGas();
 	void animatePlayer(const glm::vec3 &playerPosition);
 	glm::mat4 projectionMatrix() const;
 	void aimWithMouse();
+	/* the gun and its ammo, at the bottom of the window */
 	void drawGunUI();
-	int shotsSeen = 0;
+	int shotsSeen = 0;		// shots that already had their flash
+	/* --- only when the player is a 3D object */
 	void loadPlayerObject();
 	void drawPlayerObject(const glm::vec3 &playerPosition, const glm::mat4 &view, const glm::mat4 &proj);
+	/* the shadow maps. Something new needs to be drawn there too to have a shadow */
 	void drawShadows(const glm::vec3 &playerPosition, const glm::mat4 &proj);
 	glm::mat4 playerModelMatrix(const glm::vec3 &playerPosition);
 
 	void setupECS();
 	void spawnWalkers(int count, float radius);
 
+	/* manageUI: what is in the menu. drawUI: draws it over the image */
 	void setupUI();
 	void manageUI();
 	void drawUI();

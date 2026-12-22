@@ -1,6 +1,8 @@
 # ft_vox <br>
 C++ OpenGL voxel with advanced procedural generation <br>
 
+**How the engine works, controls and commands: [docs/](docs/README.md)** <br>
+
 We generate a world using Perlin noise in  Classes/World/ChunkGenerator. <br>
 The player can move their camera, flying in the air indefinitely throughout the world. <br>
 The Perlin noises that define the generation loop around every few thousand blocks, but not at the same pace, <br>
