@@ -54,10 +54,12 @@ struct pair_hash {
 
 class Game
 {
-	//tmp
+	VertexArrayObject *player_model_VAO;
+
+	//tmp for ECS
 	unsigned int buffer;
 	VertexArrayObject *model_VAO;
-	int amount = 0;
+	int amount = 100;
 
 	std::vector<glm::mat4> modelMatrices;
 	glm::vec3 *oldPos = NULL;
@@ -118,9 +120,11 @@ private :
 	void manageVAO();
 	void draw();
 
+	void setupECS();
 	void manageVaoEntity();
 	void drawEntity();
 
+	void setupUI();
 	void manageUI();
 	void drawUI();
 

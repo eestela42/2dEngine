@@ -120,13 +120,64 @@ clean:
 
 fclean: clean
 	@ echo "$(_RED)[cleaning up .out, objects & library files]$(_NC)"
-	@$(RM) $(NAME)
+	@$(RM) $(NAME) $(HEADLESS_BASE) $(HEADLESS_BASE)-*
 
 re: fclean all
+
+################################################################################
+#                                   Headless                                   #
+################################################################################
+
+# A second program with no window and no graphics API: no GLFW, OpenGL, X11, ImGui or glad.
+# World generation, chunk compilation and the ECS run in their real threads.
+# What happens is written in headless/<date>_<time>/, headless/latest is the last run.
+#
+#   make headless                 build ./ft_miencraft_headless
+#   make headless-run TIME=10     build and run it for TIME seconds (TIME=0: until Ctrl+C)
+#   SAN=address or SAN=thread     build it apart with that sanitizer (./ft_miencraft_headless-address ...)
+
+TIME = 10
+SAN =
+
+HEADLESS_BASE		:= $(NAME)_headless
+HEADLESS_NAME		:= $(HEADLESS_BASE)
+HEADLESS_OBJS_DIR	:= $(OBJS_DIR)/headless
+HEADLESS_FLAGS		:= -std=c++17 -g3 -Iincludes -MMD -MP -DHEADLESS
+HEADLESS_LIBS		:= -Llibs -llmdb -lpthread
+
+ifneq ($(SAN),)
+HEADLESS_NAME		:= $(HEADLESS_BASE)-$(SAN)
+HEADLESS_OBJS_DIR	:= $(OBJS_DIR)/headless-$(SAN)
+HEADLESS_FLAGS		+= -O1 -fsanitize=$(SAN) -fno-omit-frame-pointer
+endif
+
+HEADLESS_SRCS		:= $(shell find $(SRCS_DIR)/classes/World $(SRCS_DIR)/classes/ECS -name '*.cpp') \
+						$(SRCS_DIR)/classes/Game/Player.cpp \
+						$(SRCS_DIR)/classes/Game/Camera.cpp \
+						$(SRCS_DIR)/classes/Game/Headless.cpp \
+						$(SRCS_DIR)/classes/Profiler.cpp \
+						$(SRCS_DIR)/main.cpp
+HEADLESS_OBJS		:= $(patsubst $(SRCS_DIR)/%.cpp,$(HEADLESS_OBJS_DIR)/%.o,$(HEADLESS_SRCS))
+
+$(HEADLESS_OBJS_DIR)/%.o: $(SRCS_DIR)/%.cpp
+	@mkdir -p $(dir $@)
+	@ echo "\t$(_YELLOW) compiling (headless)... $*.cpp$(_NC)"
+	@$(CC) $(HEADLESS_FLAGS) -c $< -o $@
+
+$(HEADLESS_NAME): $(HEADLESS_OBJS)
+	@ echo "\t$(_YELLOW)[Creating headless program]$(_NC)"
+	@$(CC) $(HEADLESS_FLAGS) $(HEADLESS_OBJS) $(HEADLESS_LIBS) -o $(HEADLESS_NAME)
+	@ echo "$(_GREEN)[$(HEADLESS_NAME) created & ready]$(_NC)"
+
+headless: $(HEADLESS_NAME)
+
+headless-run: $(HEADLESS_NAME)
+	@./$(HEADLESS_NAME) $(TIME)
 
 .SILENT:
 		all
 
-.PHONY: all clean fclean re
+.PHONY: all clean fclean re headless headless-run
 
 -include $(DEP_FILES)
+-include $(HEADLESS_OBJS:.o=.d)

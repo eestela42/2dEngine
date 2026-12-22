@@ -3,6 +3,9 @@ data.mdb
 lock.mdb
 ft_miencraft
 ft_miencraft.d
+ft_miencraft_headless
+ft_miencraft_headless-*
+headless/
 imgui.ini
 .vscode/
 .vscode

@@ -26,6 +26,7 @@ class Entity
 
 		void 				addComponent(int type, int value);
 		void 				removeComponent(int type);
+		void				shiftComponentOffset(int type, unsigned int removed_offset, unsigned int data_size);
 
 		bool				hasComponent(int type);
 		int 				getComponent(int type);

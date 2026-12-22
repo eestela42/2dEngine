@@ -3,8 +3,6 @@
 
 #include <classes/World/AChunk.hpp>
 #include <glm/glm.hpp>
-#include <glad/glad.h>
-#include <GLFW/glfw3.h>
 
 #include <classes/types.hpp>
 
