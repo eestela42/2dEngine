@@ -169,25 +169,32 @@ float	tiles_ray(t_tiles *tiles, glm::vec2 from, glm::vec2 dir, float distance)
 
 /*** Digging ***/
 
-void	tiles_dig_disc(t_tiles *tiles, glm::vec2 center, float radius)
+/* Empties the tiles between two corners whose center is inside(center) */
+template <typename T>
+static void	dig(t_tiles *tiles, glm::vec2 min, glm::vec2 max, T inside)
 {
-	const int	x0 = floor_int(center.x - radius);
-	const int	x1 = floor_int(center.x + radius);
-	const int	y0 = floor_int(center.y - radius);
-	const int	y1 = floor_int(center.y + radius);
-
-	for (int chunk_x = CHUNK_OF(x0); chunk_x <= CHUNK_OF(x1); chunk_x++)
-	for (int chunk_y = CHUNK_OF(y0); chunk_y <= CHUNK_OF(y1); chunk_y++)
+	for (int chunk_x = CHUNK_OF(floor_int(min.x)); chunk_x <= CHUNK_OF(floor_int(max.x)); chunk_x++)
+	for (int chunk_y = CHUNK_OF(floor_int(min.y)); chunk_y <= CHUNK_OF(floor_int(max.y)); chunk_y++)
 	{
 		t_tile_rows	hole = {};
 
 		for (int x = 0; x < TILES_SIZE; x++)
 		for (int y = 0; y < TILES_SIZE; y++)
-		{
-			const glm::vec2 tile(chunk_x * TILES_SIZE + x + 0.5f, chunk_y * TILES_SIZE + y + 0.5f);
-			if (glm::length(tile - center) <= radius)
+			if (inside(glm::vec2(chunk_x * TILES_SIZE + x + 0.5f, chunk_y * TILES_SIZE + y + 0.5f)))
 				hole.row[x] |= 1 << y;
-		}
 		tiles->terrain.dig(tiles->terrain.ctx, chunk_x, chunk_y, &hole);
 	}
+}
+
+void	tiles_dig_disc(t_tiles *tiles, glm::vec2 center, float radius)
+{
+	dig(tiles, center - radius, center + radius, [&](glm::vec2 tile) { return glm::length(tile - center) <= radius; });
+}
+
+void	tiles_dig_box(t_tiles *tiles, glm::vec2 center, glm::vec2 half)
+{
+	dig(tiles, center - half, center + half, [&](glm::vec2 tile) {
+		const glm::vec2 away = glm::abs(tile - center);
+		return away.x <= half.x && away.y <= half.y;
+	});
 }

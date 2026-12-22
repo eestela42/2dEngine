@@ -71,6 +71,7 @@ void	tiles_move_box(t_tiles *tiles, glm::vec2 *pos, glm::vec2 delta, float radiu
 float	tiles_ray(t_tiles *tiles, glm::vec2 from, glm::vec2 dir, float distance);
 /* Empties the tiles whose center is in the disc */
 void	tiles_dig_disc(t_tiles *tiles, glm::vec2 center, float radius);
+void	tiles_dig_box(t_tiles *tiles, glm::vec2 center, glm::vec2 half);
 
 /* floorf is a call to the libm, this is 3 instructions */
 static inline int	floor_int(float value)

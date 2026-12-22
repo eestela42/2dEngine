@@ -96,7 +96,7 @@ int	ecs_spawn_bomb(t_ecs *ecs, glm::vec2 pos)
 		return -1;
 
 	ecs->bomb[id].fuse = ecs->settings.bomb_fuse;
-	ecs->bomb[id].radius = ecs->settings.bomb_radius;
+	ecs->bomb[id].blast = ecs->settings.bomb_blast;
 	ecs->rotation[id].yaw = ecs_random(ecs, -(float)M_PI, (float)M_PI);
 	ecs->render[id].model = MODEL_BOMB;
 	ecs->last_pose[id] = get_pose(ecs, id);

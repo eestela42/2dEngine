@@ -4,6 +4,7 @@ The ECS alone, on a small map of its own (no chunks, no Simulation).
 #include "framework/test.hpp"
 
 #include <classes/ECS/ECS.hpp>
+#include <classes/ECS/Systems.hpp>
 #include <cmath>
 #include <cstdio>
 #include <cstring>
@@ -268,6 +269,15 @@ static void	test_crowd(t_map *map)
 	ecs_free(ecs);
 }
 
+/* the bombs that are ready, without the rest of a tick */
+static void	explode_now(t_ecs *ecs)
+{
+	tiles_refresh(&ecs->tiles);
+	for (int i = 0; i < g_system_count; i++)
+		if (std::string(g_systems[i].name) == "bomb")
+			g_systems[i].run(ecs);
+}
+
 static void	test_bomb(t_map *map)
 {
 	t_ecs *ecs = new_ecs(map);
@@ -295,6 +305,44 @@ static void	test_bomb(t_map *map)
 	CHECK(ecs_count(ecs, COMP_BOMB) == 0);				// chain reaction
 	CHECK(ecs_count(ecs, COMP_POSITION) == 1);			// only far_id, no leftovers
 	ecs_free(ecs);
+}
+
+/* the disc is still there, and the cross goes further on the 4 sides, with its width */
+static void	test_bomb_cross(t_map *map)
+{
+	for (float width : {1.0f, 3.0f, 5.0f})
+	{
+		t_ecs		*ecs = new_ecs(map);
+		const int	half = (int)width / 2;
+		/* not in the middle of its block: the cross follows the blocks */
+		const int	bomb = ecs_spawn_bomb(ecs, glm::vec2(0.9f, 0.2f));
+
+		ecs->bomb[bomb].blast = {3.5f, 8, width};
+		ecs->bomb[bomb].fuse = 0;
+		for (int x = -12; x <= 12; x++)
+			for (int y = -12; y <= 12; y++)
+				map_set(map, x, y, TILE_SOLID);
+		const int in_arm = ecs_spawn_walker(ecs, glm::vec2(8.4f, 0.5f));
+		const int chained = ecs_spawn_bomb(ecs, glm::vec2(0.5f, -7.5f));
+		const int after = ecs_spawn_walker(ecs, glm::vec2(0.5f, 9.7f));
+		const int corner = ecs_spawn_walker(ecs, glm::vec2(6.5f, 6.5f));
+
+		explode_now(ecs);
+		for (int x = -12; x <= 12; x++)
+			for (int y = -12; y <= 12; y++)
+			{
+				const bool cross = (abs(x) <= 8 && abs(y) <= half) || (abs(y) <= 8 && abs(x) <= half);
+				const bool disc = glm::length(glm::vec2(x + 0.5f, y + 0.5f) - glm::vec2(0.9f, 0.2f)) <= 3.5f;
+				REQUIRE(map_tile(map, x, y) == (cross || disc ? TILE_EMPTY : TILE_SOLID));
+			}
+		CHECK_LT(ecs->health[in_arm].hp, 60);
+		CHECK_GT(ecs->velocity[in_arm].v.x, 1);				// along the arm
+		CHECK_EQ(ecs->velocity[in_arm].v.y, 0);
+		CHECK_LT(ecs->bomb[chained].fuse, 0.2);
+		CHECK_EQ(ecs->health[after].hp, 100);
+		CHECK_EQ(ecs->health[corner].hp, 100);
+		ecs_free(ecs);
+	}
 }
 
 static void	test_commands_and_snapshot(t_map *map)
@@ -529,6 +577,12 @@ TEST(ecs_bomb)
 {
 	std::unique_ptr<t_map> map(new t_map());
 	test_bomb(map.get());
+}
+
+TEST(ecs_bomb_cross)
+{
+	std::unique_ptr<t_map> map(new t_map());
+	test_bomb_cross(map.get());
 }
 
 TEST(ecs_commands_and_snapshot)

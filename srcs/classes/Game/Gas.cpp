@@ -5,6 +5,8 @@
 #include <cmath>
 #include <utility>
 
+#define FIRE_DELAY	0.018f		// seconds for the fire of a cross to go one block further
+
 const t_gas_info	g_gases[GAS_COUNT] = {
 	/* name		color					opacity	glow	turb.	life	growth	rise	drag */
 	{"Smoke",	{0.42f, 0.40f, 0.39f},	3,		0,		0.85f,	3.5f,	2.6f,	1.3f,	2.2f},
@@ -77,6 +79,8 @@ void	gas_update(t_gas *gas, float dt)
 		const t_gas_info	*info = &g_gases[puff->type];
 
 		puff->age += dt;
+		if (puff->age < 0)
+			continue;
 		if (puff->age >= puff->life)
 		{
 			gas->puffs[i--] = gas->puffs[--gas->count];
@@ -127,7 +131,7 @@ void	gas_source(t_gas *gas, int type, glm::vec3 position, float size, float per_
 		gas_puff(gas, type, position + random_direction(gas) * size * 0.2f, size);
 }
 
-void	gas_explosion(t_gas *gas, glm::vec3 position, float radius)
+static void	explosion_disc(t_gas *gas, glm::vec3 position, float radius)
 {
 	const glm::vec3	center = position + glm::vec3(0, radius * 0.25f, 0);
 
@@ -141,6 +145,31 @@ void	gas_explosion(t_gas *gas, glm::vec3 position, float radius)
 		t_puff			*puff = gas_puff(gas, GAS_DUST, position + direction * radius * 0.4f, radius * 0.5f);
 		puff->velocity = direction * radius * random_float(gas, 2, 3.5f);
 	}
+}
+
+/* The fire runs from the bomb to the end of each arm */
+static void	explosion_cross(t_gas *gas, glm::vec2 middle, const t_blast *blast)
+{
+	const glm::vec2	ways[4] = {{1, 0}, {-1, 0}, {0, 1}, {0, -1}};
+	const float		half = blast_half_width(blast);
+
+	for (const glm::vec2 &way : ways)
+		for (int block = 1; block <= (int)blast->length; block++)
+			for (int type : {GAS_FIRE, GAS_FIRE, GAS_SMOKE})
+			{
+				const glm::vec2	side = glm::vec2(way.y, way.x) * random_float(gas, -0.6f, 0.6f) * half;
+				const glm::vec2	at = middle + way * (float)block + side;
+				t_puff			*puff = gas_puff(gas, type, glm::vec3(at.x, 0.4f, at.y), 0.6f + half);
+
+				puff->velocity += glm::vec3(way.x, random_float(gas, 0.2f, 1), way.y) * 2.0f;
+				puff->age = -FIRE_DELAY * block;		// not born yet: it is not drawn
+			}
+}
+
+void	gas_explosion(t_gas *gas, glm::vec2 bomb, const t_blast *blast)
+{
+	explosion_disc(gas, glm::vec3(bomb.x, 0, bomb.y), blast->radius);
+	explosion_cross(gas, blast_middle(bomb), blast);
 }
 
 void	gas_gunshot(t_gas *gas, glm::vec3 muzzle, glm::vec3 direction)
@@ -168,7 +197,7 @@ void	gas_follow_ecs(t_gas *gas, const t_snapshot *snapshot, float dt)
 	for (; first < snapshot->explosion_count; first++)
 	{
 		const t_explosion *explosion = &snapshot->explosions[first % ECS_MAX_EXPLOSIONS];
-		gas_explosion(gas, glm::vec3(explosion->pos.x, 0, explosion->pos.y), explosion->radius);
+		gas_explosion(gas, explosion->pos, &explosion->blast);
 	}
 	gas->explosions_seen = snapshot->explosion_count;
 
@@ -193,7 +222,7 @@ static t_gas_look	puff_look(const t_puff *puff)
 	const float			appear = std::min(1.0f, age * 12);
 	t_gas_look			look;
 
-	look.ball = glm::vec4(puff->position, puff->radius * glm::mix(1.0f, info->growth, std::sqrt(age)));
+	look.ball = glm::vec4(puff->position, puff->radius * glm::mix(1.0f, info->growth, std::sqrt(std::max(0.0f, age))));
 	look.color = glm::vec4(info->color, info->opacity * appear * (1 - age));
 	look.shape = glm::vec4(info->glow * (1 - age), info->turbulence, puff->seed, puff->age);
 	return look;

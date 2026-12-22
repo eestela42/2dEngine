@@ -96,7 +96,8 @@ void	gas_clear(t_gas *gas);
 t_puff	*gas_puff(t_gas *gas, int type, glm::vec3 position, float size);
 void	gas_burst(t_gas *gas, int type, glm::vec3 position, float size, int count);
 void	gas_source(t_gas *gas, int type, glm::vec3 position, float size, float per_second, float dt);
-void	gas_explosion(t_gas *gas, glm::vec3 position, float radius);
+/* The disc and the cross of a bomb, on the ground at x z */
+void	gas_explosion(t_gas *gas, glm::vec2 bomb, const t_blast *blast);
 
 /* The flash of a gun, and a bit of smoke */
 void	gas_gunshot(t_gas *gas, glm::vec3 muzzle, glm::vec3 direction);

@@ -6,6 +6,7 @@
 #include <cstdint>
 #include <mutex>
 #include <glm/glm.hpp>
+#include <classes/ECS/Blast.hpp>
 #include <classes/ECS/Pierce.hpp>
 #include <classes/ECS/Tiles.hpp>
 
@@ -96,7 +97,7 @@ typedef struct s_health
 typedef struct s_bomb
 {
 	float	fuse;			// seconds left
-	float	radius;
+	t_blast	blast;
 }	t_bomb;
 
 #define BULLET_HITS	8			// a bullet is never inside of more entities than this at once
@@ -134,7 +135,7 @@ typedef struct s_ecs_settings
 	float		walker_health = 1;					// less than the damage of any gun: one hit kills
 	glm::vec2	walker_speed = glm::vec2(2.5f, 4);	// slowest, fastest. Blocks per second
 	float		bomb_fuse = 2;						// seconds
-	float		bomb_radius = 3.5f;					// blocks
+	t_blast		bomb_blast = {3.5f, 8, 3};			// disc, length and width of the cross
 	float		bomb_damage = 200;					// at its center, less further
 	float		bomb_push = 12;						// blocks per second, at its center
 }	t_ecs_settings;
@@ -160,7 +161,7 @@ typedef struct s_pose
 typedef struct s_explosion
 {
 	glm::vec2	pos;
-	float		radius;
+	t_blast		blast;
 }	t_explosion;
 
 /* A bullet that touched something, for the dust and the sounds */

@@ -189,7 +189,7 @@ TEST(gas_bomb_makes_smoke_then_one_explosion)
 	}
 	CHECK_GT(fuse, 20);
 	const int after = gas->count;
-	CHECK_EQ(after - fuse, 16 + 18 + 16);			// fire, smoke, dust
+	CHECK_EQ(after - fuse, 16 + 18 + 16 + 4 * 8 * 3);	// fire, smoke, dust, and 3 puffs for each block of the cross
 
 	/* the same snapshot again: no second explosion */
 	gas_follow_ecs(gas.get(), ecs_read_snapshot(&sim.ecs(), &blend), 1 / 60.0f);
@@ -211,7 +211,7 @@ TEST(gas_no_explosion_is_missed)
 	}
 	sim.ecsTicks(100);
 	gas_follow_ecs(gas.get(), ecs_read_snapshot(&sim.ecs(), &blend), 1 / 60.0f);
-	CHECK_EQ(gas->count, 5 * 50);
+	CHECK_EQ(gas->count, 5 * (50 + 96));
 }
 
 /* ---------------------------------------------------------------- the shader */

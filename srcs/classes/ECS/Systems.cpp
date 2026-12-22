@@ -233,25 +233,37 @@ static void	sys_push(t_ecs *ecs)
 
 /*** Bombs and life ***/
 
+static void	dig_blast(t_ecs *ecs, const t_blast *blast, glm::vec2 bomb)
+{
+	const glm::vec2	middle = blast_middle(bomb);
+	const float		reach = blast->length + 0.5f, half = blast_half_width(blast);
+
+	tiles_dig_disc(&ecs->tiles, bomb, blast->radius);
+	if (blast->length <= 0)
+		return;
+	tiles_dig_box(&ecs->tiles, middle, glm::vec2(reach, half));
+	tiles_dig_box(&ecs->tiles, middle, glm::vec2(half, reach));
+}
+
 static void	explode(t_ecs *ecs, int bomb)
 {
 	const glm::vec2	center = ecs->position[bomb];
-	const float		radius = ecs->bomb[bomb].radius;
+	const t_blast	blast = ecs->bomb[bomb].blast;
+	const float		push = ecs->settings.bomb_push;
 
 	ecs_kill(ecs, bomb);
-	ecs->explosions[ecs->explosion_count++ % ECS_MAX_EXPLOSIONS] = {center, radius};
-	tiles_dig_disc(&ecs->tiles, center, radius);
+	ecs->explosions[ecs->explosion_count++ % ECS_MAX_EXPLOSIONS] = {center, blast};
+	dig_blast(ecs, &blast, center);
 
 	ECS_EACH(ecs, id, COMP_POSITION)
 	{
-		const glm::vec2	diff = ecs->position[id] - center;
-		const float		dist = glm::length(diff);
-		if (dist >= radius)
+		glm::vec2	way;
+		const float	power = blast_power(&blast, center, ecs->position[id], &way);
+		if (power <= 0)
 			continue;
 
-		const float power = 1 - dist / radius;			// 1 at the center, 0 at the edge
-		if (dist > 0.001f && ecs_has(ecs, id, COMP_VELOCITY))
-			ecs->velocity[id].v += diff / dist * (ecs->settings.bomb_push * (0.33f + power));
+		if (ecs_has(ecs, id, COMP_VELOCITY))
+			ecs->velocity[id].v += way * (push * (0.33f + power));
 		if (ecs_has(ecs, id, COMP_BOMB))				// chain reaction
 			ecs->bomb[id].fuse = glm::min(ecs->bomb[id].fuse, 0.15f);
 		if (!ecs_has(ecs, id, COMP_HEALTH))

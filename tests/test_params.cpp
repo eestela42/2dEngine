@@ -197,7 +197,7 @@ TEST(params_change_the_game)
 	CHECK_EQ(sim.player().GetGuns().ammo[GUN_PISTOL], 2);
 
 	const int bomb = ecs_spawn_bomb(&sim.ecs(), glm::vec2(100, 0));
-	CHECK_EQ(sim.ecs().bomb[bomb].radius, 6);
+	CHECK_EQ(sim.ecs().bomb[bomb].blast.radius, 6);
 	sim.frames(3 * 12);
 	CHECK_EQ(sim.ecs().explosion_count, 1);
 
