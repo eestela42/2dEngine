@@ -60,7 +60,7 @@ struct pair_hash {
 
 class Game
 {
-	VertexArrayObject *player_model_VAO;
+	VertexArrayObject *player_model_VAO = nullptr;
 
 private :
 
@@ -94,7 +94,13 @@ private :
 	void tmpSetupComputeShader();
 	void tmpuseComputeShader();
 
-	mesh *model_mesh;
+	/* the character of the player */
+	t_player_anim playerAnim = {};
+	t_body playerBody = {};
+	std::chrono::steady_clock::time_point playerAnimTime = std::chrono::steady_clock::now();
+
+	/* or a 3D object in its place, null for the character */
+	mesh *model_mesh = nullptr;
 	std::map<std::string, unsigned int> modelTextureIds;
 	glm::vec3 modelRotation = glm::vec3(180.f, 0.0f, -90.0f);
 	float modelScale = 0.10f;
@@ -121,7 +127,10 @@ private :
 	void manageVAO();
 	void draw();
 	void updateGas();
-	void drawShadows(const glm::vec3 &playerPosition, const glm::mat4 &proj, const glm::mat4 &model);
+	void animatePlayer(const glm::vec3 &playerPosition);
+	void loadPlayerObject();
+	void drawPlayerObject(const glm::vec3 &playerPosition, const glm::mat4 &view, const glm::mat4 &proj);
+	void drawShadows(const glm::vec3 &playerPosition, const glm::mat4 &proj);
 	glm::mat4 playerModelMatrix(const glm::vec3 &playerPosition);
 
 	void setupECS();

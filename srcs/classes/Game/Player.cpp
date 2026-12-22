@@ -51,8 +51,14 @@ void Player::DropBomb()
 	if (!ecs)
 		return;
 	std::lock_guard<std::mutex> lock(positionMutex);
-	ecs_send_bomb(ecs, glm::vec2(position.x, position.z),
+	bombsThrown += ecs_send_bomb(ecs, glm::vec2(position.x, position.z),
 		glm::vec2(movementDirection.x, movementDirection.z) * 14.0f);
+}
+
+/* since the start, for the animation */
+int Player::GetBombsThrown() const
+{
+	return bombsThrown;
 }
 
 void Player::DrawUI()

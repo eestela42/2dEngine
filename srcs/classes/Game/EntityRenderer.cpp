@@ -11,7 +11,7 @@ typedef struct s_entity_vertex
 	glm::vec3	pos;
 	glm::vec3	normal;
 	glm::vec2	uv;
-	glm::vec2	limb;		// swing direction (0 = does not move), height of the joint
+	glm::vec3	limb;		// swing direction (0 = does not move), height of the joint, part
 }	t_entity_vertex;
 
 /*
@@ -21,6 +21,14 @@ A model is a list of boxes, in pixels. y = 0 is the ground, +z is the front.
 	        [ top  ][bottom]
 	[right ][front ][ left ][ back ]
 */
+enum e_part
+{
+	PART_NONE,
+	PART_RIGHT_ARM,		// the same numbers in shaders/entity/animation.glsl
+	PART_LEFT_ARM,
+	PART_HEAD
+};
+
 typedef struct s_box
 {
 	float	x, y, z;		// lowest corner
@@ -28,6 +36,7 @@ typedef struct s_box
 	float	u, v;
 	float	swing;
 	float	joint;
+	int		part;		// moved by t_instance.pose
 }	t_box;
 
 typedef struct s_model_info
@@ -35,7 +44,7 @@ typedef struct s_model_info
 	const char	*texture;
 	float		pixel;		// size of a pixel in blocks
 	int			box_count;
-	t_box		boxes[6];
+	t_box		boxes[7];
 }	t_model_info;
 
 static const t_model_info	g_models[MODEL_COUNT] = {
@@ -55,6 +64,16 @@ static const t_model_info	g_models[MODEL_COUNT] = {
 	}},
 };
 
+static const t_model_info	g_player = {"textures/entity/player.png", PLAYER_PIXEL, 7, {
+	{-4, 24, -4,	8, 8, 8,	0, 0,	0, 0,	PART_HEAD},
+	{-4, 12, -2,	8, 12, 4,	16, 16,	0, 0},
+	{-8, 12, -2,	4, 12, 4,	40, 16,	-1, 22,	PART_RIGHT_ARM},
+	{4, 12, -2,		4, 12, 4,	40, 16,	1, 22,	PART_LEFT_ARM},
+	{-4, 0, -2,		4, 12, 4,	0, 16,	1, 12},		// right leg
+	{0, 0, -2,		4, 12, 4,	0, 16,	-1, 12},	// left leg
+	{-3, 14, -5,	6, 8, 3,	0, 32,	0, 0},		// backpack
+}};
+
 /* origin is the bottom left corner of the face, right and up are its sides. The uv rect is in pixels. */
 static void	add_face(std::vector<t_entity_vertex> &out, const t_box *box, float pixel, glm::vec2 texture_size,
 	glm::vec3 origin, glm::vec3 right, glm::vec3 up, float u, float v, float w, float h)
@@ -70,7 +89,7 @@ static void	add_face(std::vector<t_entity_vertex> &out, const t_box *box, float 
 		/* the textures are flipped when loaded : v goes up */
 		vertex.uv.x = (u + w * corners[i].x) / texture_size.x;
 		vertex.uv.y = 1 - (v + h * (1 - corners[i].y)) / texture_size.y;
-		vertex.limb = glm::vec2(box->swing, box->joint * pixel);
+		vertex.limb = glm::vec3(box->swing, box->joint * pixel, box->part);
 		out.push_back(vertex);
 	}
 }
@@ -129,12 +148,13 @@ static void	create_model(t_entity_model *model, const t_model_info *info)
 	attribute(0, 3, sizeof(t_entity_vertex), offsetof(t_entity_vertex, pos), 0);
 	attribute(1, 3, sizeof(t_entity_vertex), offsetof(t_entity_vertex, normal), 0);
 	attribute(2, 2, sizeof(t_entity_vertex), offsetof(t_entity_vertex, uv), 0);
-	attribute(3, 2, sizeof(t_entity_vertex), offsetof(t_entity_vertex, limb), 0);
+	attribute(3, 3, sizeof(t_entity_vertex), offsetof(t_entity_vertex, limb), 0);
 
 	glBindBuffer(GL_ARRAY_BUFFER, model->instance_vbo);
 	attribute(4, 4, sizeof(t_instance), offsetof(t_instance, place), 1);
 	attribute(5, 4, sizeof(t_instance), offsetof(t_instance, anim), 1);
 	attribute(6, 4, sizeof(t_instance), offsetof(t_instance, effect), 1);
+	attribute(7, 4, sizeof(t_instance), offsetof(t_instance, pose), 1);
 	glBindVertexArray(0);
 }
 
@@ -146,18 +166,23 @@ t_entity_renderer	*entity_renderer_create(Shader *shader, Shader *shadow_shader)
 	renderer->shadow_shader = shadow_shader;
 	for (int i = 0; i < MODEL_COUNT; i++)
 		create_model(&renderer->models[i], &g_models[i]);
+	create_model(&renderer->player, &g_player);
 	return renderer;
+}
+
+static void	free_model(t_entity_model *model)
+{
+	glDeleteVertexArrays(1, &model->vao);
+	glDeleteBuffers(1, &model->vertex_vbo);
+	glDeleteBuffers(1, &model->instance_vbo);
+	glDeleteTextures(1, &model->texture);
 }
 
 void	entity_renderer_free(t_entity_renderer *renderer)
 {
 	for (int i = 0; i < MODEL_COUNT; i++)
-	{
-		glDeleteVertexArrays(1, &renderer->models[i].vao);
-		glDeleteBuffers(1, &renderer->models[i].vertex_vbo);
-		glDeleteBuffers(1, &renderer->models[i].instance_vbo);
-		glDeleteTextures(1, &renderer->models[i].texture);
-	}
+		free_model(&renderer->models[i]);
+	free_model(&renderer->player);
 	delete renderer;
 }
 
@@ -179,6 +204,7 @@ static t_instance	make_instance(int model, const t_pose *a, const t_pose *b, flo
 	instance.anim.z = glm::mix(a->scale, b->scale, blend);
 	instance.anim.w = glm::mix(a->tilt, b->tilt, blend);
 	instance.effect = glm::vec4(color * glm::mix(a->flash, b->flash, blend), glm::mix(a->fade, b->fade, blend));
+	instance.pose = glm::vec4(0);
 	return instance;
 }
 
@@ -254,4 +280,36 @@ void	entity_renderer_draw_shadows(t_entity_renderer *renderer, t_ecs *ecs,
 		if (count > 0)
 			draw_instances(renderer, &renderer->models[m], renderer->shadow_shader, count);
 	}
+}
+
+static t_instance	body_instance(const t_body *body)
+{
+	t_instance instance;
+
+	instance.place = glm::vec4(body->position, body->yaw);
+	instance.anim = glm::vec4(body->phase, body->swing, 1, 0);
+	instance.effect = glm::vec4(0);
+	instance.pose = glm::vec4(body->right_arm, body->left_arm, body->lean, body->head);
+	return instance;
+}
+
+static void	draw_player(t_entity_renderer *renderer, Shader *shader, const t_body *body,
+				const glm::mat4 &view, const glm::mat4 &proj)
+{
+	shader->Use();
+	shader->Setmat4("view", view);
+	shader->Setmat4("proj", proj);
+	renderer->instances[0] = body_instance(body);
+	draw_instances(renderer, &renderer->player, shader, 1);
+}
+
+void	entity_renderer_draw_player(t_entity_renderer *renderer, const t_body *body,
+			const glm::mat4 &view, const glm::mat4 &proj)
+{
+	draw_player(renderer, renderer->shader, body, view, proj);
+}
+
+void	entity_renderer_draw_player_shadow(t_entity_renderer *renderer, const t_body *body, const glm::mat4 &sun_matrix)
+{
+	draw_player(renderer, renderer->shadow_shader, body, glm::mat4(1), sun_matrix);
 }

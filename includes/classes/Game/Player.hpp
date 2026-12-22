@@ -28,6 +28,7 @@ public:
 	void DrawUI();
 	void TriggerExplosion();
 	void DropBomb();
+	int GetBombsThrown() const;
 	glm::vec3 &GetPosition();
 	glm::vec3 GetMovementDirection();
 	std::mutex &GetPositionMutex();
@@ -54,6 +55,7 @@ private:
 	glm::vec3 position = glm::vec3(0.0f);
 	glm::vec3 movementDirection = glm::vec3(0.0f, 0.0f, -1.0f);
 	std::mutex positionMutex;
+	int bombsThrown = 0;
 	bool autoMove = false;
 	bool enableColision = true;
 

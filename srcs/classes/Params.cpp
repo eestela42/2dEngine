@@ -41,7 +41,7 @@ std::vector<Params::Field>	Params::fields()
 			"frames per second of the headless program and of the tests (the ECS runs at 20)", 1, 1000},
 
 		{"objects.player_model",	STRING,		&objects_player_model,
-			"3D object (.obj) drawn for the player",							0, 0},
+			"what the player looks like: character (animated), or a 3D object like object3d/42.obj", 0, 0},
 		{"objects.model_scale",		FLOAT,		&objects_model_scale,
 			"scale of the player model",										0, NO_LIMIT},
 

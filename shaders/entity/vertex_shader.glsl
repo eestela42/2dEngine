@@ -12,7 +12,8 @@ uniform mat4 view;
 
 void main()
 {
-	animate(position, normal);
+	position = animate(aPos, 1.0);
+	normal = animate(aNormal, 0.0);
 	TexCoord = aTexCoord;
 	effect = iEffect;
 	gl_Position = proj * view * vec4(position, 1.0);
