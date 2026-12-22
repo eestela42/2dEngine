@@ -200,13 +200,9 @@ TEST(entities_bomb_thrown_by_the_player_explodes)
 	CHECK_EQ(sim.entityCount(MODEL_BOMB), 1);
 
 	/* the fuse is 2 seconds */
-	int blasts = 0;
 	for (int i = 0; i < 50 && sim.entityCount(MODEL_BOMB) > 0; i++)
-	{
 		sim.frames(3);
-		blasts += sim.entityCount(MODEL_BLAST);
-	}
 	test_log("bomb gone after %d frames", sim.frameCount());
 	CHECK_EQ(sim.entityCount(MODEL_BOMB), 0);
-	CHECK_GT(sim.entityCount(MODEL_BLAST) + blasts, 0);
+	CHECK_EQ(sim.ecs().explosion_count, 1);
 }

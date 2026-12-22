@@ -130,6 +130,9 @@ Game::Game(const Params &params)
 	*/
 	tmpSetupComputeShader();
 
+	gas = gas_create();
+	gasRenderer = gas_renderer_create(shaderHandler->GetShader("gas"), frontColorTexture, frontDepthTexture);
+
 	/*
 	The OBJ model uses a dedicated VAO and shader.
 	It is separate from chunk VAOs because it uses one model transform rather than chunk data.
@@ -183,6 +186,8 @@ Game::~Game() {
 
 	entity_renderer_free(entityRenderer);
 	shadow_maps_free(&shadows);
+	gas_renderer_free(gasRenderer);
+	gas_free(gas);
 	ecs_free(ecs);
 	delete player_model_VAO;
 	delete model_mesh;
@@ -331,6 +336,12 @@ void Game::Loop() {
 	sun_send(&shadows, &sun, entityRenderer->shader);
 	entity_renderer_draw(entityRenderer, ecs, view, proj, &frustum);
 
+	/* after everything solid: we see through it */
+	updateGas();
+	sun_send(&shadows, &sun, gasRenderer->shader);
+	gas_renderer_draw(gasRenderer, gas, &frustum, view, proj, cameraPosition,
+		glm::normalize(camera->GetDirection()));
+
 	//tmpuseComputeShader();
 
 	/*
@@ -434,6 +445,23 @@ void Game::drawShadows(const glm::vec3 &playerPosition, const glm::mat4 &proj, c
 		entity_renderer_draw_shadows(entityRenderer, ecs, map.matrix, &map.frustum);
 	}
 	shadow_map_end();
+}
+
+/*
+Move the gas, with the time since the last frame.
+*/
+void Game::updateGas()
+{
+	const auto	now = std::chrono::steady_clock::now();
+	/* not more than 0.1 s at once, after a freeze */
+	const float	dt = std::min(0.1f, std::chrono::duration<float>(now - gasTime).count());
+	float		blend;
+
+	gasTime = now;
+	gas_follow_ecs(gas, ecs_read_snapshot(ecs, &blend), dt);
+	if (gasSource)
+		gas_source(gas, gasType, gasSourcePosition, gasSize, 15, dt);
+	gas_update(gas, dt);
 }
 
 void Game::draw()
@@ -696,6 +724,34 @@ void Game::manageUI()
 		ImGui::Checkbox("Shadows", &sun.shadows);
 		ImGui::SliderFloat("Shadow distance", &sun.shadow_distance, 0, 500,
 			sun.shadow_distance > 0 ? "%.0f blocks" : "no limit");
+	}
+
+	if (ImGui::CollapsingHeader("Gas"))
+	{
+		const glm::vec3 above = player->GetPosition() + glm::vec3(0, 1.5f, 0);
+
+		ImGui::Text("Balls drawn: %d", gasRenderer->drawn);
+		if (ImGui::BeginCombo("Type", g_gases[gasType].name))
+		{
+			for (int i = 0; i < GAS_COUNT; i++)
+				if (ImGui::Selectable(g_gases[i].name, i == gasType))
+					gasType = i;
+			ImGui::EndCombo();
+		}
+		ImGui::SliderFloat("Size", &gasSize, 0.1f, 10);
+		if (ImGui::Button("Burst"))
+			gas_burst(gas, gasType, above, gasSize, 20);
+		ImGui::SameLine();
+		/* it stays where the player was */
+		if (ImGui::Checkbox("Source here", &gasSource) && gasSource)
+			gasSourcePosition = above;
+		ImGui::SameLine();
+		if (ImGui::Button("Clear"))
+			gas_clear(gas);
+		ImGui::SliderInt("Clouds", &gas->cloud_count, 0, GAS_MAX_CLOUDS);
+		ImGui::SliderFloat("Cloud height", &gas->cloud_height, 10, 400, "%.0f blocks");
+		ImGui::SliderFloat2("Wind", &windUI.x, -10, 10);
+		gas->wind = glm::vec3(windUI.x, 0, windUI.y);
 	}
 
 	if (ImGui::CollapsingHeader("Entities"))

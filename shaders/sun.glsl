@@ -52,9 +52,3 @@ float sunlight(vec3 position, vec3 normal)
 		return ambient;
 	return ambient + sunLight.w * facing * sun_visible(position, normal, facing);
 }
-
-// The normal of the triangle, for the meshes that do not store it
-vec3 flat_normal(vec3 position)
-{
-	return normalize(cross(dFdx(position), dFdy(position)));
-}

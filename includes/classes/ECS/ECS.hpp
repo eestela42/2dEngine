@@ -53,7 +53,6 @@ enum e_model
 {
 	MODEL_WALKER,
 	MODEL_BOMB,
-	MODEL_BLAST,
 	MODEL_COUNT
 };
 
@@ -125,6 +124,15 @@ typedef struct s_pose
 	float		fade;		// 0 = visible, 1 = dissolved
 }	t_pose;
 
+/* A bomb that blew up, for the smoke and the sounds */
+#define ECS_MAX_EXPLOSIONS	64
+
+typedef struct s_explosion
+{
+	glm::vec2	pos;
+	float		radius;
+}	t_explosion;
+
 typedef struct s_snapshot
 {
 	int										count;
@@ -132,6 +140,9 @@ typedef struct s_snapshot
 	int										model[ECS_MAX_ENTITIES];
 	t_pose									prev[ECS_MAX_ENTITIES];
 	t_pose									curr[ECS_MAX_ENTITIES];
+	/* since the start. The explosion n is in explosions[n % ECS_MAX_EXPLOSIONS], for the last ones */
+	int										explosion_count;
+	t_explosion								explosions[ECS_MAX_EXPLOSIONS];
 }	t_snapshot;
 
 /*** Orders sent by the main thread ***/
@@ -186,6 +197,8 @@ typedef struct s_ecs
 	uint32_t	random;
 	t_tiles		tiles;
 	t_grid		grid;
+	int			explosion_count;
+	t_explosion	explosions[ECS_MAX_EXPLOSIONS];
 
 	/*** shared with the main thread, behind the mutex ***/
 
@@ -221,7 +234,6 @@ int		ecs_spawn(t_ecs *ecs, uint32_t mask, glm::vec2 pos);	// -1 if full
 int		ecs_spawn_walker(t_ecs *ecs, glm::vec2 pos);
 void	ecs_spawn_walkers(t_ecs *ecs, int count, glm::vec2 pos, float radius);
 int		ecs_spawn_bomb(t_ecs *ecs, glm::vec2 pos, glm::vec2 velocity);
-int		ecs_spawn_blast(t_ecs *ecs, glm::vec2 pos, float radius);
 void	ecs_kill(t_ecs *ecs, int id);
 int		ecs_count(const t_ecs *ecs, uint32_t mask);
 float	ecs_random(t_ecs *ecs, float min, float max);

@@ -218,10 +218,10 @@ static void	log_second(Simulation &sim, t_counts &counts, t_logs &logs, int fram
 		center /= (float)entities.size();
 
 	log_line(logs, logs.timeline,
-		"frame %6d  player %8.1f %8.1f  chunks %4d  meshes +%4d (%6d)  removed +%4d (%6d)  walkers %4zu  bombs %2d  blasts %2d",
+		"frame %6d  player %8.1f %8.1f  chunks %4d  meshes +%4d (%6d)  removed +%4d (%6d)  walkers %4zu  bombs %2d  explosions %3d",
 		frame, pos.x, pos.y, sim.loadedChunks(), counts.second_meshes, counts.meshes,
 		counts.second_removed, counts.removed, entities.size(),
-		sim.entityCount(MODEL_BOMB), sim.entityCount(MODEL_BLAST));
+		sim.entityCount(MODEL_BOMB), sim.ecs().explosion_count);
 	log_line(logs, logs.entities,
 		"%4zu walkers  center %8.1f %8.1f  box %8.1f %8.1f -> %8.1f %8.1f",
 		entities.size(), center.x, center.y, low.x, low.y, high.x, high.y);

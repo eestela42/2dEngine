@@ -11,6 +11,7 @@ uniform int TextureArraySize;
 uniform sampler2DArray ourTextureArray;
 
 #include "../sun.glsl"
+#include "../flat_normal.glsl"
 
 void main() {
 	// the faces of the blocks follow the axes: keep the main one, exact even far from 0 0

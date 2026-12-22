@@ -2,6 +2,7 @@
 #include <classes/ECS/Systems.hpp>
 #include <classes/Profiler.hpp>
 
+#include <algorithm>
 #include <cmath>
 #include <thread>
 #include <utility>
@@ -103,21 +104,6 @@ int	ecs_spawn_bomb(t_ecs *ecs, glm::vec2 pos, glm::vec2 velocity)
 	return id;
 }
 
-/* only the picture of the explosion */
-int	ecs_spawn_blast(t_ecs *ecs, glm::vec2 pos, float radius)
-{
-	int id = ecs_spawn(ecs, COMP_POSITION | COMP_LIFETIME | COMP_RENDER, pos);
-	if (id < 0)
-		return -1;
-
-	ecs->lifetime[id].left = ecs->lifetime[id].total = 0.5f;
-	ecs->rotation[id].yaw = ecs_random(ecs, 0, 6);
-	ecs->render[id].model = MODEL_BLAST;
-	ecs->render[id].scale = radius;
-	ecs->last_pose[id] = get_pose(ecs, id);
-	return id;
-}
-
 /* The slot is freed at the end of the tick, so ids stay valid inside a system. */
 void	ecs_kill(t_ecs *ecs, int id)
 {
@@ -170,11 +156,6 @@ static t_pose	get_pose(const t_ecs *ecs, int id)
 		const float pulse = 0.5f + 0.5f * sinf(burnt * 12);
 		pose.scale = render->scale * (1 + 0.25f * pulse);
 		pose.flash = pulse * 0.8f;
-	}
-	else if (render->model == MODEL_BLAST)
-	{
-		pose.scale = render->scale * sqrtf(age);
-		pose.fade = age * age;
 	}
 	return pose;
 }
@@ -241,6 +222,8 @@ static void	write_snapshot(t_ecs *ecs)
 		count++;
 	}
 	snapshot->count = count;
+	snapshot->explosion_count = ecs->explosion_count;
+	std::copy(ecs->explosions, ecs->explosions + ECS_MAX_EXPLOSIONS, snapshot->explosions);
 	snapshot->time = std::chrono::steady_clock::now();
 
 	std::lock_guard<std::mutex> lock(ecs->mutex);

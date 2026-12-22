@@ -74,7 +74,7 @@ public:
 
 	/* --- looking */
 	glm::vec2				playerPosition();
-	/* entities drawn with this model (MODEL_WALKER, MODEL_BOMB, MODEL_BLAST), by id */
+	/* entities drawn with this model (MODEL_WALKER, MODEL_BOMB), by id */
 	std::vector<glm::vec2>	entityPositions(int model = MODEL_WALKER);
 	int						entityCount(int model = MODEL_WALKER);
 	bool					isBlock(int x, int z);

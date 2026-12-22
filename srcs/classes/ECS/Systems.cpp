@@ -240,7 +240,7 @@ static void	explode(t_ecs *ecs, int bomb)
 	const float		radius = ecs->bomb[bomb].radius;
 
 	ecs_kill(ecs, bomb);
-	ecs_spawn_blast(ecs, center, radius);
+	ecs->explosions[ecs->explosion_count++ % ECS_MAX_EXPLOSIONS] = {center, radius};
 	tiles_dig_disc(&ecs->tiles, center, radius);
 
 	ECS_EACH(ecs, id, COMP_POSITION | COMP_VELOCITY)
