@@ -68,7 +68,7 @@ private:
 	bool isCompiled = false;
 	bool toUpdate = false;
 
-	s_neighbours neighbours;
+	s_neighbours neighbours = {};
 
 
 	virtual void privGenerate(u_char *data) = 0;
@@ -76,6 +76,8 @@ private:
 
 	virtual t_vbo_data privGetPtrVertices() = 0;
 	virtual std::vector<unsigned int> *privGetPtrIndices() = 0;
+
+	virtual t_bounds privGetBounds();
 
 	virtual bool privIsFilled(int x, int y, int z) = 0;
 	virtual u_char privBlockType(int x, int y, int z) = 0;
@@ -113,6 +115,12 @@ public :
 
 	t_vbo_data pubGetPtrVertices();
 	std::vector<unsigned int> *pubGetPtrIndices();
+
+	/*
+	The box around the compiled mesh, to not draw it when the camera does not see it.
+	By default the whole column: always right, a chunk that knows its mesh can give a smaller one.
+	*/
+	t_bounds pubGetBounds();
 	
 	bool pubIsFilled(int x, int y, int z);
 	u_char pubBlockType(int x, int y, int z);

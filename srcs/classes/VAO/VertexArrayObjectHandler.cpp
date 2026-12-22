@@ -35,46 +35,45 @@ void VertexArrayObjectHandler::DrawArray() {
 }
 
 
-void VertexArrayObjectHandler::DrawAll(u_int type) {
+int VertexArrayObjectHandler::DrawAll(u_int type, const t_frustum &frustum) {
 	switch (type) {
 		case 0:
-			DrawAllElements();
-			break;
+			return DrawAllElements(frustum);
 		case 1:
-			DrawAllArray();
-			break;
+			return DrawAllArray(frustum);
 	}
+	return 0;
 }
 
-void VertexArrayObjectHandler::DrawAllElements() {
-	Unbind();
+int VertexArrayObjectHandler::DrawAllElements(const t_frustum &frustum) {
+	int drawn = 0;
+
 	for (auto const& x : vaoMap)
 	{
+		if (!frustum_sees_box(&frustum, &x.second->bounds))
+			continue;
 		x.second->Bind();
 		glDrawElements(GL_TRIANGLES, x.second->GetIndicesSize(), GL_UNSIGNED_INT, nullptr);
-		x.second->Unbind();
+		drawn++;
 	}
+	Unbind();
+	return drawn;
 }
 
-void VertexArrayObjectHandler::DrawAllArray() {
-	Unbind();
+int VertexArrayObjectHandler::DrawAllArray(const t_frustum &frustum) {
+	int drawn = 0;
+
 	for (auto const& x : vaoMap)
 	{
+		if (!frustum_sees_box(&frustum, &x.second->bounds))
+			continue;
 		x.second->Bind();
 		glDrawArrays(GL_POINTS, 0, x.second->GetIndicesSize());
-		x.second->Unbind();
+		drawn++;
 	}
+	Unbind();
+	return drawn;
 }
-
-bool isInFrustum(const glm::vec4& clipSpacePosition) {
-    // Check if the position is inside the normalized device coordinates (NDC)
-    if (clipSpacePosition.x >= -1.0f && clipSpacePosition.x <= 1.0f &&
-        clipSpacePosition.y >= -1.0f && clipSpacePosition.y <= 1.0f) {
-        return true;
-    }
-    return false;
-}
-
 
 u_int VertexArrayObjectHandler::AddVAO(VertexArrayObject *vao) {
 	indexCount++;

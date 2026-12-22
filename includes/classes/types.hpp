@@ -5,6 +5,8 @@
 #include <vector>
 #include <cstdint>
 
+#include <classes/Bounds.hpp>
+
 struct Vertex
 {
     glm::vec3   Position;
@@ -29,6 +31,7 @@ struct info_VAO
 {
 	std::vector<unsigned char>	vertices;
 	std::vector<unsigned int>	indices;
+	t_bounds					bounds;
 	glm::ivec2 					pos;
 	std::uint64_t				sequence;
 };

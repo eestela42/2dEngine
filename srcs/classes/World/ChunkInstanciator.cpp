@@ -101,6 +101,7 @@ bool ChunkInstanciator::compileChunksWithNeighbours(AChunk *chunk, s_neighbours 
 		std::memcpy(info->vertices.data(), vertexData.data, vertexData.size);
 	}
 	info->indices = *indices;
+	info->bounds = chunk->pubGetBounds();
 	info->pos = chunkPos;
 
 	{

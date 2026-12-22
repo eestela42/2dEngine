@@ -1,6 +1,7 @@
 #pragma once
 
 #include <classes/VAO/VertexArrayObject.hpp>
+#include <classes/Game/Frustum.hpp>
 #include <unordered_map>
 
 #include <glm/gtc/matrix_transform.hpp>
@@ -17,9 +18,10 @@ public:
 	void DrawElements();
 	void DrawArray();
 	
-	void DrawAll(u_int type);
-	void DrawAllElements();
-	void DrawAllArray();
+	/* Only what the camera sees. Return how many were drawn. */
+	int DrawAll(u_int type, const t_frustum &frustum);
+	int DrawAllElements(const t_frustum &frustum);
+	int DrawAllArray(const t_frustum &frustum);
 
 	VertexArrayObject *GetVAO(u_int VAO);
 	

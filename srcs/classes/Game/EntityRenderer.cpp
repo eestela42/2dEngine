@@ -1,6 +1,7 @@
 #include <classes/Game/EntityRenderer.hpp>
 #include <classes/Texture/TextureLoader.hpp>
 
+#include <algorithm>
 #include <cmath>
 #include <cstddef>
 #include <vector>
@@ -116,6 +117,13 @@ static void	create_model(t_entity_model *model, const t_model_info *info)
 	for (int i = 0; i < info->box_count; i++)
 		add_box(vertices, &info->boxes[i], info->pixel, glm::vec2(texture.width, texture.height));
 	model->vertex_count = (GLsizei)vertices.size();
+	/* a limb turns around its joint, then the body turns around the feet */
+	model->radius = 0;
+	for (const t_entity_vertex &vertex : vertices)
+	{
+		const float joint = vertex.limb.y;
+		model->radius = std::max(model->radius, joint + glm::length(vertex.pos - glm::vec3(0, joint, 0)));
+	}
 
 	glGenVertexArrays(1, &model->vao);
 	glGenBuffers(1, &model->vertex_vbo);
@@ -181,13 +189,16 @@ static t_instance	make_instance(int model, const t_pose *a, const t_pose *b, flo
 
 /*
 The ECS ticks 20 times per second : draw between its last two ticks to look smooth.
+Only the entities seen by the camera are sent to the GPU.
 */
-void	entity_renderer_draw(t_entity_renderer *renderer, t_ecs *ecs, const glm::mat4 &view, const glm::mat4 &proj)
+void	entity_renderer_draw(t_entity_renderer *renderer, t_ecs *ecs,
+			const glm::mat4 &view, const glm::mat4 &proj, const t_frustum *frustum)
 {
 	float				blend;
 	const t_snapshot	*snapshot = ecs_read_snapshot(ecs, &blend);
 
-	renderer->drawn = snapshot->count;
+	renderer->total = snapshot->count;
+	renderer->drawn = 0;
 
 	renderer->shader->Use();
 	renderer->shader->Setmat4("view", view);
@@ -199,11 +210,16 @@ void	entity_renderer_draw(t_entity_renderer *renderer, t_ecs *ecs, const glm::ma
 		int						count = 0;
 
 		for (int i = 0; i < snapshot->count; i++)
-			if (snapshot->model[i] == m)
-				renderer->instances[count++] =
-					make_instance(m, &snapshot->prev[i], &snapshot->curr[i], blend);
+		{
+			if (snapshot->model[i] != m)
+				continue;
+			const t_instance instance = make_instance(m, &snapshot->prev[i], &snapshot->curr[i], blend);
+			if (frustum_sees_sphere(frustum, glm::vec3(instance.place), model->radius * instance.anim.z))
+				renderer->instances[count++] = instance;
+		}
 		if (count == 0)
 			continue;
+		renderer->drawn += count;
 
 		renderer->shader->SetTexture("entityTexture", model->texture, GL_TEXTURE0);
 		glBindBuffer(GL_ARRAY_BUFFER, model->instance_vbo);

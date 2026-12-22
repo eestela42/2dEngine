@@ -10,6 +10,7 @@
 #include <classes/ElementBufferObject.hpp>
 #include <classes/VertexBufferObject.hpp>
 #include <classes/Shader.hpp>
+#include <classes/types.hpp>
 
 class VertexArrayObject {
 public:
@@ -22,6 +23,7 @@ public:
     ElementBufferObject *GetEBO();
 	size_t GetIndicesSize();
     size_t GetIndicesDataSize();
+	t_bounds bounds;	// not drawn when the camera does not see this box
 	float posX;
 	float posY;
 

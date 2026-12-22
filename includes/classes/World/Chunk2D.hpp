@@ -32,6 +32,7 @@ class Chunk2D : public AChunk {
 
 		t_vbo_data 					privGetPtrVertices() override;
 		std::vector<unsigned int>*	privGetPtrIndices() override;
+	t_bounds					privGetBounds() override;
 
 		bool						privIsFilled(int x, int y, int z) override;
 		u_char						privBlockType(int x, int y, int z) override;

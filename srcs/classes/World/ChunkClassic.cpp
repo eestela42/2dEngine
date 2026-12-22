@@ -144,3 +144,11 @@ u_char ChunkClassic::privBlockType(int x, int y, int z)
 bool ChunkClassic::privChangeBlock(int x, int y, int z, u_char type) {
 	return false;
 }
+
+/*
+The box around the mesh, in 3D: only as high as its highest block.
+*/
+t_bounds ChunkClassic::privGetBounds()
+{
+	return mesh_bounds(vertices);
+}

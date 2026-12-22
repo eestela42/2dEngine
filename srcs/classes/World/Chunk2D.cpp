@@ -291,3 +291,10 @@ void	Chunk2D::createFace(int x, int y, int z,  int tab_x, int tab_y, int tab_z, 
 	indices.push_back(start);
 }
 
+/*
+The box around the mesh, in 3D: only as high as its highest block.
+*/
+t_bounds Chunk2D::privGetBounds()
+{
+	return mesh_bounds(vertices);
+}
