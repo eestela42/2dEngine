@@ -403,13 +403,8 @@ void Game::setupECS()
 void Game::spawnWalkers(int count, float radius)
 {
 	const glm::vec3 position = player->GetPosition();
-	t_command command = t_command();
 
-	command.type = CMD_WALKERS;
-	command.count = count;
-	command.pos = glm::vec2(position.x, position.z);
-	command.radius = radius;
-	ecs_send(ecs, command);
+	ecs_send_walkers(ecs, count, glm::vec2(position.x, position.z), radius);
 }
 
 /*
@@ -593,7 +588,7 @@ void Game::manageUI()
 	const glm::vec3 cameraPosition = camera->GetPosition(player->GetPosition());
 	ImGui::Text("Camera Position: (%.2f, %.2f, %.2f)", cameraPosition.x, cameraPosition.y, cameraPosition.z);
 	ImGui::Text("Seed: %ld", chunkInstanciator->getCurrentSeed());
-	ImGui::Text("Entities: %d", entityRenderer->snapshot.count);
+	ImGui::Text("Entities: %d", entityRenderer->drawn);
 	ImGui::Text("VAOs: %d", vao_counter);
 
 	if (ImGui::CollapsingHeader("Actions"))
@@ -637,11 +632,7 @@ void Game::manageUI()
 			spawnWalkers(spawnCount, 40);
 		ImGui::SameLine();
 		if (ImGui::Button("Remove all"))
-		{
-			t_command command = t_command();
-			command.type = CMD_CLEAR;
-			ecs_send(ecs, command);
-		}
+			ecs_send_clear(ecs);
 	}
 
 	player->DrawUI();

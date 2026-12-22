@@ -6,15 +6,27 @@
 #include <cstdint>
 #include <mutex>
 #include <glm/glm.hpp>
+#include <classes/ECS/Tiles.hpp>
 
 /*
 2D ECS, written C style : plain structs, flat arrays and functions.
 
 - An entity is an index. mask[id] says which components it has, 0 = free slot.
 - A component is an array, indexed by the entity id.
-- A system is a function + the components it needs (see g_systems in Systems.cpp).
+- A system is a function that loops on the entities having some components :
+
+	static void	sys_fall(t_ecs *ecs)
+	{
+		ECS_EACH(ecs, id, COMP_POSITION | COMP_VELOCITY)
+			ecs->position[id] += ecs->velocity[id].v * ECS_DT;
+	}
+
+To add a component : a COMP_ bit, a struct, an array in t_ecs, its reset in ecs_spawn.
+To add a system    : a function and its line in g_systems (Systems.cpp), in the order they run.
+To add an entity   : an ecs_spawn_xxx function that calls ecs_spawn, then fills the components.
 
 The simulation is a top view : position.x is the world X, position.y is the world Z.
+The ground is read through ecs->tiles (Tiles.hpp), never from the chunks directly.
 */
 
 #define ECS_MAX_ENTITIES	4096
@@ -33,7 +45,8 @@ enum e_component
 	COMP_HEALTH		= 1 << 6,
 	COMP_BOMB		= 1 << 7,
 	COMP_LIFETIME	= 1 << 8,	// removed when the timer ends
-	COMP_RENDER		= 1 << 9
+	COMP_RENDER		= 1 << 9,
+	COMP_DEAD		= 1 << 10	// set by ecs_kill, removed at the end of the tick
 };
 
 enum e_model
@@ -61,9 +74,8 @@ typedef struct s_rotation
 
 typedef struct s_collider
 {
-	float	radius;			// half size of the box, 0.5 max
-	int		hit_x;			// blocked by the terrain during the last move
-	int		hit_y;
+	float		radius;		// half size of the box, 0.5 max
+	glm::bvec2	hit;		// axis blocked by the terrain during the last move
 }	t_collider;
 
 typedef struct s_chase
@@ -98,22 +110,6 @@ typedef struct s_render
 	float	phase;			// walk cycle, radians
 	float	swing;			// limb amplitude, 0..1
 }	t_render;
-
-/*** Terrain, given by the game (or by the tests) ***/
-
-enum e_tile
-{
-	TILE_EMPTY,
-	TILE_SOLID,
-	TILE_UNLOADED
-};
-
-typedef struct s_terrain
-{
-	void	*ctx;
-	int		(*tile)(void *ctx, int x, int y);
-	void	(*break_tile)(void *ctx, int x, int y);
-}	t_terrain;
 
 /*** What the render thread sees ***/
 
@@ -156,14 +152,24 @@ typedef struct s_command
 	float		radius;
 }	t_command;
 
+/* Cells of 1 block, each one is a linked list : who is near who (sys_push) */
+#define GRID_SIDE			128		// power of 2
+
+typedef struct s_grid
+{
+	int			head[GRID_SIDE * GRID_SIDE];
+	int			next[ECS_MAX_ENTITIES];
+	glm::ivec2	cell[ECS_MAX_ENTITIES];
+}	t_grid;
+
 typedef struct s_ecs
 {
-	/* entities : only the ECS thread touches them */
+	/*** only the ECS thread touches these ***/
+
 	int			end;							// every used id is < end
 	int			free_count;
 	int			free_ids[ECS_MAX_ENTITIES];
 	uint32_t	mask[ECS_MAX_ENTITIES];
-	bool		dead[ECS_MAX_ENTITIES];			// removed at the end of the tick
 
 	glm::vec2	position[ECS_MAX_ENTITIES];
 	t_velocity	velocity[ECS_MAX_ENTITIES];
@@ -174,19 +180,29 @@ typedef struct s_ecs
 	t_bomb		bomb[ECS_MAX_ENTITIES];
 	t_lifetime	lifetime[ECS_MAX_ENTITIES];
 	t_render	render[ECS_MAX_ENTITIES];
-	t_pose		prev_pose[ECS_MAX_ENTITIES];	// pose at the previous tick
+	t_pose		last_pose[ECS_MAX_ENTITIES];	// in the last snapshot
 
-	int			ids[ECS_MAX_ENTITIES];			// entities of the running system
-	t_terrain	terrain;
 	glm::vec2	player;
 	uint32_t	random;
+	t_tiles		tiles;
+	t_grid		grid;
 
-	/* shared with the main thread, behind the mutex */
-	std::mutex			mutex;
-	glm::vec2			input_player;
-	int					command_count;
-	t_command			commands[ECS_MAX_COMMANDS];
-	t_snapshot			snapshot;
+	/*** shared with the main thread, behind the mutex ***/
+
+	std::mutex	mutex;
+	glm::vec2	input_player;
+	int			command_count;
+	t_command	commands[ECS_MAX_COMMANDS];
+
+	/*
+	Three snapshots : one being written, one ready, one being read.
+	Only these numbers are swapped behind the mutex, nobody waits for a copy.
+	*/
+	int			write_slot;
+	int			ready_slot;
+	int			read_slot;
+	bool		ready_is_new;
+	t_snapshot	snapshots[3];
 
 	std::atomic<bool>	stop;
 }	t_ecs;
@@ -199,7 +215,7 @@ void	ecs_tick(t_ecs *ecs);
 void	ecs_run(t_ecs *ecs);		// thread loop, until ecs_stop
 void	ecs_stop(t_ecs *ecs);
 
-/*** Entities, ECS thread only ***/
+/*** Entities : ECS thread only, or before it starts ***/
 
 int		ecs_spawn(t_ecs *ecs, uint32_t mask, glm::vec2 pos);	// -1 if full
 int		ecs_spawn_walker(t_ecs *ecs, glm::vec2 pos);
@@ -207,15 +223,33 @@ void	ecs_spawn_walkers(t_ecs *ecs, int count, glm::vec2 pos, float radius);
 int		ecs_spawn_bomb(t_ecs *ecs, glm::vec2 pos, glm::vec2 velocity);
 int		ecs_spawn_blast(t_ecs *ecs, glm::vec2 pos, float radius);
 void	ecs_kill(t_ecs *ecs, int id);
-bool	ecs_has(const t_ecs *ecs, int id, uint32_t mask);
 int		ecs_count(const t_ecs *ecs, uint32_t mask);
 float	ecs_random(t_ecs *ecs, float min, float max);
-t_pose	ecs_pose(const t_ecs *ecs, int id);
+
+/* Alive, with all these components */
+static inline bool	ecs_has(const t_ecs *ecs, int id, uint32_t mask)
+{
+	return (ecs->mask[id] & (mask | COMP_DEAD)) == mask;
+}
+
+/* for each id with these components : ECS_EACH(ecs, id, COMP_POSITION | COMP_BOMB) { ... } */
+#define ECS_EACH(ecs, id, components) \
+	for (int id = 0; id < (ecs)->end; id++) \
+		if (ecs_has(ecs, id, components))
 
 /*** Main thread ***/
 
 void	ecs_set_player(t_ecs *ecs, glm::vec2 pos);
-bool	ecs_send(t_ecs *ecs, t_command command);				// false if the queue is full
-float	ecs_read_snapshot(t_ecs *ecs, t_snapshot *out);			// returns the 0..1 blend prev -> curr
+
+/* Orders for the next tick, false if there are already too many */
+bool	ecs_send_walkers(t_ecs *ecs, int count, glm::vec2 pos, float radius);
+bool	ecs_send_bomb(t_ecs *ecs, glm::vec2 pos, glm::vec2 velocity);
+bool	ecs_send_clear(t_ecs *ecs);
+
+/*
+The last snapshot, valid until the next call. Only one thread may read them.
+blend is where we are between prev (0) and curr (1).
+*/
+const t_snapshot	*ecs_read_snapshot(t_ecs *ecs, float *blend);
 
 #endif

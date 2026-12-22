@@ -43,6 +43,8 @@ IMGUI_FILES = \
 ################################################################################
 
 CC	   =	g++ 
+# make re OPT=-O0 to follow the code step by step in a debugger
+OPT = -O2
 CFLAGS = -std=c++17 -g3 -Iincludes -I$(IMGUI_DIR) -I$(IMGUI_BACKENDS) -MMD -MP
 OPENGL = -lglfw -lGL -lX11 -llmdb
 RM			=	rm -rf
@@ -70,11 +72,11 @@ $(shell mkdir -p $(sort $(dir $(CPP_OBJS))) $(sort $(dir $(C_OBJS))))
 
 $(OBJS_DIR)/%.o: $(SRCS_DIR)/%.c
 	@ echo "\t$(_YELLOW) compiling... $*.c$(_NC)"
-	@$(CC) $(CFLAGS) -c $< -o $@
+	@$(CC) $(CFLAGS) $(OPT) -c $< -o $@
 
 $(OBJS_DIR)/%.o: $(SRCS_DIR)/%.cpp
 	@ echo "\t$(_YELLOW) compiling... $*.cpp$(_NC)"
-	@$(CC) $(CFLAGS) -c $< -o $@
+	@$(CC) $(CFLAGS) $(OPT) -c $< -o $@
 
 ################################################################################
 #                                  Dependances                                 #
@@ -120,7 +122,7 @@ clean:
 
 fclean: clean
 	@ echo "$(_RED)[cleaning up .out, objects & library files]$(_NC)"
-	@$(RM) $(NAME) $(HEADLESS_BASE) $(HEADLESS_BASE)-* $(TEST_BASE) $(TEST_BASE)-*
+	@$(RM) $(NAME) $(HEADLESS_BASE) $(HEADLESS_BASE)-* $(TEST_BASE) $(TEST_BASE)-* $(BENCH_NAME)
 
 re: fclean all
 
@@ -140,6 +142,7 @@ re: fclean all
 #
 #   make test                     build and run every test of tests/ (see tests/README.md)
 #        T=entities               only the tests whose name contains "entities"
+#   make bench                    how long an ECS tick takes, in the real world
 #   make params-example           write params.example.conf: every parameter, with its default
 
 TIME =
@@ -150,7 +153,7 @@ SAN =
 HEADLESS_BASE		:= $(NAME)_headless
 HEADLESS_NAME		:= $(HEADLESS_BASE)
 HEADLESS_OBJS_DIR	:= $(OBJS_DIR)/headless
-HEADLESS_FLAGS		:= -std=c++17 -g3 -Iincludes -MMD -MP -DHEADLESS
+HEADLESS_FLAGS		:= -std=c++17 -g3 $(OPT) -Iincludes -MMD -MP -DHEADLESS
 HEADLESS_LIBS		:= -Llibs -llmdb -lpthread
 
 TEST_BASE			:= run_tests
@@ -213,10 +216,22 @@ $(TEST_NAME): $(TEST_ENGINE_OBJS) $(TEST_OBJS)
 test: $(TEST_NAME)
 	@./$(TEST_NAME) $(T)
 
+################################################################################
+#                                   Benchmark                                  #
+################################################################################
+
+BENCH_NAME			:= run_bench
+
+$(BENCH_NAME): $(TEST_ENGINE_OBJS) bench/ecs_bench.cpp
+	@$(CC) $(HEADLESS_FLAGS) -MF $(HEADLESS_OBJS_DIR)/bench.d $(TEST_ENGINE_OBJS) bench/ecs_bench.cpp $(HEADLESS_LIBS) -o $(BENCH_NAME)
+
+bench: $(BENCH_NAME)
+	@./$(BENCH_NAME)
+
 .SILENT:
 		all
 
-.PHONY: all clean fclean re headless headless-run params-example test
+.PHONY: all clean fclean re headless headless-run params-example test bench
 
 -include $(DEP_FILES)
 -include $(HEADLESS_OBJS:.o=.d)

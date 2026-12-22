@@ -32,7 +32,7 @@ typedef struct s_entity_renderer
 {
 	Shader			*shader;
 	t_entity_model	models[MODEL_COUNT];
-	t_snapshot		snapshot;
+	int				drawn;		// entities in the last frame
 	t_instance		instances[ECS_MAX_ENTITIES];
 }	t_entity_renderer;
 

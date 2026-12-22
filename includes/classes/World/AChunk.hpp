@@ -5,6 +5,8 @@
 #include <iostream>
 #include <vector>
 #include <glm/glm.hpp>
+#include <atomic>
+#include <cstdint>
 #include <mutex>
 #include <memory>
 
@@ -79,9 +81,16 @@ private:
 	virtual u_char privBlockType(int x, int y, int z) = 0;
 
 	virtual bool privChangeBlock(int x, int y, int z, u_char type) = 0;
+	virtual void privGetSolid(uint16_t rows[16]);
 
 
 public :
+
+	/*
+	Changes each time a block or a loaded chunk changes, anywhere:
+	a copy of the blocks is still good as long as this number is the same.
+	*/
+	static std::atomic<uint32_t> worldVersion;
 
 	int posX;
 	int posY;
@@ -109,6 +118,10 @@ public :
 	u_char pubBlockType(int x, int y, int z);
 
 	bool pubChangeBlock(int x, int y, int z, u_char type);
+
+	/* The ground level at once, one bit per block: rows[x] & (1 << y) */
+	bool pubGetSolid(uint16_t rows[16]);
+	void pubDig(const uint16_t rows[16]);
 
 	/*Public Setter and Getters*/
 

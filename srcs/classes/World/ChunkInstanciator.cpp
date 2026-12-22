@@ -219,6 +219,7 @@ void ChunkInstanciator::deleteBadChunk(glm::ivec2 chunkTabPos)
 		tabChunks_mutex.lock();
 		tabChunks[chunkTabPos.x][chunkTabPos.y]->deleter();	
 		tabChunks[chunkTabPos.x][chunkTabPos.y] = NULL;
+		AChunk::worldVersion++;
 		tabChunks_mutex.unlock();
 
 	}
@@ -433,6 +434,7 @@ void ChunkInstanciator::deleteAllChunks()
 	The player and the ECS read the tab from other threads
 	*/
 	std::lock_guard<std::mutex> lock(tabChunks_mutex);
+	AChunk::worldVersion++;
 	tabChunks.clear();
 	tabChunks.resize((size_tab), std::vector<AChunk*>());
 

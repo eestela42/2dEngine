@@ -1,5 +1,7 @@
 #include <classes/World/AChunk.hpp>
 
+std::atomic<uint32_t> AChunk::worldVersion(0);
+
 /*
 Modulo that also works for negative world coordinates.
 It shifts negative values into the requested positive range before applying modulo.
@@ -46,6 +48,7 @@ void AChunk::pubGenerate(u_char *data)
 	mutex.lock();
 	privGenerate(data);
 	isGenerated = true;
+	worldVersion++;
 	mutex.unlock();
 	if (PROFILER_ON)
 		Profiler::StopTracking("Chunk Generate");
@@ -130,9 +133,59 @@ bool AChunk::pubChangeBlock(int x, int y, int z, u_char type)
 	}
 	const bool ret = privChangeBlock(x, y, z, type);
 	if (ret)
+	{
 		toUpdate = true;
+		worldVersion++;
+	}
 	mutex.unlock();
 	return ret;
+}
+
+/*
+Copy which blocks of the ground level are filled, in one lock.
+Return false when the chunk is not generated yet.
+*/
+bool AChunk::pubGetSolid(uint16_t rows[16])
+{
+	std::lock_guard<std::mutex> lock(mutex);
+
+	if (isGenerated)
+		privGetSolid(rows);
+	return isGenerated;
+}
+
+/*
+Works for every kind of chunk, block by block.
+*/
+void AChunk::privGetSolid(uint16_t rows[16])
+{
+	for (int x = 0; x < (int)sizeX; x++)
+	{
+		rows[x] = 0;
+		for (int y = 0; y < (int)sizeY; y++)
+			rows[x] |= privIsFilled(x, y, 0) << y;
+	}
+}
+
+/*
+Remove blocks of the ground level, in one lock and for one recompilation.
+*/
+void AChunk::pubDig(const uint16_t rows[16])
+{
+	std::lock_guard<std::mutex> lock(mutex);
+	bool						changed = false;
+
+	if (!isGenerated)
+		return;
+	for (int x = 0; x < (int)sizeX; x++)
+		for (int y = 0; y < (int)sizeY; y++)
+			if (rows[x] >> y & 1)
+				changed |= privChangeBlock(x, y, 0, AIR);
+	if (changed)
+	{
+		toUpdate = true;
+		worldVersion++;
+	}
 }
 
 /*Normal func*/

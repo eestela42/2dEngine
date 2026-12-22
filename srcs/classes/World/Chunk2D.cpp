@@ -146,6 +146,20 @@ bool Chunk2D::privChangeBlock(int x, int y, int z, u_char type)
 }
 
 /*
+Which blocks are filled, read straight from the map.
+*/
+void Chunk2D::privGetSolid(uint16_t rows[16])
+{
+	const u_char *block = map.data();
+
+	for (int x = 0; x < (int)AChunk::sizeX; x++)
+		rows[x] = 0;
+	for (int y = 0; y < (int)AChunk::sizeY; y++)
+		for (int x = 0; x < (int)AChunk::sizeX; x++)
+			rows[x] |= (*block++ != AIR) << y;
+}
+
+/*
 Return a pointer and byte size for the compiled vertex array.
 The data is consumed by the VAO and must remain valid while the chunk exists.
 */

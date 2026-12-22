@@ -169,6 +169,27 @@ TEST(entities_far_from_the_chunks_do_not_move)
 	CHECK_EQ(sim.entityPositions()[0], glm::vec2(500, 0));
 }
 
+TEST(entities_stop_when_the_chunks_are_unloaded)
+{
+	Simulation sim(test_params("open_field.conf", "entity = 20 0"));
+	REQUIRE(sim.waitForChunks());
+	sim.frames(30);
+	const float before = sim.entityPositions()[0].x;
+	CHECK_LT(before, 20);
+
+	/* a stone appears in front of it while it walks */
+	REQUIRE(sim.setBlock(10, 0, STONE));
+	REQUIRE(sim.setBlock(10, -1, STONE));
+	sim.frames(180);
+	CHECK_GT(sim.entityPositions()[0].x, 11);
+
+	/* far away: its chunks are removed */
+	sim.teleportPlayer(glm::vec2(1000, 0));
+	const glm::vec2 stopped = sim.entityPositions()[0];
+	sim.frames(60);
+	CHECK_EQ(sim.entityPositions()[0], stopped);
+}
+
 TEST(entities_bomb_thrown_by_the_player_explodes)
 {
 	Simulation sim(test_params("open_field.conf"));

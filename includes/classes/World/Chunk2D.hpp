@@ -28,6 +28,7 @@ class Chunk2D : public AChunk {
 		void privGenerate(u_char *data) override;
 		void privCompile() override;
 		bool privChangeBlock(int x, int y, int z, u_char type) override;
+		void privGetSolid(uint16_t rows[16]) override;
 
 		t_vbo_data 					privGetPtrVertices() override;
 		std::vector<unsigned int>*	privGetPtrIndices() override;

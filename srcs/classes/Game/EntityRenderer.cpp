@@ -184,8 +184,10 @@ The ECS ticks 20 times per second : draw between its last two ticks to look smoo
 */
 void	entity_renderer_draw(t_entity_renderer *renderer, t_ecs *ecs, const glm::mat4 &view, const glm::mat4 &proj)
 {
-	t_snapshot	*snapshot = &renderer->snapshot;
-	const float	blend = ecs_read_snapshot(ecs, snapshot);
+	float				blend;
+	const t_snapshot	*snapshot = ecs_read_snapshot(ecs, &blend);
+
+	renderer->drawn = snapshot->count;
 
 	renderer->shader->Use();
 	renderer->shader->Setmat4("view", view);

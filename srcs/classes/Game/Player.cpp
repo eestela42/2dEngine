@@ -5,7 +5,7 @@
 
 #include <classes/Params.hpp>
 #include <classes/World/AChunk.hpp>
-#include <classes/ECS/Terrain.hpp>
+#include <classes/ECS/ECS.hpp>
 #ifndef HEADLESS
 # include <classes/Window.hpp>
 # include "../../../imgui/imgui.h"
@@ -33,8 +33,8 @@ void Player::SetPosition(const glm::vec3 &newPosition)
 
 bool Player::SetupChunks(std::vector<std::vector<AChunk*>> &tabChunks, std::mutex &tabChunks_mutex)
 {
-	this->tabChunks = &tabChunks;
-	this->tabChunks_mutex = &tabChunks_mutex;
+	chunks.tab = &tabChunks;
+	chunks.mutex = &tabChunks_mutex;
 	return true;
 }
 
@@ -51,11 +51,8 @@ void Player::DropBomb()
 	if (!ecs)
 		return;
 	std::lock_guard<std::mutex> lock(positionMutex);
-	t_command command = t_command();
-	command.type = CMD_BOMB;
-	command.pos = glm::vec2(position.x, position.z);
-	command.dir = glm::vec2(movementDirection.x, movementDirection.z) * 14.0f;
-	ecs_send(ecs, command);
+	ecs_send_bomb(ecs, glm::vec2(position.x, position.z),
+		glm::vec2(movementDirection.x, movementDirection.z) * 14.0f);
 }
 
 void Player::DrawUI()
@@ -152,83 +149,28 @@ void Player::TriggerExplosion()
 	explodeAtPosition();
 }
 
+/*
+Remove the blocks in a cross around the player.
+*/
 void Player::explodeAtPosition()
 {
-	if (!tabChunks || !tabChunks_mutex)
+	if (!chunks.tab)
 		return;
 
 	const int centerX = static_cast<int>(std::floor(position.x));
 	const int centerZ = static_cast<int>(std::floor(position.z));
-	const int blockHeight = static_cast<int>(std::floor(position.y));
 	constexpr int explosionRadius = 20;
-	const int chunkSizeX = static_cast<int>(AChunk::sizeX);
-	const int chunkSizeZ = static_cast<int>(AChunk::sizeY);
 
 	for (int offset = -explosionRadius; offset <= explosionRadius; ++offset)
 	{
-		const int blockPositions[2][2] = {
-			{centerX + offset, centerZ},
-			{centerX, centerZ + offset}
-		};
-		const int positionCount = offset == 0 ? 1 : 2;
-		for (int i = 0; i < positionCount; ++i)
-		{
-			const int blockX = blockPositions[i][0];
-			const int blockZ = blockPositions[i][1];
-			const int chunkOriginX = static_cast<int>(std::floor(
-				static_cast<float>(blockX) / chunkSizeX)) * chunkSizeX;
-			const int chunkOriginZ = static_cast<int>(std::floor(
-				static_cast<float>(blockZ) / chunkSizeZ)) * chunkSizeZ;
-
-			AChunk *chunk = getChunk(
-				*tabChunks,
-				*tabChunks_mutex,
-				glm::vec3(blockX, blockZ, blockHeight));
-			if (!chunk)
-				continue;
-
-			chunk->pubChangeBlock(
-				blockX - chunkOriginX,
-				blockZ - chunkOriginZ,
-				blockHeight,
-				AIR);
-			{
-				std::lock_guard<std::mutex> lock(*tabChunks_mutex);
-				chunk->deleter();
-			}
-		}
+		chunk_map_set(&chunks, centerX + offset, centerZ, AIR);
+		chunk_map_set(&chunks, centerX, centerZ + offset, AIR);
 	}
 }
 
-bool Player::isBlockFilled(int blockX, int blockZ, int blockHeight) const
+bool Player::isBlockFilled(int blockX, int blockZ) const
 {
-	if (!tabChunks || !tabChunks_mutex
-		|| blockHeight < 0 || blockHeight >= static_cast<int>(AChunk::sizeZ))
-		return false;
-
-	const int chunkX = static_cast<int>(std::floor(
-		static_cast<float>(blockX) / AChunk::sizeX));
-	const int chunkZ = static_cast<int>(std::floor(
-		static_cast<float>(blockZ) / AChunk::sizeY));
-	const int chunkOriginX = chunkX * static_cast<int>(AChunk::sizeX);
-	const int chunkOriginZ = chunkZ * static_cast<int>(AChunk::sizeY);
-
-	AChunk *chunk = getChunk(
-		*tabChunks,
-		*tabChunks_mutex,
-		glm::vec3(chunkOriginX, chunkOriginZ, blockHeight));
-	if (!chunk)
-		return false;
-
-	const bool filled = chunk->pubIsFilled(
-		blockX - chunkOriginX,
-		blockZ - chunkOriginZ,
-		blockHeight);
-	{
-		std::lock_guard<std::mutex> lock(*tabChunks_mutex);
-		chunk->deleter();
-	}
-	return filled;
+	return chunks.tab && chunk_map_get(&chunks, blockX, blockZ) != AIR;
 }
 
 bool Player::findBlockingNormal(
@@ -237,7 +179,6 @@ bool Player::findBlockingNormal(
 	const glm::vec2 &direction,
 	glm::vec2 &normal) const
 {
-	const int blockHeight = static_cast<int>(std::floor(center.y));
 	const int minBlockX = static_cast<int>(std::floor(center.x - collisionRadius));
 	const int maxBlockX = static_cast<int>(std::floor(center.x + collisionRadius));
 	const int minBlockZ = static_cast<int>(std::floor(center.z - collisionRadius));
@@ -258,7 +199,7 @@ bool Player::findBlockingNormal(
 				std::min(center.z, static_cast<float>(blockZ + 1)));
 			const glm::vec2 difference(center.x - closestX, center.z - closestZ);
 			const float distanceSquared = glm::dot(difference, difference);
-			if (distanceSquared >= radiusSquared || !isBlockFilled(blockX, blockZ, blockHeight))
+			if (distanceSquared >= radiusSquared || !isBlockFilled(blockX, blockZ))
 				continue;
 
 			glm::vec2 contactNormal;
