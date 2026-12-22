@@ -124,6 +124,18 @@ typedef struct s_render
 	float	swing;			// limb amplitude, 0..1
 }	t_render;
 
+/*** What can be changed, before the ECS starts (see Params.hpp) ***/
+
+typedef struct s_ecs_settings
+{
+	float		walker_health = 100;
+	glm::vec2	walker_speed = glm::vec2(2.5f, 4);	// slowest, fastest. Blocks per second
+	float		bomb_fuse = 2;						// seconds
+	float		bomb_radius = 3.5f;					// blocks
+	float		bomb_damage = 200;					// at its center, less further
+	float		bomb_push = 12;						// blocks per second, at its center
+}	t_ecs_settings;
+
 /*** What the render thread sees ***/
 
 typedef struct s_pose
@@ -216,6 +228,8 @@ typedef struct s_grid
 typedef struct s_ecs
 {
 	/*** only the ECS thread touches these ***/
+
+	t_ecs_settings	settings;
 
 	int			end;							// every used id is < end
 	int			free_count;

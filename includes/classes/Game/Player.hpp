@@ -73,6 +73,7 @@ private:
 	Window *window;
 	Camera &camera;
 	float speed = 0.10f;		// blocks per frame
+	float sprint = 20.0f;		// times faster
 	float collisionRadius = 0.2f;
 	const glm::vec3 worldUp = glm::vec3(0.0f, 1.0f, 0.0f);
 	glm::vec3 position = glm::vec3(0.0f);

@@ -40,10 +40,11 @@ typedef struct s_gun_info
 	int			pierce;			// enemies a bullet goes through, 0: it stops in the first one
 }	t_gun_info;
 
-extern const t_gun_info	g_guns[GUN_COUNT];
+extern const t_gun_info	g_guns[GUN_COUNT];		// the defaults, params.conf can change them
 
 typedef struct s_guns
 {
+	t_gun_info	info[GUN_COUNT];	// what they can do in this game
 	int		current;
 	int		ammo[GUN_COUNT];
 	float	wait;				// seconds before the next shot
@@ -60,7 +61,8 @@ typedef struct s_trigger
 
 #define GUN_HEIGHT	0.85f		// of the bullets, in blocks: lower than the walls that stop them
 
-void	guns_init(t_guns *guns);
+/* Full magazines. info: GUN_COUNT of them, g_guns or the ones of the parameters */
+void	guns_init(t_guns *guns, const t_gun_info *info = g_guns);
 /* steps: guns to go forward, or back when it is negative. It goes around */
 void	guns_scroll(t_guns *guns, int steps);
 /* The time goes on. True when a shot goes out: at most one per frame */

@@ -80,8 +80,8 @@ int	ecs_spawn_walker(t_ecs *ecs, glm::vec2 pos)
 	ecs->rotation[id].target = ecs->rotation[id].yaw;
 	ecs->rotation[id].turn_speed = 8;
 	ecs->collider[id].radius = 0.35f;
-	ecs->chase[id].speed = ecs_random(ecs, 2.5f, 4.0f);
-	ecs->health[id].hp = 100;
+	ecs->chase[id].speed = ecs_random(ecs, ecs->settings.walker_speed.x, ecs->settings.walker_speed.y);
+	ecs->health[id].hp = ecs->settings.walker_health;
 	ecs->render[id].model = MODEL_WALKER;
 	ecs->render[id].phase = ecs_random(ecs, 0, 6);
 	ecs->last_pose[id] = get_pose(ecs, id);
@@ -95,8 +95,8 @@ int	ecs_spawn_bomb(t_ecs *ecs, glm::vec2 pos)
 	if (id < 0)
 		return -1;
 
-	ecs->bomb[id].fuse = 2;
-	ecs->bomb[id].radius = 3.5f;
+	ecs->bomb[id].fuse = ecs->settings.bomb_fuse;
+	ecs->bomb[id].radius = ecs->settings.bomb_radius;
 	ecs->render[id].model = MODEL_BOMB;
 	ecs->last_pose[id] = get_pose(ecs, id);
 	return id;

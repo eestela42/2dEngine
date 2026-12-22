@@ -6,6 +6,7 @@
 
 #include <interfaces/Interface_Input.hpp>
 
+struct Params;
 class Window; /* only a pointer here: the headless build has no Window */
 
 /*
@@ -17,6 +18,10 @@ class Camera : public I_Input
 {
 public:
 	Camera(Window *window);
+
+	/* angle, distance and field of view from the parameters */
+	void ApplyParams(const Params &params);
+	float GetFov() const;		// degrees, vertical
 
 	void SendInput(const InputFrame &input) override;
 	void SetFollowPosition(const glm::vec3 &playerPosition);
@@ -33,6 +38,7 @@ private:
 	Window *window;
 	float yaw = -90.0f;
 	float pitch = -42.0f;
+	float fov = 45.0f;
 	const float sensitivity = 0.05f;
 	const glm::vec3 cameraUp = glm::vec3(0.0f, 1.0f, 0.0f);
 	glm::vec3 direction;

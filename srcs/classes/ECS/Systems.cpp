@@ -251,12 +251,12 @@ static void	explode(t_ecs *ecs, int bomb)
 
 		const float power = 1 - dist / radius;			// 1 at the center, 0 at the edge
 		if (dist > 0.001f && ecs_has(ecs, id, COMP_VELOCITY))
-			ecs->velocity[id].v += diff / dist * (4 + 12 * power);
+			ecs->velocity[id].v += diff / dist * (ecs->settings.bomb_push * (0.33f + power));
 		if (ecs_has(ecs, id, COMP_BOMB))				// chain reaction
 			ecs->bomb[id].fuse = glm::min(ecs->bomb[id].fuse, 0.15f);
 		if (!ecs_has(ecs, id, COMP_HEALTH))
 			continue;
-		ecs->health[id].hp -= 200 * power;
+		ecs->health[id].hp -= ecs->settings.bomb_damage * power;
 		ecs->health[id].hurt_time = 0.3f;
 	}
 }

@@ -1,5 +1,7 @@
 #include <classes/Game/Camera.hpp>
 
+#include <classes/Params.hpp>
+
 #include <algorithm>
 #include <cmath>
 #ifndef HEADLESS
@@ -11,6 +13,20 @@ Camera::Camera(Window *window)
 	: window(window)
 {
 	UpdateDirection();
+}
+
+void Camera::ApplyParams(const Params &params)
+{
+	yaw = params.camera_yaw - 90.0f;
+	pitch = -params.camera_pitch;
+	focusDistance = params.camera_distance;
+	fov = params.camera_fov;
+	UpdateDirection();
+}
+
+float Camera::GetFov() const
+{
+	return fov;
 }
 
 void Camera::SendInput(const InputFrame &input)
@@ -195,6 +211,7 @@ void Camera::DrawUI()
 		pitch = glm::clamp(lockedPitch, -89.0f, 89.0f);
 		UpdateDirection();
 	}
+	ImGui::SliderFloat("Field of view", &fov, 10, 120);
 	if (ImGui::SliderFloat("Distance", &lockedDistance, 0.5f, 200.0f))
 		focusDistance = std::max(0.5f, lockedDistance);
 #endif

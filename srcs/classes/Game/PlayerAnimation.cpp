@@ -55,7 +55,7 @@ void	player_anim_update(t_player_anim *anim, glm::vec3 position, glm::vec3 direc
 
 void	player_anim_guns(t_player_anim *anim, const t_guns *guns, bool aiming, float dt)
 {
-	const t_gun_info *gun = &g_guns[guns->current];
+	const t_gun_info *gun = &guns->info[guns->current];
 
 	anim->recoil = approach(anim->recoil, 0, 12, dt);
 	if (anim->armed && guns->shots != anim->shots)

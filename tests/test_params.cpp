@@ -93,6 +93,13 @@ TEST(params_refuse_bad_values)
 		"player.collision = maybe",
 		"player.speed = nan",
 		"no equal sign",
+		"look.fog_color = 0.1 0.2",
+		"look.fog_color = 0.1 0.2 1.5",
+		"walkers.speed = 2 -1",
+		"guns.rifle.magazine = 0",
+		"guns.rifle.bullets = 65",
+		"guns.laser.damage = 1",
+		"sun.height = 0",
 	};
 
 	for (const char *line : bad)
@@ -145,4 +152,56 @@ TEST(params_test_files_all_load)
 		if (!params.loadFile(entry.path().string(), error))
 			test_fail(__FILE__, __LINE__, error);
 	}
+}
+
+TEST(params_set_guns_colors_and_the_rest)
+{
+	Params		params;
+	std::string	error;
+
+	REQUIRE(params.loadText("guns.shotgun.bullets = 12\nlook.fog_color = 0.1, 0.2, 0.3\nsun.shadows = off\n", error));
+	CHECK_EQ(params.guns[GUN_SHOTGUN].bullets, 12);
+	CHECK_EQ(params.guns[GUN_RIFLE].bullets, g_guns[GUN_RIFLE].bullets);
+	CHECK_NEAR(glm::length(params.look.fog_color - glm::vec3(0.1f, 0.2f, 0.3f)), 0, 1e-6);
+	CHECK(!params.sun.shadows);
+	CHECK_EQ(g_guns[GUN_SHOTGUN].bullets, 8);			// the defaults do not move
+}
+
+/* two names for one value, or one name twice: a copy and paste that was not finished */
+TEST(params_each_one_has_its_own_value)
+{
+	Params	params;
+	auto	fields = params.fields();
+
+	for (size_t i = 0; i < fields.size(); i++)
+		for (size_t j = 0; j < i; j++)
+			if (fields[i].key == fields[j].key || fields[i].value == fields[j].value)
+				test_fail(__FILE__, __LINE__, fields[i].key + " and " + fields[j].key + " are the same");
+	test_log("%zu parameters", fields.size());
+}
+
+/* they reach the game: a gun, the walkers, the bombs, the sprint, the camera */
+TEST(params_change_the_game)
+{
+	Simulation sim(test_params("open_field.conf",
+		"guns.pistol.damage = 7\nguns.pistol.magazine = 3\nguns.pistol.pierce = 0\nwalkers.health = 50\nwalkers.speed = 0 0\n"
+		"bomb.fuse = 0.5\nbomb.radius = 6\nplayer.sprint = 3\ncamera.yaw = 90\nentity = 5 0\nentity = 7 0"));
+
+	REQUIRE(sim.waitForChunks());
+	sim.shootAt(glm::vec2(5, 0));
+	sim.frames(20);
+	CHECK_EQ(sim.ecs().health[0].hp, 43);
+	CHECK_EQ(sim.ecs().health[1].hp, 50);				// pierce = 0
+	CHECK_EQ(sim.player().GetGuns().ammo[GUN_PISTOL], 2);
+
+	const int bomb = ecs_spawn_bomb(&sim.ecs(), glm::vec2(100, 0));
+	CHECK_EQ(sim.ecs().bomb[bomb].radius, 6);
+	sim.frames(3 * 12);
+	CHECK_EQ(sim.ecs().explosion_count, 1);
+
+	/* turned by 90 degrees, forward is +x */
+	const glm::vec2 before = sim.playerPosition();
+	sim.walk(Simulation::FORWARD, 10, true);
+	CHECK_NEAR(sim.playerPosition().x - before.x, 10 * 0.1 * 3, 0.01);
+	CHECK_NEAR(sim.playerPosition().y - before.y, 0, 0.01);
 }

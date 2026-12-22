@@ -1,6 +1,10 @@
 #ifndef PARAMS_HPP
 #define PARAMS_HPP
 
+#include <classes/ECS/ECS.hpp>
+#include <classes/Game/Guns.hpp>
+#include <classes/Game/Look.hpp>
+#include <classes/Game/Sun.hpp>
 #include <glm/glm.hpp>
 #include <ostream>
 #include <string>
@@ -18,6 +22,7 @@ everything it does not name keeps its default:
 	world.seed = 42
 	player.start = 10 -5        (x z)
 	entity = 3 4                (can be repeated: one more entity at x z)
+	look.fog_color = 0.2 0.2 0.3        (red green blue, 0 to 1)
 
 A program loads, in this order: the defaults, then the file given with --params <file>,
 or params.conf when it exists. --dump-params prints every parameter with its value.
@@ -35,8 +40,27 @@ struct Params
 	/* player */
 	glm::vec2				player_start = glm::vec2(0.0f, 0.0f);
 	float					player_speed = 0.10f;
+	float					player_sprint = 20.0f;
 	float					player_collision_radius = 0.2f;
 	bool					player_collision = true;
+
+	/* camera, when it follows the player */
+	float					camera_distance = 11.0f;
+	float					camera_pitch = 42.0f;
+	float					camera_yaw = 0.0f;
+	float					camera_fov = 45.0f;
+
+	/* the defaults of these are written where they are used: Guns.cpp, ECS.hpp, Sun.hpp, Look.hpp */
+	t_gun_info				guns[GUN_COUNT];
+	t_ecs_settings			ecs;
+	t_sun					sun;
+	int						shadow_map_size = 4096;
+	t_look					look;
+
+	/* gas */
+	int						gas_clouds = 24;
+	float					gas_cloud_height = 160.0f;
+	glm::vec2				gas_wind = glm::vec2(0.6f, 0.25f);
 
 	/* entities (walkers of the ECS) */
 	int						entities_count = 100;
@@ -55,11 +79,13 @@ struct Params
 
 	/* --- */
 
-	enum e_type { INT, LONG, FLOAT, BOOL, STRING, VEC2, VEC2_LIST };
+	Params();
+
+	enum e_type { INT, LONG, FLOAT, BOOL, STRING, VEC2, VEC2_LIST, COLOR };
 
 	struct Field
 	{
-		const char	*key;
+		std::string	key;
 		e_type		type;
 		void		*value;
 		const char	*help;

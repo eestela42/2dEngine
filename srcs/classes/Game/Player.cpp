@@ -22,6 +22,8 @@ void Player::ApplyParams(const Params &params)
 	speed = params.player_speed;
 	collisionRadius = params.player_collision_radius;
 	enableColision = params.player_collision;
+	sprint = params.player_sprint;
+	guns_init(&guns, params.guns);
 	SetPosition(glm::vec3(params.player_start.x, 0.0f, params.player_start.y));
 }
 
@@ -134,6 +136,21 @@ void Player::DrawUI()
 	ImGui::SliderFloat("Movement speed", &speed, 0.01f, 0.5f, "%.2f");
 	ImGui::SliderFloat("Collision radius", &collisionRadius, 0.1f, 0.5f, "%.2f");
 	ImGui::Text("Position: (%.2f, %.2f, %.2f)", position.x, position.y, position.z);
+	ImGui::SliderFloat("Sprint", &sprint, 1, 40, "x %.1f");
+	if (ImGui::TreeNode("Gun in the hands"))
+	{
+		t_gun_info &gun = guns.info[guns.current];
+
+		ImGui::Text("%s", gun.name);
+		ImGui::SliderFloat("Seconds between shots", &gun.delay, 0.01f, 2);
+		ImGui::SliderFloat("Reload", &gun.reload, 0.01f, 5, "%.2f s");
+		ImGui::SliderFloat("Damage", &gun.damage, 0, 300, "%.0f");
+		ImGui::SliderInt("Bullets", &gun.bullets, 1, 64);
+		ImGui::SliderFloat("Spread", &gun.spread, 0, 1);
+		ImGui::SliderInt("Enemies gone through", &gun.pierce, 0, 100);
+		ImGui::Checkbox("Automatic", &gun.automatic);
+		ImGui::TreePop();
+	}
 	if (ImGui::Button("Explosion (E)"))
 		TriggerExplosion();
 	if (ImGui::Button("Place bomb (B)"))
@@ -155,7 +172,7 @@ void Player::SendInput(const InputFrame &input)
 #else
 	const bool freeCamera = window && window->getCursorMode() == GLFW_CURSOR_DISABLED;
 #endif
-	const float speedMultiplier = (keyState[KEY_SPRINT] & KEY_HOLD) ? 20.0f : 1.0f;
+	const float speedMultiplier = (keyState[KEY_SPRINT] & KEY_HOLD) ? sprint : 1.0f;
 	if (keyState[KEY_DELETE_MORE_BLOCK] & KEY_PRESS)
 		TriggerExplosion();
 	if (keyState[KEY_BOMB] & KEY_PRESS)

@@ -48,11 +48,14 @@ Game::Game(const Params &params)
 {
 	renderDistance = params.world_render_distance;
 	modelScale = params.objects_model_scale;
+	sun = params.sun;
+	look = params.look;
 	Chunk2D::stonePercent = params.world_stone_percent;
 
 	window = new Window("Minecraft", DrawMode::FILL);
 	inputHandler = new InputHandler(window->GetWindow());
 	camera = new Camera(window);
+	camera->ApplyParams(params);
 	player = new Player(window, *camera);
 	player->ApplyParams(params);
 
@@ -104,7 +107,7 @@ Game::Game(const Params &params)
 	player->SetupChunks(chunkInstanciator->getTabChunks(), chunkInstanciator->getTabChunks_mutex());
 
 	setupECS();
-	shadow_maps_create(&shadows);
+	shadow_maps_create(&shadows, params.shadow_map_size);
 
 
 
@@ -117,6 +120,9 @@ Game::Game(const Params &params)
 	tmpSetupComputeShader();
 
 	gas = gas_create();
+	gas->cloud_count = params.gas_clouds;
+	gas->cloud_height = params.gas_cloud_height;
+	windUI = params.gas_wind;
 	gasRenderer = gas_renderer_create(shaderHandler->GetShader("gas"), frontColorTexture, frontDepthTexture);
 
 	/*
@@ -365,7 +371,7 @@ void Game::drawPlayerObject(const glm::vec3 &playerPosition, const glm::mat4 &vi
 
 glm::mat4 Game::projectionMatrix() const
 {
-	return glm::perspective(glm::radians(45.0f), (float)DEFAULT_WINDOW_WIDTH/(float)DEFAULT_WINDOW_HEIGHT, 0.1f, 16000.0f);
+	return glm::perspective(glm::radians(camera->GetFov()), (float)DEFAULT_WINDOW_WIDTH/(float)DEFAULT_WINDOW_HEIGHT, 0.1f, 16000.0f);
 }
 
 /*
@@ -721,7 +727,7 @@ The gun and its magazine, at the bottom of the window. The mouse goes through it
 void Game::drawGunUI()
 {
 	const t_guns &guns = player->GetGuns();
-	const t_gun_info &gun = g_guns[guns.current];
+	const t_gun_info &gun = guns.info[guns.current];
 	const ImGuiViewport *viewport = ImGui::GetMainViewport();
 	const ImVec2 bottom(viewport->WorkPos.x + viewport->WorkSize.x / 2, viewport->WorkPos.y + viewport->WorkSize.y - 20);
 

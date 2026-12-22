@@ -107,7 +107,7 @@ public:
 
 	/*
 	The walkers of the parameters: entities.count at random around player.start,
-	then one per entity line. Same seed, same places.
+	then one per entity line. Same seed, same places. It gives its settings to the ECS too.
 	Only before the ECS thread starts.
 	*/
 	static void	spawnEntities(t_ecs *ecs, const Params &params, long seed);

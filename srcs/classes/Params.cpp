@@ -11,9 +11,34 @@
 
 #define NO_LIMIT	INFINITY
 
+Params::Params()
+{
+	std::copy(g_guns, g_guns + GUN_COUNT, guns);
+}
+
+/* The same lines for each gun: guns.pistol.damage, guns.rifle.damage... */
+static void	add_gun_fields(std::vector<Params::Field> &fields, t_gun_info *gun)
+{
+	std::string name = std::string("guns.") + gun->name + ".";
+
+	std::transform(name.begin(), name.end(), name.begin(), ::tolower);
+	fields.insert(fields.end(), {
+		{name + "magazine",		Params::INT,	&gun->magazine,		"shots before a reload",				1, 100000},
+		{name + "reload",		Params::FLOAT,	&gun->reload,		"seconds to reload",					0.01, 60},
+		{name + "delay",		Params::FLOAT,	&gun->delay,		"seconds between two shots, smaller is faster", 0.001, 60},
+		{name + "automatic",	Params::BOOL,	&gun->automatic,	"shoots as long as the button is held",	0, 0},
+		{name + "bullets",		Params::INT,	&gun->bullets,		"bullets in one shot",					1, 64},
+		{name + "spread",		Params::FLOAT,	&gun->spread,		"how far from the aim they go, in radians on each side", 0, 3.15},
+		{name + "damage",		Params::FLOAT,	&gun->damage,		"of each bullet, see walkers.health",	0, NO_LIMIT},
+		{name + "speed",		Params::FLOAT,	&gun->speed,		"of the bullets, blocks per second",	1, 2000},
+		{name + "range",		Params::FLOAT,	&gun->range,		"of the bullets, blocks",				0.1, 2000},
+		{name + "pierce",		Params::INT,	&gun->pierce,		"enemies a bullet goes through, 0: it stops in the first one", 0, 100000},
+	});
+}
+
 std::vector<Params::Field>	Params::fields()
 {
-	return {
+	std::vector<Field> fields = {
 		{"world.seed",				LONG,		&world_seed,
 			"seed of the terrain and of the entities, 0: a random one",		-NO_LIMIT, NO_LIMIT},
 		{"world.render_distance",	INT,		&world_render_distance,
@@ -24,11 +49,89 @@ std::vector<Params::Field>	Params::fields()
 		{"player.start",			VEC2,		&player_start,
 			"where the player starts: x z",										-NO_LIMIT, NO_LIMIT},
 		{"player.speed",			FLOAT,		&player_speed,
-			"blocks per frame when walking (x20 when sprinting)",				0, NO_LIMIT},
+			"blocks per frame when walking",									0, NO_LIMIT},
+		{"player.sprint",			FLOAT,		&player_sprint,
+			"how many times faster when sprinting",								0, 1000},
 		{"player.collision_radius",	FLOAT,		&player_collision_radius,
 			"radius of the player against the blocks",							0, NO_LIMIT},
 		{"player.collision",		BOOL,		&player_collision,
 			"the player is stopped by the blocks",								0, 0},
+
+		{"camera.distance",			FLOAT,		&camera_distance,
+			"from the player, in blocks",										0.5, 1000},
+		{"camera.pitch",			FLOAT,		&camera_pitch,
+			"how much it looks down: 0 the horizon, 89 straight down",			-89, 89},
+		{"camera.yaw",				FLOAT,		&camera_yaw,
+			"turned around the player, in degrees",								-360, 360},
+		{"camera.fov",				FLOAT,		&camera_fov,
+			"field of view, in degrees from top to bottom",						10, 120},
+
+		{"walkers.health",			FLOAT,		&ecs.walker_health,
+			"of the enemies",													0.001, NO_LIMIT},
+		{"walkers.speed",			VEC2,		&ecs.walker_speed,
+			"the slowest and the fastest enemy, blocks per second",				0, 100},
+
+		{"bomb.fuse",				FLOAT,		&ecs.bomb_fuse,
+			"seconds before it explodes",										0, 3600},
+		{"bomb.radius",				FLOAT,		&ecs.bomb_radius,
+			"of the explosion, blocks",											0.1, 60},
+		{"bomb.damage",				FLOAT,		&ecs.bomb_damage,
+			"at its center, less further",										0, NO_LIMIT},
+		{"bomb.push",				FLOAT,		&ecs.bomb_push,
+			"how strongly it throws the enemies away",							0, 1000},
+
+		{"sun.direction",			FLOAT,		&sun.azimuth,
+			"where it is around us, in degrees",								-360, 360},
+		{"sun.height",				FLOAT,		&sun.elevation,
+			"degrees above the horizon, small: long shadows",					SUN_MIN_ELEVATION, 90},
+		{"sun.strength",			FLOAT,		&sun.strength,
+			"of its light",														0, 100},
+		{"sun.color",				COLOR,		&sun.color,
+			"red green blue",													0, 1},
+		{"sun.ambient",				FLOAT,		&sun.ambient,
+			"light of the sky: what the shadows still receive",					0, 100},
+		{"sun.sky_color",			COLOR,		&sun.sky_color,
+			"color of the light of the sky",									0, 1},
+		{"sun.shadows",				BOOL,		&sun.shadows,
+			"draw the shadows",													0, 0},
+		{"sun.shadow_distance",		FLOAT,		&sun.shadow_distance,
+			"no shadow further than this from the camera, 0: no limit",			0, NO_LIMIT},
+		{"sun.shadow_map_size",		INT,		&shadow_map_size,
+			"sharpness of the shadows in pixels: 4096 takes 256 MB on the GPU, 2048 takes 64 MB", 256, 16384},
+
+		{"look.exposure",			FLOAT,		&look.exposure,
+			"brightness of the whole image",									0, 100},
+		{"look.contrast",			FLOAT,		&look.contrast,
+			"1: unchanged",														0, 10},
+		{"look.saturation",			FLOAT,		&look.saturation,
+			"0: black and white, 1: unchanged",									0, 10},
+		{"look.vignette",			FLOAT,		&look.vignette,
+			"darker corners, 0: none",											0, 1},
+		{"look.grain",				FLOAT,		&look.grain,
+			"noise of a film, 0: none",											0, 1},
+		{"look.fog",				FLOAT,		&look.fog_density,
+			"0: none, 0.022: half hidden at 38 blocks from the player",			0, 10},
+		{"look.fog_color",			COLOR,		&look.fog_color,
+			"red green blue",													0, 1},
+		{"look.sky",				FLOAT,		&look.sky,
+			"brightness of the sky",											0, 100},
+		{"look.ground_color",		COLOR,		&look.ground_color,
+			"multiplies the color of the dirt, 1 1 1: unchanged",				0, 1},
+		{"look.wetness",			FLOAT,		&look.wetness,
+			"part of the ground that is damp, 0 to 1",							0, 1},
+		{"look.stone_color",		COLOR,		&look.stone_color,
+			"multiplies the color of the blocks, 1 1 1: unchanged",				0, 1},
+		{"look.bricks",				FLOAT,		&look.bricks,
+			"part of the blocks made of bricks, 0 to 1. The others are one stone", 0, 1},
+		{"look.relief",				FLOAT,		&look.relief,
+			"of the ground and of the stones, 0: flat",							0, 10},
+
+		{"gas.clouds",				INT,		&gas_clouds,
+			"clouds in the sky",												0, 64},
+		{"gas.cloud_height",		FLOAT,		&gas_cloud_height,
+			"blocks above the ground",											0, 10000},
+		{"gas.wind",				VEC2,		&gas_wind,
+			"blocks per second: x z",											-1000, 1000},
 
 		{"entities.count",			INT,		&entities_count,
 			"walkers placed at random around player.start",						0, 4096},
@@ -48,6 +151,10 @@ std::vector<Params::Field>	Params::fields()
 		{"headless.seconds",		FLOAT,		&headless_seconds,
 			"duration of a headless run, 0: until Ctrl+C",						0, NO_LIMIT},
 	};
+
+	for (t_gun_info &gun : guns)
+		add_gun_fields(fields, &gun);
+	return fields;
 }
 
 /* ---------------------------------------------------------------- reading */
@@ -97,19 +204,20 @@ static bool	parse_bool(std::string text, bool &out)
 	return true;
 }
 
-/* "x z" or "x, z" */
-static bool	parse_vec2(std::string text, glm::vec2 &out)
+/* count numbers, separated by spaces or commas */
+static bool	parse_numbers(std::string text, float *out, int count)
 {
 	std::replace(text.begin(), text.end(), ',', ' ');
 	std::istringstream	in(text);
-	std::string			x, z, more;
+	std::string			word;
+	float				values[4];
 
-	if (!(in >> x >> z) || (in >> more))
+	for (int i = 0; i < count; i++)
+		if (!(in >> word) || !parse_float(word, values[i]))
+			return false;
+	if (in >> word)
 		return false;
-	glm::vec2 value;
-	if (!parse_float(x, value.x) || !parse_float(z, value.y))
-		return false;
-	out = value;
+	std::copy(values, values + count, out);
 	return true;
 }
 
@@ -131,6 +239,7 @@ static const char	*type_name(Params::e_type type)
 		case Params::STRING:	return "a text";
 		case Params::VEC2:		return "two numbers: x z";
 		case Params::VEC2_LIST:	return "two numbers: x z";
+		case Params::COLOR:		return "three numbers: red green blue";
 	}
 	return "?";
 }
@@ -158,6 +267,7 @@ bool	Params::set(const std::string &key, const std::string &value, std::string &
 		long		whole;
 		float		number;
 		glm::vec2	position;
+		glm::vec3	color;
 
 		switch (field.type)
 		{
@@ -184,10 +294,18 @@ bool	Params::set(const std::string &key, const std::string &value, std::string &
 				ok = true;
 				break;
 			case VEC2:
-				ok = parse_vec2(value, *(glm::vec2 *)field.value);
+				ok = parse_numbers(value, &position.x, 2);
+				if (ok && (ok = in_limits(position.x, field, error) && in_limits(position.y, field, error)))
+					*(glm::vec2 *)field.value = position;
+				break;
+			case COLOR:
+				ok = parse_numbers(value, &color.x, 3);
+				if (ok && (ok = in_limits(color.r, field, error) && in_limits(color.g, field, error)
+					&& in_limits(color.b, field, error)))
+					*(glm::vec3 *)field.value = color;
 				break;
 			case VEC2_LIST:
-				ok = parse_vec2(value, position);
+				ok = parse_numbers(value, &position.x, 2);
 				if (ok)
 					((std::vector<glm::vec2> *)field.value)->push_back(position);
 				break;
@@ -269,6 +387,12 @@ void	Params::write(std::ostream &out, bool commented) const
 			{
 				const glm::vec2 &value = *(glm::vec2 *)field.value;
 				out << comment << field.key << " = " << value.x << ' ' << value.y;
+				break;
+			}
+			case COLOR:
+			{
+				const glm::vec3 &value = *(glm::vec3 *)field.value;
+				out << comment << field.key << " = " << value.r << ' ' << value.g << ' ' << value.b;
 				break;
 			}
 			case VEC2_LIST:

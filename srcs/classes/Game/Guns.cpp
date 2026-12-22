@@ -10,11 +10,14 @@ const t_gun_info	g_guns[GUN_COUNT] = {
 	{"Sniper",	6,			2.0f,	0.5f,	false,		true,	1.3f,	1,		0,		150,	150,	100,	100},
 };
 
-void	guns_init(t_guns *guns)
+void	guns_init(t_guns *guns, const t_gun_info *info)
 {
 	*guns = t_guns();
 	for (int i = 0; i < GUN_COUNT; i++)
-		guns->ammo[i] = g_guns[i].magazine;
+	{
+		guns->info[i] = info[i];
+		guns->ammo[i] = info[i].magazine;
+	}
 }
 
 /* A magazine that was not finished is lost: the reload starts again when the gun comes back */
@@ -35,12 +38,12 @@ static void	reload(t_guns *guns, float dt)
 	if (guns->reload > 0)
 		return;
 	guns->reload = 0;
-	guns->ammo[guns->current] = g_guns[guns->current].magazine;
+	guns->ammo[guns->current] = guns->info[guns->current].magazine;
 }
 
 bool	guns_update(t_guns *guns, const t_trigger *trigger, float dt)
 {
-	const t_gun_info	*gun = &g_guns[guns->current];
+	const t_gun_info	*gun = &guns->info[guns->current];
 	int					*ammo = &guns->ammo[guns->current];
 
 	/* a bit late is kept for the next shot, so the fire rate does not depend on the fps */
@@ -65,7 +68,7 @@ bool	guns_update(t_guns *guns, const t_trigger *trigger, float dt)
 
 glm::vec3	guns_muzzle(const t_guns *guns, glm::vec2 direction)
 {
-	const float	length = g_guns[guns->current].length;
+	const float	length = guns->info[guns->current].length;
 	const float	right = 0.32f;		// it is in the right hand
 
 	return glm::vec3(direction.x * length - direction.y * right, 1.17f, direction.y * length + direction.x * right);
@@ -73,7 +76,7 @@ glm::vec3	guns_muzzle(const t_guns *guns, glm::vec2 direction)
 
 t_shot	guns_shot(const t_guns *guns, glm::vec2 position, glm::vec2 direction)
 {
-	const t_gun_info	*gun = &g_guns[guns->current];
+	const t_gun_info	*gun = &guns->info[guns->current];
 	const glm::vec3		muzzle = guns_muzzle(guns, direction);
 
 	return {position, direction, gun->bullets, gun->spread, gun->speed, gun->range, gun->damage,

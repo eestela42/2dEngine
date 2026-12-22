@@ -8,6 +8,7 @@ Simulation::Simulation(const Params &params)
 	: _params(params), _camera(NULL), _player(NULL, _camera)
 {
 	Chunk2D::stonePercent = params.world_stone_percent;
+	_camera.ApplyParams(params);
 	_player.ApplyParams(params);
 
 	_chunks = new ChunkInstanciator(params.world_render_distance,
@@ -47,6 +48,7 @@ Simulation::~Simulation()
 
 void	Simulation::spawnEntities(t_ecs *ecs, const Params &params, long seed)
 {
+	ecs->settings = params.ecs;
 	/* the random of the ECS (xorshift) must not be 0 */
 	ecs->random = (uint32_t)seed * 2654435761u + 1;
 	if (ecs->random == 0)
