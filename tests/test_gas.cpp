@@ -180,7 +180,7 @@ TEST(gas_bomb_makes_smoke_then_one_explosion)
 	int			fuse = 0;
 
 	REQUIRE(sim.waitForChunks());
-	sim.throwBomb();
+	sim.placeBomb();
 	for (int i = 0; i < 60 * 4 && sim.ecs().explosion_count == 0; i++)
 	{
 		sim.frames(1);
@@ -206,7 +206,7 @@ TEST(gas_no_explosion_is_missed)
 	REQUIRE(sim.waitForChunks());
 	for (int i = 0; i < 5; i++)
 	{
-		ecs_spawn_bomb(&sim.ecs(), glm::vec2(i * 20, 30), glm::vec2(0));
+		ecs_spawn_bomb(&sim.ecs(), glm::vec2(i * 20, 30));
 		sim.ecsTicks(7);
 	}
 	sim.ecsTicks(100);

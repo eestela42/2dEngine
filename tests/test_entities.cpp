@@ -190,12 +190,12 @@ TEST(entities_stop_when_the_chunks_are_unloaded)
 	CHECK_EQ(sim.entityPositions()[0], stopped);
 }
 
-TEST(entities_bomb_thrown_by_the_player_explodes)
+TEST(entities_bomb_placed_by_the_player_explodes)
 {
 	Simulation sim(test_params("open_field.conf"));
 	REQUIRE(sim.waitForChunks());
 
-	sim.throwBomb();
+	sim.placeBomb();
 	sim.frames(3);
 	CHECK_EQ(sim.entityCount(MODEL_BOMB), 1);
 
@@ -205,4 +205,33 @@ TEST(entities_bomb_thrown_by_the_player_explodes)
 	test_log("bomb gone after %d frames", sim.frameCount());
 	CHECK_EQ(sim.entityCount(MODEL_BOMB), 0);
 	CHECK_EQ(sim.ecs().explosion_count, 1);
+}
+
+/* under the feet of the player, and nothing moves it: walkers, player, other explosions */
+TEST(entities_bomb_never_moves)
+{
+	Simulation sim(test_params("open_field.conf", "entity = 5 2\nentity = -4 3\nentity = 2 -5"));
+	REQUIRE(sim.waitForChunks());
+
+	sim.walk(Simulation::RIGHT, 20);
+	const glm::vec2 feet = sim.playerPosition();
+	sim.placeBomb();
+	sim.frames(3);
+	REQUIRE(sim.entityCount(MODEL_BOMB) == 1);
+	CHECK_EQ(sim.entityPositions(MODEL_BOMB)[0], feet);
+
+	const int other = ecs_spawn_bomb(&sim.ecs(), feet + glm::vec2(1.5f, 0));
+	sim.ecs().bomb[other].fuse = 0.2f;
+	int looked = 0;
+	for (int i = 0; i < 60 && sim.entityCount(MODEL_BOMB) > 0; i++)
+	{
+		if (sim.ecs().explosion_count == 0)
+			CHECK_EQ(sim.entityPositions(MODEL_BOMB)[0], feet);
+		looked++;
+		sim.walk(Simulation::LEFT, 3);
+		if (sim.ecs().explosion_count == 1)
+			CHECK_EQ(sim.entityPositions(MODEL_BOMB).at(0), feet);
+	}
+	CHECK_GT(looked, 3);
+	CHECK_EQ(sim.ecs().explosion_count, 2);
 }

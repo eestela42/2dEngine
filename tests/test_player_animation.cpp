@@ -43,7 +43,7 @@ static void	play(Simulation &sim, t_player_anim *anim, int frames, const Simulat
 	{
 		sim.frame(input);
 		player_anim_update(anim, sim.player().GetPosition(), sim.player().GetMovementDirection(),
-			sim.player().GetBombsThrown(), DT);
+			sim.player().GetBombsPlaced(), DT);
 	}
 }
 
@@ -112,28 +112,28 @@ TEST(player_anim_turns_by_the_shortest_way)
 	CHECK_NEAR(anim.yaw, -3, 0.01);
 }
 
-TEST(player_anim_throws_each_bomb_once)
+TEST(player_anim_puts_each_bomb_down_once)
 {
 	Simulation			sim(test_params("open_field.conf"));
 	t_player_anim		anim = {};
 	Simulation::Input	bomb;
-	float				highest = 0;
+	float				bent = 0;
 
 	REQUIRE(sim.waitForChunks());
 	play(sim, &anim, 10);
 	bomb.press.push_back(KEY_BOMB);
 	play(sim, &anim, 1, bomb);
-	CHECK_EQ(sim.player().GetBombsThrown(), 1);
-	CHECK_GT(anim.throw_time, 0);
+	CHECK_EQ(sim.player().GetBombsPlaced(), 1);
+	CHECK_GT(anim.place_time, 0);
 	for (int i = 0; i < 27; i++)
 	{
 		play(sim, &anim, 1);
-		highest = std::min(highest, player_anim_body(&anim).right_arm);
+		bent = std::max(bent, player_anim_body(&anim).lean);
 	}
-	CHECK_LT(highest, -3);						// the hand went over the head
+	CHECK_GT(bent, 0.45);
 	play(sim, &anim, 5);
-	CHECK_EQ(anim.throw_time, 0);
-	CHECK_NEAR(player_anim_body(&anim).right_arm, 0, 0.1);
+	CHECK_EQ(anim.place_time, 0);
+	CHECK_NEAR(player_anim_body(&anim).lean, 0, 0.01);
 }
 
 /* the foot that carries the body touches the ground, and nothing goes under it */
@@ -174,26 +174,27 @@ TEST(player_anim_shader_walks)
 	CHECK_LT(back, -0.6);
 }
 
-/* the hand goes over the head, then in front of the body, in the direction it looks at */
-TEST(player_anim_shader_throws)
+/* the hand goes down and in front of the feet, in the direction it looks at */
+TEST(player_anim_shader_puts_the_bomb_down)
 {
 	t_player_anim	anim = {};
 	const glm::vec3	to(1, 0, 0);
-	float			highest = 0, furthest = 0;
+	float			lowest = 10, furthest = 0;
 
 	player_anim_update(&anim, glm::vec3(0), to, 0, DT);
-	CHECK_NEAR(right_hand(player_anim_body(&anim)).y, 12 * PLAYER_PIXEL, 0.05);
+	const float standing = right_hand(player_anim_body(&anim)).y;
+	CHECK_NEAR(standing, 12 * PLAYER_PIXEL, 0.05);
 	CHECK_GT(right_hand(player_anim_body(&anim)).z, 0.2);		// looking at +x, the right is +z
 	for (int i = 0; i < 28; i++)
 	{
 		player_anim_update(&anim, glm::vec3(0), to, 1, DT);
 		const glm::vec3 hand = right_hand(player_anim_body(&anim));
-		highest = std::max(highest, hand.y);
+		lowest = std::min(lowest, hand.y);
 		furthest = std::max(furthest, hand.x);
 	}
-	test_log("hand up to %.2f high, %.2f in front", highest, furthest);
-	CHECK_GT(highest, 30 * PLAYER_PIXEL);
-	CHECK_GT(furthest, 0.4);
+	test_log("hand from %.2f to %.2f high, %.2f in front", standing, lowest, furthest);
+	CHECK_LT(lowest, standing + 0.01);
+	CHECK_GT(furthest, 0.6);
 }
 
 /* a freeze, a teleportation or a frame of 0 second do not break it */

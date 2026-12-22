@@ -55,9 +55,9 @@ public:
 	void	frames(int count, const Input &input = Input());
 	/* the player holds a direction key, with sprint or not */
 	void	walk(Direction direction, int frames, bool sprint = false);
-	/* the keys E (explosion around the player) and B (throws a bomb the way it walks) */
+	/* the keys E (explosion around the player) and B (a bomb under the player) */
 	void	explode();
-	void	throwBomb();
+	void	placeBomb();
 	void	teleportPlayer(glm::vec2 position);
 	/* runs ECS ticks now, without frames */
 	void	ecsTicks(int count);

@@ -3,7 +3,7 @@
 #include <algorithm>
 #include <cmath>
 
-#define THROW_SECONDS	0.45f
+#define PLACE_SECONDS	0.45f
 #define MAX_SPEED		300.0f		// faster is a teleportation
 
 /* Go towards a value, at the same pace whatever the fps */
@@ -12,7 +12,7 @@ static float	approach(float value, float target, float pace, float dt)
 	return target + (value - target) * std::exp(-pace * dt);
 }
 
-void	player_anim_update(t_player_anim *anim, glm::vec3 position, glm::vec3 direction, int throws, float dt)
+void	player_anim_update(t_player_anim *anim, glm::vec3 position, glm::vec3 direction, int bombs, float dt)
 {
 	const float	target_yaw = std::atan2(direction.x, direction.z);
 
@@ -21,7 +21,7 @@ void	player_anim_update(t_player_anim *anim, glm::vec3 position, glm::vec3 direc
 		*anim = t_player_anim();
 		anim->started = true;
 		anim->position = position;
-		anim->throws = throws;
+		anim->bombs = bombs;
 		anim->yaw = target_yaw;
 	}
 	if (dt <= 0)
@@ -43,10 +43,10 @@ void	player_anim_update(t_player_anim *anim, glm::vec3 position, glm::vec3 direc
 	const float	turn = std::remainder(target_yaw - anim->yaw, 2 * (float)M_PI);
 	anim->yaw = std::remainder(anim->yaw + turn * (1 - std::exp(-14 * dt)), 2 * (float)M_PI);
 
-	anim->throw_time = std::max(0.0f, anim->throw_time - dt);
-	if (throws != anim->throws)
-		anim->throw_time = THROW_SECONDS;
-	anim->throws = throws;
+	anim->place_time = std::max(0.0f, anim->place_time - dt);
+	if (bombs != anim->bombs)
+		anim->place_time = PLACE_SECONDS;
+	anim->bombs = bombs;
 }
 
 t_body	player_anim_body(const t_player_anim *anim)
@@ -70,16 +70,15 @@ t_body	player_anim_body(const t_player_anim *anim)
 	body.left_arm = -body.right_arm;
 	body.head = still * 0.45f * std::sin(anim->time * 0.7f) * std::abs(std::sin(anim->time * 0.31f));
 
-	/* the arm goes up behind the head, comes down in front, then goes back */
-	if (anim->throw_time > 0)
+	/* bends forward, the hands down in front, then stands up */
+	if (anim->place_time > 0)
 	{
-		const float	t = 1 - anim->throw_time / THROW_SECONDS;
-		const float	up = glm::smoothstep(0.0f, 0.25f, t) * (1 - glm::smoothstep(0.35f, 0.6f, t));
-		const float	forward = glm::smoothstep(0.35f, 0.6f, t) * (1 - glm::smoothstep(0.65f, 1.0f, t));
+		const float bend = std::sin((float)M_PI * (1 - anim->place_time / PLACE_SECONDS));
 
-		body.right_arm -= 3.4f * up + 0.9f * forward;
-		body.left_arm -= 0.6f * up;
-		body.lean += 0.25f * forward - 0.12f * up;
+		body.lean += 0.5f * bend;
+		body.right_arm -= 1.2f * bend;
+		body.left_arm -= 1.2f * bend;
+		body.head *= 1 - bend;
 	}
 	return body;
 }

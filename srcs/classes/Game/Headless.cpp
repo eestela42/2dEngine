@@ -171,7 +171,7 @@ static Simulation::Input	play(Simulation &sim, int frame, t_logs &logs)
 	if (frame % (3 * fps) == fps)
 	{
 		const glm::vec2 pos = sim.playerPosition();
-		log_line(logs, logs.events, "bomb thrown from %.1f %.1f", pos.x, pos.y);
+		log_line(logs, logs.events, "bomb placed at %.1f %.1f", pos.x, pos.y);
 		input.press.push_back(KEY_BOMB);
 	}
 	return input;

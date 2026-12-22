@@ -233,7 +233,7 @@ void	ecs_stop(t_ecs *ecs);
 int		ecs_spawn(t_ecs *ecs, uint32_t mask, glm::vec2 pos);	// -1 if full
 int		ecs_spawn_walker(t_ecs *ecs, glm::vec2 pos);
 void	ecs_spawn_walkers(t_ecs *ecs, int count, glm::vec2 pos, float radius);
-int		ecs_spawn_bomb(t_ecs *ecs, glm::vec2 pos, glm::vec2 velocity);
+int		ecs_spawn_bomb(t_ecs *ecs, glm::vec2 pos);
 void	ecs_kill(t_ecs *ecs, int id);
 int		ecs_count(const t_ecs *ecs, uint32_t mask);
 float	ecs_random(t_ecs *ecs, float min, float max);
@@ -255,7 +255,7 @@ void	ecs_set_player(t_ecs *ecs, glm::vec2 pos);
 
 /* Orders for the next tick, false if there are already too many */
 bool	ecs_send_walkers(t_ecs *ecs, int count, glm::vec2 pos, float radius);
-bool	ecs_send_bomb(t_ecs *ecs, glm::vec2 pos, glm::vec2 velocity);
+bool	ecs_send_bomb(t_ecs *ecs, glm::vec2 pos);
 bool	ecs_send_clear(t_ecs *ecs);
 
 /*

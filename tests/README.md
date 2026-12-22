@@ -54,7 +54,7 @@ See `includes/classes/Game/Simulation.hpp`. In short:
 | `frames(n)`, `frame(input)`           | `playerPosition()`            |
 | `walk(Simulation::RIGHT, n, sprint)`  | `entityPositions()` (walkers) |
 | `teleportPlayer({x, z})`              | `entityCount(MODEL_BOMB)`     |
-| `explode()`, `throwBomb()`            | `isBlock(x, z)`               |
+| `explode()`, `placeBomb()`            | `isBlock(x, z)`               |
 | `setBlock(x, z, STONE)`               | `loadedChunks()`, `seed()`    |
 | `ecsTicks(n)`                         | `chunks()`, `player()`, `ecs()` |
 

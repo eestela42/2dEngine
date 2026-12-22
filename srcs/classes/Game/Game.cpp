@@ -388,7 +388,7 @@ void Game::animatePlayer(const glm::vec3 &playerPosition)
 	const float	dt = std::min(0.1f, std::chrono::duration<float>(now - playerAnimTime).count());
 
 	playerAnimTime = now;
-	player_anim_update(&playerAnim, playerPosition, player->GetMovementDirection(), player->GetBombsThrown(), dt);
+	player_anim_update(&playerAnim, playerPosition, player->GetMovementDirection(), player->GetBombsPlaced(), dt);
 	playerBody = player_anim_body(&playerAnim);
 }
 
@@ -812,7 +812,7 @@ void Game::manageUI()
 		ImGui::Text("Space / Left Control: Zoom in / out (normal cursor); move up / down (free camera)");
 		ImGui::Text("Left Shift: Sprint");
 		ImGui::Text("E: Trigger explosion");
-		ImGui::Text("B: Throw a bomb");
+		ImGui::Text("B: Place a bomb");
 		ImGui::Text("Left ALT: Toggle free mouse");
 	}
 

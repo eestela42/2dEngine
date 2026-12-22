@@ -112,7 +112,7 @@ void	Simulation::explode()
 	frame(input);
 }
 
-void	Simulation::throwBomb()
+void	Simulation::placeBomb()
 {
 	Input input;
 

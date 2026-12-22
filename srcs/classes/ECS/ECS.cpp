@@ -87,16 +87,13 @@ int	ecs_spawn_walker(t_ecs *ecs, glm::vec2 pos)
 	return id;
 }
 
-int	ecs_spawn_bomb(t_ecs *ecs, glm::vec2 pos, glm::vec2 velocity)
+/* no velocity, no push: nothing moves it */
+int	ecs_spawn_bomb(t_ecs *ecs, glm::vec2 pos)
 {
-	int id = ecs_spawn(ecs, COMP_POSITION | COMP_VELOCITY | COMP_ROTATION | COMP_COLLIDER
-		| COMP_PUSH | COMP_BOMB | COMP_RENDER, pos);
+	int id = ecs_spawn(ecs, COMP_POSITION | COMP_BOMB | COMP_RENDER, pos);
 	if (id < 0)
 		return -1;
 
-	ecs->velocity[id].v = velocity;
-	ecs->velocity[id].drag = 2.5f;
-	ecs->collider[id].radius = 0.2f;
 	ecs->bomb[id].fuse = 2;
 	ecs->bomb[id].radius = 3.5f;
 	ecs->render[id].model = MODEL_BOMB;
@@ -170,7 +167,7 @@ static void	run_command(t_ecs *ecs, const t_command *command)
 		ecs_spawn_walkers(ecs, command->count, command->pos, command->radius);
 		break;
 	case CMD_BOMB:
-		ecs_spawn_bomb(ecs, command->pos, command->dir);
+		ecs_spawn_bomb(ecs, command->pos);
 		break;
 	case CMD_CLEAR:
 		for (int id = 0; id < ecs->end; id++)
@@ -295,9 +292,9 @@ bool	ecs_send_walkers(t_ecs *ecs, int count, glm::vec2 pos, float radius)
 	return send_command(ecs, {CMD_WALKERS, count, pos, glm::vec2(0), radius});
 }
 
-bool	ecs_send_bomb(t_ecs *ecs, glm::vec2 pos, glm::vec2 velocity)
+bool	ecs_send_bomb(t_ecs *ecs, glm::vec2 pos)
 {
-	return send_command(ecs, {CMD_BOMB, 1, pos, velocity, 0});
+	return send_command(ecs, {CMD_BOMB, 1, pos, glm::vec2(0), 0});
 }
 
 bool	ecs_send_clear(t_ecs *ecs)

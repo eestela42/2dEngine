@@ -117,7 +117,7 @@ static void	test_spawn_and_kill(t_map *map)
 		ecs_spawn(ecs, COMP_POSITION, glm::vec2(0));
 	CHECK(ecs_count(ecs, COMP_POSITION) == ECS_MAX_ENTITIES);
 	CHECK(ecs_spawn_walker(ecs, glm::vec2(0)) == -1);
-	CHECK(ecs_spawn_bomb(ecs, glm::vec2(0), glm::vec2(0)) == -1);
+	CHECK(ecs_spawn_bomb(ecs, glm::vec2(0)) == -1);
 	ecs_free(ecs);
 }
 
@@ -272,8 +272,8 @@ static void	test_bomb(t_map *map)
 	t_ecs *ecs = new_ecs(map);
 	map_set(map, 2, 0, TILE_SOLID);
 	map_set(map, 12, 0, TILE_SOLID);
-	int bomb = ecs_spawn_bomb(ecs, glm::vec2(0.5f), glm::vec2(0));
-	int chained = ecs_spawn_bomb(ecs, glm::vec2(0.5f, 3), glm::vec2(0));
+	int bomb = ecs_spawn_bomb(ecs, glm::vec2(0.5f));
+	int chained = ecs_spawn_bomb(ecs, glm::vec2(0.5f, 3));
 	ecs->bomb[chained].fuse = 100;
 	int near_id = ecs_spawn_walker(ecs, glm::vec2(1.2f, 0.5f));
 	int far_id = ecs_spawn_walker(ecs, glm::vec2(-12.5f, 0.5f));
@@ -307,7 +307,7 @@ static void	test_commands_and_snapshot(t_map *map)
 	for (int i = 0; i < 300; i++)
 	{
 		if (i % 60 == 0)
-			ecs_send_bomb(ecs, glm::vec2(0.5f), glm::vec2(1, 0));
+			ecs_send_bomb(ecs, glm::vec2(0.5f));
 		ecs_set_player(ecs, glm::vec2(i * 0.01f, 0));
 		snapshot = ecs_read_snapshot(ecs, &blend);
 		CHECK(blend >= 0 && blend <= 1);

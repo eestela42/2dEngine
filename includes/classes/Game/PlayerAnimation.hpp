@@ -4,10 +4,10 @@
 #include <glm/glm.hpp>
 
 /*
-How the character of the player moves its body: it stands, walks, runs and throws.
+How the character of the player moves its body: it stands, walks, runs and puts a bomb down.
 It only looks at where the player is: blocked by a wall, the legs stop.
 
-	each frame: player_anim_update(&anim, position, direction, bombs_thrown, dt);
+	each frame: player_anim_update(&anim, position, direction, bombs_placed, dt);
 	            const t_body body = player_anim_body(&anim);
 
 To add an animation: something to remember in t_player_anim, moved in player_anim_update,
@@ -17,14 +17,14 @@ typedef struct s_player_anim
 {
 	bool		started;
 	glm::vec3	position;		// in the last frame
-	int			throws;			// bombs thrown until the last frame
+	int			bombs;			// placed until the last frame
 	float		time;
 	float		yaw;
 	float		speed;			// blocks per second, smoothed
 	float		run;			// 0: walks, 1: runs
 	float		swing;			// how far the legs go
 	float		phase;			// of the legs, radians
-	float		throw_time;		// seconds left in the throw
+	float		place_time;		// seconds left to put the bomb down
 }	t_player_anim;
 
 /* Angles in radians, a positive one goes backwards for a limb and forwards for the body */
@@ -44,7 +44,7 @@ typedef struct s_body
 #define PLAYER_LEG			(12 * PLAYER_PIXEL)
 #define LIMB_SWING_ANGLE	0.8f			// the same in shaders/entity/animation.glsl
 
-void	player_anim_update(t_player_anim *anim, glm::vec3 position, glm::vec3 direction, int throws, float dt);
+void	player_anim_update(t_player_anim *anim, glm::vec3 position, glm::vec3 direction, int bombs, float dt);
 t_body	player_anim_body(const t_player_anim *anim);
 
 #endif
