@@ -174,6 +174,8 @@ HEADLESS_SRCS		:= $(shell find $(SRCS_DIR)/classes/World $(SRCS_DIR)/classes/ECS
 						$(SRCS_DIR)/classes/Game/Gas.cpp \
 						$(SRCS_DIR)/classes/Game/PlayerAnimation.cpp \
 						$(SRCS_DIR)/classes/Game/Guns.cpp \
+						$(SRCS_DIR)/classes/Game/Surface.cpp \
+						$(SRCS_DIR)/classes/Game/EntityModels.cpp \
 						$(SRCS_DIR)/classes/Game/Headless.cpp \
 						$(SRCS_DIR)/classes/Game/Simulation.cpp \
 						$(SRCS_DIR)/classes/Params.cpp \

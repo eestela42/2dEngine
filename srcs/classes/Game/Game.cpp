@@ -73,23 +73,9 @@ Game::Game(const Params &params)
 	*/
 	vertexArrayObjectHandler = new VertexArrayObjectHandler();
 
-	blockTextureArray = TextureLoader::LoadTextureArray(
-	{
-		std::filesystem::path("textures/texturePack/dirt.jpg"),
-		std::filesystem::path("textures/texturePack/dirt.jpg"),
-		std::filesystem::path("textures/texturePack/grass.jpg"),
-		std::filesystem::path("textures/texturePack/stone.jpg"),
-		std::filesystem::path("textures/texturePack/sand.jpg"),
-		std::filesystem::path("textures/texturePack/oak_wood_side.jpg"),
-		std::filesystem::path("textures/texturePack/leaves_2.jpg"),
-		std::filesystem::path("textures/texturePack/bedrock.jpg"),
-		std::filesystem::path("textures/texturePack/water.jpg"),
-		std::filesystem::path("textures/texturePack/snow.jpg"),
-		std::filesystem::path("textures/texturePack/iron_ore.jpg"),
-		std::filesystem::path("textures/texturePack/gold_ore.jpg"),
-		std::filesystem::path("textures/texturePack/diamond_ore.jpg"),
-		std::filesystem::path("textures/texturePack/UNKNOWN.jpg"),
-	});
+	/* the ground and the blocks are not images: Surface.cpp makes them */
+	look_create(&lookRenderer);
+
 
 
 
@@ -156,8 +142,7 @@ Game::~Game() {
 	ImGui_ImplGlfw_Shutdown();
 	ImGui::DestroyContext();
 
-	if (blockTextureArray.id)
-		glDeleteTextures(1, &blockTextureArray.id);
+	look_free(&lookRenderer);
 	for (const auto &texture : modelTextureIds)
 	{
 		if (texture.second)
@@ -283,6 +268,8 @@ void Game::Loop() {
 	The skybox has no depth buffer,
 	meaning that if we compute the depth buffer later, it will be ignored = drawn over.
 	*/
+	look_send(&look, skyBox->shader, cameraPosition, playerPosition);
+	skyBox->shader->SetFloat("skyBrightness", look.sky);
 	skyBox->drawSkybox(view, proj, cameraPosition);
 	glDepthFunc(GL_LESS);
 
@@ -294,19 +281,15 @@ void Game::Loop() {
 	// shaderHandler->Use("RLE-Geometry");
 	shaderHandler->Use("default_texture");
 	if (Shader::GetActiveShader()) {
-		Shader::GetActiveShader()->SetFloat4("cameraPos", cameraPosition.x, cameraPosition.y, cameraPosition.z, 0);
 		Shader::GetActiveShader()->Setmat4("matrix", matrix);
-		Shader::GetActiveShader()->SetInt("chunk_size_x", AChunk::sizeX);
-		Shader::GetActiveShader()->SetInt("chunk_size_y", AChunk::sizeY);
-		Shader::GetActiveShader()->SetInt("TextureArraySize", 6);
-		glActiveTexture(GL_TEXTURE0);
-		glBindTexture(GL_TEXTURE_2D_ARRAY, blockTextureArray.id);
-		Shader::GetActiveShader()->SetInt("ourTextureArray", 0);
+		look_send(&look, Shader::GetActiveShader(), cameraPosition, playerPosition);
+		look_send_blocks(&lookRenderer, &look, Shader::GetActiveShader());
 		sun_send(&shadows, &sun, Shader::GetActiveShader());
 	}
 	draw();
 
 	sun_send(&shadows, &sun, entityRenderer->shader);
+	look_send(&look, entityRenderer->shader, cameraPosition, playerPosition);
 	entity_renderer_draw(entityRenderer, ecs, view, proj, &frustum);
 	if (model_mesh)
 		drawPlayerObject(playerPosition, view, proj);
@@ -316,23 +299,16 @@ void Game::Loop() {
 	/* after everything solid: we see through it */
 	updateGas();
 	sun_send(&shadows, &sun, gasRenderer->shader);
+	look_send(&look, gasRenderer->shader, cameraPosition, playerPosition);
 	gas_renderer_draw(gasRenderer, gas, &frustum, view, proj, cameraPosition,
 		glm::normalize(camera->GetDirection()));
 
 	//tmpuseComputeShader();
 
-	/*
-	Copy the completed front framebuffer into the default framebuffer for display.
-
-	Maybe drawing directly without copying would be more efficient,
-	but this is a simple way to implement post-processing effects.
-	*/
-	glBindFramebuffer(GL_READ_FRAMEBUFFER, frontGroundFBO);
-	glReadBuffer(GL_COLOR_ATTACHMENT0);
-	glBindFramebuffer(GL_DRAW_FRAMEBUFFER, 0);
-	glDrawBuffer(GL_BACK);
-	glBlitFramebuffer(0, 0, DEFAULT_WINDOW_WIDTH, DEFAULT_WINDOW_HEIGHT, 0, 0, DEFAULT_WINDOW_WIDTH, DEFAULT_WINDOW_HEIGHT, GL_COLOR_BUFFER_BIT, GL_NEAREST);
+	/* from the light to the colors of the screen: exposure, contrast, grain... */
 	glBindFramebuffer(GL_FRAMEBUFFER, 0);
+	glDrawBuffer(GL_BACK);
+	look_finish(&lookRenderer, &look, shaderHandler->GetShader("post"), frontColorTexture);
 
 	drawUI();
 	window->SwapBuffersAndPollEvents();
@@ -367,7 +343,8 @@ void Game::drawPlayerObject(const glm::vec3 &playerPosition, const glm::mat4 &vi
 		Shader::GetActiveShader()->Setmat4("view", view);
 		Shader::GetActiveShader()->Setmat4("proj", proj);
 	}
-	sun_send(&shadows, &sun, shaderHandler->GetShader(model_mesh->hasTexture ? "model_texture" : "model"));
+	sun_send(&shadows, &sun, Shader::GetActiveShader());
+	look_send(&look, Shader::GetActiveShader(), camera->GetPosition(playerPosition), playerPosition);
 	player_model_VAO->Bind();
 	if (model_mesh->hasTexture)
 	{
@@ -832,11 +809,30 @@ void Game::manageUI()
 	{
 		ImGui::SliderFloat("Direction", &sun.azimuth, 0, 360, "%.0f deg");
 		ImGui::SliderFloat("Height", &sun.elevation, SUN_MIN_ELEVATION, 90, "%.0f deg");
-		ImGui::SliderFloat("Strength", &sun.strength, 0, 2);
-		ImGui::SliderFloat("Ambient light", &sun.ambient, 0, 1);
+		ImGui::SliderFloat("Strength", &sun.strength, 0, 8);
+		ImGui::SliderFloat("Ambient light", &sun.ambient, 0, 4);
+		ImGui::ColorEdit3("Color", &sun.color.x);
+		ImGui::ColorEdit3("Sky light", &sun.sky_color.x);
 		ImGui::Checkbox("Shadows", &sun.shadows);
 		ImGui::SliderFloat("Shadow distance", &sun.shadow_distance, 0, 500,
 			sun.shadow_distance > 0 ? "%.0f blocks" : "no limit");
+	}
+
+	if (ImGui::CollapsingHeader("Look"))
+	{
+		ImGui::SliderFloat("Exposure", &look.exposure, 0.1f, 4);
+		ImGui::SliderFloat("Contrast", &look.contrast, 0.5f, 2);
+		ImGui::SliderFloat("Saturation", &look.saturation, 0, 1.5f);
+		ImGui::SliderFloat("Dark corners", &look.vignette, 0, 1);
+		ImGui::SliderFloat("Grain", &look.grain, 0, 0.2f);
+		ImGui::ColorEdit3("Fog color", &look.fog_color.x);
+		ImGui::SliderFloat("Fog", &look.fog_density, 0, 0.1f, "%.3f");
+		ImGui::SliderFloat("Sky", &look.sky, 0, 2);
+		ImGui::ColorEdit3("Ground color", &look.ground_color.x);
+		ImGui::SliderFloat("Wetness", &look.wetness, 0, 1);
+		ImGui::ColorEdit3("Stone color", &look.stone_color.x);
+		ImGui::SliderFloat("Bricks", &look.bricks, 0, 1);
+		ImGui::SliderFloat("Relief", &look.relief, 0, 3);
 	}
 
 	if (ImGui::CollapsingHeader("Gas"))

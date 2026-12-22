@@ -33,6 +33,7 @@
 #include <classes/Game/Frustum.hpp>
 #include <classes/Game/ShadowMap.hpp>
 #include <classes/Game/GasRenderer.hpp>
+#include <classes/Game/LookRenderer.hpp>
 
 #include <thread>
 
@@ -93,7 +94,9 @@ private :
 	//config
 	int renderDistance = 16;
 
-	TextureArray blockTextureArray;
+	/* the style: fog, colors, ground and blocks */
+	t_look look;
+	t_look_renderer lookRenderer;
 
 
 	void tmpSetupComputeShader();

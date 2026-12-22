@@ -8,13 +8,13 @@ flat in float sunHere;
 
 out vec4 FragColor;
 
-uniform vec4 sunLight;
-uniform float ambientLight;
 uniform vec4 camera;
 uniform vec4 cameraDirection;
 uniform vec4 depthToDistance;		// proj[2][2], proj[3][2]
 uniform sampler2D sceneDepth;
 
+#include "../look.glsl"
+#include "../sun.glsl"
 #include "ball.glsl"
 
 void main()
@@ -28,7 +28,12 @@ void main()
 	// each pixel starts a bit further than its neighbours: no visible layers
 	float jitter = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715))));
 
-	FragColor = gas_ball(camera.xyz, ray, scene, ball, color, shape, vec4(sunLight.xyz, sunHere), ambientLight, jitter);
+	// the gas takes the color of the light around it
+	vec4 tinted = vec4(color.rgb * mix(skyColor.rgb, sunColor.rgb, 0.5), color.a);
+	FragColor = gas_ball(camera.xyz, ray, scene, ball, tinted, shape, vec4(sunLight.xyz, sunHere), ambientLight, jitter);
 	if (FragColor.a <= 0.0)
 		discard;
+	// its colors are the ones of an image: to linear, without the opacity they are multiplied by
+	vec3 seen = to_linear(FragColor.rgb / FragColor.a);
+	FragColor.rgb = add_fog(seen, ball.xyz) * FragColor.a;
 }

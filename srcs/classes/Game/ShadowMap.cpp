@@ -67,6 +67,8 @@ void	sun_send(const t_shadow_maps *shadows, const t_sun *sun, Shader *shader)
 	shader->Use();
 	shader->SetFloat4("sunLight", direction.x, direction.y, direction.z, sun->strength);
 	shader->SetFloat("ambientLight", sun->ambient);
+	shader->SetFloat4("sunColor", sun->color.r, sun->color.g, sun->color.b, 0);
+	shader->SetFloat4("skyColor", sun->sky_color.r, sun->sky_color.g, sun->sky_color.b, 0);
 	shader->SetBool("shadowsOn", sun->shadows);
 	shader->SetFloat4("shadowLimit", shadows->camera.x, shadows->camera.y, shadows->camera.z, sun->shadow_distance);
 	for (int i = 0; i < SUN_MAPS; i++)

@@ -6,6 +6,7 @@
 #include <classes/ECS/ECS.hpp>
 #include <classes/Game/Frustum.hpp>
 #include <classes/Game/PlayerAnimation.hpp>
+#include <classes/Game/EntityModels.hpp>
 #include <classes/Shader.hpp>
 
 /*
@@ -27,7 +28,6 @@ typedef struct s_entity_model
 	GLuint	vao;
 	GLuint	vertex_vbo;
 	GLuint	instance_vbo;
-	GLuint	texture;
 	GLsizei	vertex_count;
 	float	radius;			// no vertex goes further from the feet, whatever the animation
 }	t_entity_model;
@@ -39,6 +39,7 @@ typedef struct s_entity_renderer
 	t_entity_model	models[MODEL_COUNT];
 	t_entity_model	player;
 	t_entity_model	guns[GUN_COUNT];
+	GLuint			atlas;		// their materials
 	int				total;		// entities in the last frame
 	int				drawn;		// the ones the camera saw, in the last frame
 	t_instance		instances[ECS_MAX_ENTITIES];

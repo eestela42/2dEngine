@@ -22,10 +22,12 @@ and the light of a pixel is in shaders/sun.glsl.
 
 typedef struct s_sun
 {
-	float	azimuth = 35;			// degrees, around the vertical axis
-	float	elevation = 50;			// degrees above the horizon, 90: noon
-	float	strength = 0.8f;
-	float	ambient = 0.4f;			// what the shadows still receive
+	float	azimuth = 215;			// degrees, around the vertical axis
+	float	elevation = 34;			// degrees above the horizon, 90: noon
+	float	strength = 1.9f;
+	float	ambient = 0.75f;		// what the shadows still receive, from the sky
+	glm::vec3	color = glm::vec3(1.0f, 0.90f, 0.78f);
+	glm::vec3	sky_color = glm::vec3(0.55f, 0.66f, 0.80f);
 	bool	shadows = true;
 	float	shadow_distance = 0;	// blocks from the camera, 0: everything it sees
 }	t_sun;
