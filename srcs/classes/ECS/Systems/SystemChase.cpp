@@ -1,6 +1,8 @@
 #include <classes/ECS/Systems/SystemChase.hpp>
 #include <classes/ECS/Systems/SystemUtils.hpp>
 
+#include <algorithm>
+
 SystemChase::SystemChase()
 {
 	flag_components.set(0);
@@ -35,13 +37,17 @@ void SystemChase::apply(std::vector<void*> &data)
 		if (!chunk)
 			continue;
 
+		/* 0.5 block toward the player, or less to stop on it:
+		   normalizing a zero vector made the position NaN for good */
 		glm::vec3 direction = playerPos - pos;
 		direction.z = 0;
-		direction = glm::normalize(direction);
-		direction *= 0.5f;
-
-		movement.x = direction.x;
-		movement.y = direction.y;
+		const float distance = glm::length(direction);
+		if (distance > 0.0001f)
+		{
+			direction *= std::min(0.5f, distance) / distance;
+			movement.x = direction.x;
+			movement.y = direction.y;
+		}
 
 		tabChunks_mutex->lock();
 		chunk->deleter();
