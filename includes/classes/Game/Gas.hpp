@@ -85,6 +85,7 @@ typedef struct s_gas
 	float		time;
 	uint32_t	random;
 	int			explosions_seen;	// see gas_follow_ecs
+	int			impacts_seen;
 }	t_gas;
 
 t_gas	*gas_create();
@@ -97,7 +98,10 @@ void	gas_burst(t_gas *gas, int type, glm::vec3 position, float size, int count);
 void	gas_source(t_gas *gas, int type, glm::vec3 position, float size, float per_second, float dt);
 void	gas_explosion(t_gas *gas, glm::vec3 position, float radius);
 
-/* The bombs of the ECS: smoke for the fuses, an explosion for each one that blew up */
+/* The flash of a gun, and a bit of smoke */
+void	gas_gunshot(t_gas *gas, glm::vec3 muzzle, glm::vec3 direction);
+
+/* The bombs of the ECS: smoke for the fuses, an explosion for each one that blew up. Dust where a bullet hits a wall */
 void	gas_follow_ecs(t_gas *gas, const t_snapshot *snapshot, float dt);
 
 void	gas_update(t_gas *gas, float dt);

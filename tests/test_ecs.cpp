@@ -117,7 +117,7 @@ static void	test_spawn_and_kill(t_map *map)
 		ecs_spawn(ecs, COMP_POSITION, glm::vec2(0));
 	CHECK(ecs_count(ecs, COMP_POSITION) == ECS_MAX_ENTITIES);
 	CHECK(ecs_spawn_walker(ecs, glm::vec2(0)) == -1);
-	CHECK(ecs_spawn_bomb(ecs, glm::vec2(0), glm::vec2(0)) == -1);
+	CHECK(ecs_spawn_bomb(ecs, glm::vec2(0)) == -1);
 	ecs_free(ecs);
 }
 
@@ -272,8 +272,8 @@ static void	test_bomb(t_map *map)
 	t_ecs *ecs = new_ecs(map);
 	map_set(map, 2, 0, TILE_SOLID);
 	map_set(map, 12, 0, TILE_SOLID);
-	int bomb = ecs_spawn_bomb(ecs, glm::vec2(0.5f), glm::vec2(0));
-	int chained = ecs_spawn_bomb(ecs, glm::vec2(0.5f, 3), glm::vec2(0));
+	int bomb = ecs_spawn_bomb(ecs, glm::vec2(0.5f));
+	int chained = ecs_spawn_bomb(ecs, glm::vec2(0.5f, 3));
 	ecs->bomb[chained].fuse = 100;
 	int near_id = ecs_spawn_walker(ecs, glm::vec2(1.2f, 0.5f));
 	int far_id = ecs_spawn_walker(ecs, glm::vec2(-12.5f, 0.5f));
@@ -307,7 +307,7 @@ static void	test_commands_and_snapshot(t_map *map)
 	for (int i = 0; i < 300; i++)
 	{
 		if (i % 60 == 0)
-			ecs_send_bomb(ecs, glm::vec2(0.5f), glm::vec2(1, 0));
+			ecs_send_bomb(ecs, glm::vec2(0.5f));
 		ecs_set_player(ecs, glm::vec2(i * 0.01f, 0));
 		snapshot = ecs_read_snapshot(ecs, &blend);
 		CHECK(blend >= 0 && blend <= 1);
@@ -357,6 +357,80 @@ static void	test_kill_free_slot(t_map *map)
 }
 
 /* each test gets a clean map */
+static t_shot	shot_to(glm::vec2 pos, glm::vec2 dir)
+{
+	return {pos, dir, 1, 0, 100, 40, 30, glm::vec2(0)};
+}
+
+/* 5 blocks per tick : the wall and the walker are both between two ticks */
+static void	test_bullet_hits(t_map *map)
+{
+	t_ecs			*ecs = new_ecs(map);
+	const t_shot	shot = shot_to(glm::vec2(0.5f), glm::vec2(1, 0));
+	const int		near = ecs_spawn_walker(ecs, glm::vec2(3, 0.5f));
+	const int		behind = ecs_spawn_walker(ecs, glm::vec2(4.5f, 0.5f));
+	const int		beside = ecs_spawn_walker(ecs, glm::vec2(2, 2));
+
+	ecs_spawn_bullets(ecs, &shot);
+	ticks(ecs, 1);
+	CHECK_EQ(ecs->health[near].hp, 70);
+	CHECK_EQ(ecs->health[behind].hp, 100);
+	CHECK_EQ(ecs->health[beside].hp, 100);
+	CHECK_EQ(ecs->impact_count, 1);
+	CHECK(!ecs->impacts[0].wall);
+	CHECK_EQ(ecs_count(ecs, COMP_BULLET), 1);		// still drawn, where it hit
+	ticks(ecs, 1);
+	CHECK_EQ(ecs_count(ecs, COMP_BULLET), 0);
+	CHECK_EQ(ecs->health[near].hp, 70);				// once
+
+	for (int i = 0; i < 3; i++)
+		ecs_spawn_bullets(ecs, &shot);
+	ticks(ecs, 1);
+	CHECK(!ecs_has(ecs, near, COMP_HEALTH));		// dead, the next ones go through
+	ecs_free(ecs);
+}
+
+static void	test_bullet_stops(t_map *map)
+{
+	const glm::vec2	ways[] = {{1, 0}, {-1, 0}, {0, 1}, {0, -1}, {0.6f, 0.8f}, {-0.8f, -0.6f}};
+
+	for (const glm::vec2 dir : ways)
+	{
+		t_ecs			*ecs = new_ecs(map);
+		const t_shot	shot = shot_to(glm::vec2(0.5f), dir);
+		const glm::vec2	stone = glm::floor(glm::vec2(0.5f) + dir * 7.0f);
+
+		map_set(map, (int)stone.x, (int)stone.y, TILE_SOLID);
+		const int hidden = ecs_spawn_walker(ecs, glm::vec2(0.5f) + dir * 9.0f);
+		ecs_spawn_bullets(ecs, &shot);
+		ticks(ecs, 3);
+		CHECK_EQ(ecs->impact_count, 1);
+		CHECK(ecs->impacts[0].wall);
+		/* on the side of the stone */
+		const glm::vec2 out = glm::max(glm::abs(ecs->impacts[0].pos - stone - 0.5f) - 0.5f, glm::vec2(0));
+		CHECK_NEAR(glm::length(out), 0, 0.01);
+		CHECK_EQ(ecs->health[hidden].hp, 100);
+		ecs_free(ecs);
+	}
+
+	/* nothing on the way : it ends at its range */
+	t_ecs			*ecs = new_ecs(map);
+	const t_shot	shot = {glm::vec2(0.5f), glm::vec2(1, 0), 8, 0.1f, 100, 12, 30, glm::vec2(0)};
+	ecs_spawn_bullets(ecs, &shot);
+	ticks(ecs, 3);
+	CHECK_EQ(ecs_count(ecs, COMP_BULLET), 8);
+	ECS_EACH(ecs, id, COMP_BULLET)
+	{
+		const glm::vec2 way = ecs->position[id] - 0.5f;
+		CHECK_NEAR(glm::length(way), 12, 0.01);
+		CHECK_LT(fabsf(atan2f(way.y, way.x)), 0.101);
+	}
+	ticks(ecs, 1);
+	CHECK_EQ(ecs_count(ecs, COMP_BULLET), 0);
+	CHECK_EQ(ecs->impact_count, 0);
+	ecs_free(ecs);
+}
+
 TEST(ecs_world_changes)
 {
 	std::unique_ptr<t_map> map(new t_map());
@@ -427,4 +501,16 @@ TEST(ecs_commands_and_snapshot)
 {
 	std::unique_ptr<t_map> map(new t_map());
 	test_commands_and_snapshot(map.get());
+}
+
+TEST(ecs_bullet_hits_the_first_walker)
+{
+	std::unique_ptr<t_map> map(new t_map());
+	test_bullet_hits(map.get());
+}
+
+TEST(ecs_bullet_stops_at_walls_and_range)
+{
+	std::unique_ptr<t_map> map(new t_map());
+	test_bullet_stops(map.get());
 }

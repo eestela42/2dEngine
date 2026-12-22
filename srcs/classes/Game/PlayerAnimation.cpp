@@ -3,7 +3,7 @@
 #include <algorithm>
 #include <cmath>
 
-#define THROW_SECONDS	0.45f
+#define PLACE_SECONDS	0.45f
 #define MAX_SPEED		300.0f		// faster is a teleportation
 
 /* Go towards a value, at the same pace whatever the fps */
@@ -12,7 +12,7 @@ static float	approach(float value, float target, float pace, float dt)
 	return target + (value - target) * std::exp(-pace * dt);
 }
 
-void	player_anim_update(t_player_anim *anim, glm::vec3 position, glm::vec3 direction, int throws, float dt)
+void	player_anim_update(t_player_anim *anim, glm::vec3 position, glm::vec3 direction, int bombs, float dt)
 {
 	const float	target_yaw = std::atan2(direction.x, direction.z);
 
@@ -21,7 +21,7 @@ void	player_anim_update(t_player_anim *anim, glm::vec3 position, glm::vec3 direc
 		*anim = t_player_anim();
 		anim->started = true;
 		anim->position = position;
-		anim->throws = throws;
+		anim->bombs = bombs;
 		anim->yaw = target_yaw;
 	}
 	if (dt <= 0)
@@ -43,10 +43,44 @@ void	player_anim_update(t_player_anim *anim, glm::vec3 position, glm::vec3 direc
 	const float	turn = std::remainder(target_yaw - anim->yaw, 2 * (float)M_PI);
 	anim->yaw = std::remainder(anim->yaw + turn * (1 - std::exp(-14 * dt)), 2 * (float)M_PI);
 
-	anim->throw_time = std::max(0.0f, anim->throw_time - dt);
-	if (throws != anim->throws)
-		anim->throw_time = THROW_SECONDS;
-	anim->throws = throws;
+	anim->place_time = std::max(0.0f, anim->place_time - dt);
+	if (bombs != anim->bombs)
+		anim->place_time = PLACE_SECONDS;
+	anim->bombs = bombs;
+}
+
+void	player_anim_guns(t_player_anim *anim, const t_guns *guns, bool aiming, float dt)
+{
+	const t_gun_info *gun = &g_guns[guns->current];
+
+	anim->recoil = approach(anim->recoil, 0, 12, dt);
+	if (anim->armed && guns->shots != anim->shots)
+		anim->recoil = 1;
+	if (guns->current != anim->gun)
+		anim->aim = 0;			// it comes from below
+	anim->armed = true;
+	anim->gun = guns->current;
+	anim->shots = guns->shots;
+	anim->aim = approach(anim->aim, aiming && guns->reload <= 0 ? 1 : 0, aiming ? 30 : 8, dt);
+	anim->reload = guns->reload > 0 ? 1 - guns->reload / gun->reload : 0;
+}
+
+/* The arms hold the gun: they swing less, and not at all when it aims, whatever the body does */
+static void	hold_gun(const t_player_anim *anim, t_body *body)
+{
+	const bool	two_hands = g_guns[anim->gun].two_hands;
+	const float	hold = glm::mix(0.75f, 1.0f, anim->aim);
+	const float	swing = LIMB_SWING_ANGLE * body->swing * std::sin(body->phase);
+	const float	angle = glm::mix(-0.8f, -(float)M_PI_2, anim->aim) - 0.3f * anim->recoil - body->lean;
+	float		left = angle;
+
+	/* the left hand goes to the belt, comes back with a magazine, and pushes it */
+	if (anim->reload > 0)
+		left += 0.7f * std::sin((float)M_PI * anim->reload) + 0.2f * std::sin(6 * (float)M_PI * anim->reload);
+	body->right_arm = glm::mix(body->right_arm, angle + swing, hold);
+	if (two_hands || anim->reload > 0)
+		body->left_arm = glm::mix(body->left_arm, left - swing, hold);
+	body->head *= 1 - anim->aim;
 }
 
 t_body	player_anim_body(const t_player_anim *anim)
@@ -70,16 +104,19 @@ t_body	player_anim_body(const t_player_anim *anim)
 	body.left_arm = -body.right_arm;
 	body.head = still * 0.45f * std::sin(anim->time * 0.7f) * std::abs(std::sin(anim->time * 0.31f));
 
-	/* the arm goes up behind the head, comes down in front, then goes back */
-	if (anim->throw_time > 0)
-	{
-		const float	t = 1 - anim->throw_time / THROW_SECONDS;
-		const float	up = glm::smoothstep(0.0f, 0.25f, t) * (1 - glm::smoothstep(0.35f, 0.6f, t));
-		const float	forward = glm::smoothstep(0.35f, 0.6f, t) * (1 - glm::smoothstep(0.65f, 1.0f, t));
+	body.gun = anim->armed ? anim->gun : -1;
+	if (anim->armed)
+		hold_gun(anim, &body);
 
-		body.right_arm -= 3.4f * up + 0.9f * forward;
-		body.left_arm -= 0.6f * up;
-		body.lean += 0.25f * forward - 0.12f * up;
+	/* bends forward, the hands down in front, then stands up */
+	if (anim->place_time > 0)
+	{
+		const float bend = std::sin((float)M_PI * (1 - anim->place_time / PLACE_SECONDS));
+
+		body.lean += 0.5f * bend;
+		body.right_arm -= 1.2f * bend;
+		body.left_arm -= 1.2f * bend;
+		body.head *= 1 - bend;
 	}
 	return body;
 }

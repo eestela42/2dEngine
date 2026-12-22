@@ -43,7 +43,7 @@ static void	play(Simulation &sim, t_player_anim *anim, int frames, const Simulat
 	{
 		sim.frame(input);
 		player_anim_update(anim, sim.player().GetPosition(), sim.player().GetMovementDirection(),
-			sim.player().GetBombsThrown(), DT);
+			sim.player().GetBombsPlaced(), DT);
 	}
 }
 
@@ -112,28 +112,28 @@ TEST(player_anim_turns_by_the_shortest_way)
 	CHECK_NEAR(anim.yaw, -3, 0.01);
 }
 
-TEST(player_anim_throws_each_bomb_once)
+TEST(player_anim_puts_each_bomb_down_once)
 {
 	Simulation			sim(test_params("open_field.conf"));
 	t_player_anim		anim = {};
 	Simulation::Input	bomb;
-	float				highest = 0;
+	float				bent = 0;
 
 	REQUIRE(sim.waitForChunks());
 	play(sim, &anim, 10);
 	bomb.press.push_back(KEY_BOMB);
 	play(sim, &anim, 1, bomb);
-	CHECK_EQ(sim.player().GetBombsThrown(), 1);
-	CHECK_GT(anim.throw_time, 0);
+	CHECK_EQ(sim.player().GetBombsPlaced(), 1);
+	CHECK_GT(anim.place_time, 0);
 	for (int i = 0; i < 27; i++)
 	{
 		play(sim, &anim, 1);
-		highest = std::min(highest, player_anim_body(&anim).right_arm);
+		bent = std::max(bent, player_anim_body(&anim).lean);
 	}
-	CHECK_LT(highest, -3);						// the hand went over the head
+	CHECK_GT(bent, 0.45);
 	play(sim, &anim, 5);
-	CHECK_EQ(anim.throw_time, 0);
-	CHECK_NEAR(player_anim_body(&anim).right_arm, 0, 0.1);
+	CHECK_EQ(anim.place_time, 0);
+	CHECK_NEAR(player_anim_body(&anim).lean, 0, 0.01);
 }
 
 /* the foot that carries the body touches the ground, and nothing goes under it */
@@ -174,26 +174,27 @@ TEST(player_anim_shader_walks)
 	CHECK_LT(back, -0.6);
 }
 
-/* the hand goes over the head, then in front of the body, in the direction it looks at */
-TEST(player_anim_shader_throws)
+/* the hand goes down and in front of the feet, in the direction it looks at */
+TEST(player_anim_shader_puts_the_bomb_down)
 {
 	t_player_anim	anim = {};
 	const glm::vec3	to(1, 0, 0);
-	float			highest = 0, furthest = 0;
+	float			lowest = 10, furthest = 0;
 
 	player_anim_update(&anim, glm::vec3(0), to, 0, DT);
-	CHECK_NEAR(right_hand(player_anim_body(&anim)).y, 12 * PLAYER_PIXEL, 0.05);
+	const float standing = right_hand(player_anim_body(&anim)).y;
+	CHECK_NEAR(standing, 12 * PLAYER_PIXEL, 0.05);
 	CHECK_GT(right_hand(player_anim_body(&anim)).z, 0.2);		// looking at +x, the right is +z
 	for (int i = 0; i < 28; i++)
 	{
 		player_anim_update(&anim, glm::vec3(0), to, 1, DT);
 		const glm::vec3 hand = right_hand(player_anim_body(&anim));
-		highest = std::max(highest, hand.y);
+		lowest = std::min(lowest, hand.y);
 		furthest = std::max(furthest, hand.x);
 	}
-	test_log("hand up to %.2f high, %.2f in front", highest, furthest);
-	CHECK_GT(highest, 30 * PLAYER_PIXEL);
-	CHECK_GT(furthest, 0.4);
+	test_log("hand from %.2f to %.2f high, %.2f in front", standing, lowest, furthest);
+	CHECK_LT(lowest, standing + 0.01);
+	CHECK_GT(furthest, 0.6);
 }
 
 /* a freeze, a teleportation or a frame of 0 second do not break it */
@@ -208,4 +209,80 @@ TEST(player_anim_survives_bad_frames)
 		CHECK(std::isfinite(body.position.y + body.yaw + body.phase + body.swing + body.lean + body.right_arm));
 		CHECK_LT(body.swing, 1.5);
 	}
+}
+
+/* ---------------------------------------------------------------- guns */
+
+/* a point of the gun: +y is behind it, see g_gun_models in EntityRenderer.cpp */
+static glm::vec3	gun_point(const t_body &body, float y)
+{
+	return glsl::place(body, glm::vec3(-6, y, 1), -1, 22, 1);
+}
+
+/* standing, walking and running: the gun is level, at its place, and its flash is at its end */
+TEST(player_anim_gun_aims_straight)
+{
+	for (float step : {0.0f, 0.1f, 0.6f})
+		for (int gun = 0; gun < GUN_COUNT; gun++)
+		{
+			t_player_anim	anim = {};
+			t_guns			guns;
+			float			tilt = 0, away = 0;
+
+			guns_init(&guns);
+			guns_scroll(&guns, gun);
+			for (int i = 0; i < 120; i++)
+			{
+				player_anim_update(&anim, glm::vec3(i * step, 0, 0), glm::vec3(1, 0, 0), 0, DT);
+				player_anim_guns(&anim, &guns, true, DT);
+				if (i < 60)
+					continue;
+				const t_body	body = player_anim_body(&anim);
+				const glm::vec3	hand = gun_point(body, 12);
+				const glm::vec3	end = gun_point(body, 4);
+				const glm::vec3	flash = body.position + guns_muzzle(&guns, glm::vec2(1, 0));
+
+				REQUIRE(body.gun == gun);
+				REQUIRE(end.x > hand.x + 0.4f);
+				tilt = std::max(tilt, std::abs(end.y - hand.y));
+				away = std::max(away, glm::length(glm::vec2(end.y, end.z) - glm::vec2(flash.y, flash.z)));
+			}
+			test_log("%s, %.1f per frame: tilt %.3f, flash at %.2f", g_guns[gun].name, step, tilt, away);
+			CHECK_LT(tilt, 0.02);
+			CHECK_LT(away, 0.25);
+		}
+}
+
+TEST(player_anim_gun_recoils_and_reloads)
+{
+	t_player_anim	anim = {};
+	t_guns			guns;
+	const auto		frame = [&](bool aiming) {
+		player_anim_update(&anim, glm::vec3(0), glm::vec3(1, 0, 0), 0, DT);
+		player_anim_guns(&anim, &guns, aiming, DT);
+		return player_anim_body(&anim);
+	};
+
+	guns_init(&guns);
+	CHECK_EQ(player_anim_body(&anim).gun, -1);
+	for (int i = 0; i < 60; i++)
+		frame(true);
+	const float aiming = frame(true).right_arm;
+	guns.shots++;
+	CHECK_LT(frame(true).right_arm, aiming - 0.2);		// the hand jumps up
+	for (int i = 0; i < 60; i++)
+		frame(true);
+	CHECK_NEAR(frame(true).right_arm, aiming, 0.02);
+
+	guns.reload = g_guns[guns.current].reload / 2;
+	for (int i = 0; i < 60; i++)
+		frame(true);
+	CHECK_GT(frame(true).right_arm, aiming + 0.5);		// the gun goes down
+	CHECK_NEAR(anim.reload, 0.5, 0.01);
+
+	/* it never goes through the ground */
+	guns.reload = 0;
+	for (int i = 0; i < 60; i++)
+		frame(false);
+	CHECK_GT(gun_point(frame(false), -3).y, 0);
 }

@@ -8,6 +8,7 @@
 
 #include <classes/ECS/Terrain.hpp>
 #include <classes/Game/Camera.hpp>
+#include <classes/Game/Guns.hpp>
 #include <interfaces/Interface_Input.hpp>
 
 class AChunk;
@@ -27,8 +28,15 @@ public:
 	void SendInput(const InputFrame &input) override;
 	void DrawUI();
 	void TriggerExplosion();
-	void DropBomb();
-	int GetBombsThrown() const;
+	void PlaceBomb();
+	int GetBombsPlaced() const;
+	/* where the bullets go. Without it, the way the player walks */
+	void AimAt(const glm::vec3 &point);
+	void StopAiming();
+	const t_guns &GetGuns() const;
+	/* it shot a moment ago: it looks where it aims, not where it walks */
+	bool IsAiming() const;
+	glm::vec3 GetFacingDirection();
 	glm::vec3 &GetPosition();
 	glm::vec3 GetMovementDirection();
 	std::mutex &GetPositionMutex();
@@ -39,6 +47,8 @@ public:
 
 private:
 	void explodeAtPosition();
+	void useGuns(const InputFrame &input, bool active);
+	glm::vec3 aimDirection() const;
 	bool isBlockFilled(int blockX, int blockZ) const;
 	bool findBlockingNormal(
 		const glm::vec3 &center,
@@ -55,7 +65,12 @@ private:
 	glm::vec3 position = glm::vec3(0.0f);
 	glm::vec3 movementDirection = glm::vec3(0.0f, 0.0f, -1.0f);
 	std::mutex positionMutex;
-	int bombsThrown = 0;
+	int bombsPlaced = 0;
+	t_guns guns;
+	bool hasAim = false;
+	glm::vec3 aimTarget = glm::vec3(0.0f);
+	float aimTime = 0.0f;		// seconds left looking at the target
+	double wheel = 0.0;			// a touchpad scrolls by small parts
 	bool autoMove = false;
 	bool enableColision = true;
 

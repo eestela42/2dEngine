@@ -137,6 +137,36 @@ void	tiles_move_box(t_tiles *tiles, glm::vec2 *pos, glm::vec2 delta, float radiu
 	}
 }
 
+/*** Rays ***/
+
+/* From tile to tile, through the side that comes first : none is missed, whatever the speed */
+float	tiles_ray(t_tiles *tiles, glm::vec2 from, glm::vec2 dir, float distance)
+{
+	int		tile[2] = {floor_int(from.x), floor_int(from.y)};
+	int		step[2];
+	float	next[2];		// distance to the next side, on each axis
+	float	size[2];		// distance between two sides
+	float	gone = 0;
+
+	for (int i = 0; i < 2; i++)
+	{
+		step[i] = dir[i] < 0 ? -1 : 1;
+		size[i] = dir[i] != 0 ? 1 / fabsf(dir[i]) : INFINITY;
+		next[i] = dir[i] != 0 ? (tile[i] + (dir[i] > 0) - from[i]) / dir[i] : INFINITY;
+	}
+	while (gone < distance)
+	{
+		if (tiles_in_chunk(get_chunk(tiles, CHUNK_OF(tile[0]), CHUNK_OF(tile[1])),
+			tile[0], tile[1], tile[0], tile[1]))
+			return gone;
+		const int axis = next[0] < next[1] ? 0 : 1;
+		gone = next[axis];
+		next[axis] += size[axis];
+		tile[axis] += step[axis];
+	}
+	return distance;
+}
+
 /*** Digging ***/
 
 void	tiles_dig_disc(t_tiles *tiles, glm::vec2 center, float radius)

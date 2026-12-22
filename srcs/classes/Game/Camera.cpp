@@ -34,7 +34,8 @@ void Camera::SendInput(const InputFrame &input)
 		firstMouse = true;
 	}
 
-	float zoomDistance = static_cast<float>(input.scrollY) * 2.0f;
+	/* when it follows the player, the wheel changes the gun: Space and Control zoom */
+	float zoomDistance = freeCamera ? static_cast<float>(input.scrollY) * 2.0f : 0.0f;
 
 	const float speedMultiplier = (keyState[KEY_SPRINT] & KEY_HOLD) ? 20.0f : 1.0f;
 

@@ -67,6 +67,8 @@ void	tiles_refresh(t_tiles *tiles);			// once per tick : forgets the chunks if t
 int		tiles_under_box(t_tiles *tiles, glm::vec2 pos, float radius);
 /* Moves axis by axis, so a blocked box slides along the wall. hit says which axis is blocked. */
 void	tiles_move_box(t_tiles *tiles, glm::vec2 *pos, glm::vec2 delta, float radius, glm::bvec2 *hit);
+/* How far we go from a point before a solid tile, distance if there is none. dir has a length of 1. */
+float	tiles_ray(t_tiles *tiles, glm::vec2 from, glm::vec2 dir, float distance);
 /* Empties the tiles whose center is in the disc */
 void	tiles_dig_disc(t_tiles *tiles, glm::vec2 center, float radius);
 

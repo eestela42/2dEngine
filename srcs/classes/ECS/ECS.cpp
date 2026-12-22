@@ -50,6 +50,7 @@ int	ecs_spawn(t_ecs *ecs, uint32_t mask, glm::vec2 pos)
 	ecs->chase[id] = t_chase();
 	ecs->health[id] = t_health();
 	ecs->bomb[id] = t_bomb();
+	ecs->bullet[id] = t_bullet();
 	ecs->lifetime[id] = t_lifetime();
 	ecs->render[id] = t_render();
 	ecs->render[id].scale = 1;
@@ -87,21 +88,37 @@ int	ecs_spawn_walker(t_ecs *ecs, glm::vec2 pos)
 	return id;
 }
 
-int	ecs_spawn_bomb(t_ecs *ecs, glm::vec2 pos, glm::vec2 velocity)
+/* no velocity, no push: nothing moves it */
+int	ecs_spawn_bomb(t_ecs *ecs, glm::vec2 pos)
 {
-	int id = ecs_spawn(ecs, COMP_POSITION | COMP_VELOCITY | COMP_ROTATION | COMP_COLLIDER
-		| COMP_PUSH | COMP_BOMB | COMP_RENDER, pos);
+	int id = ecs_spawn(ecs, COMP_POSITION | COMP_BOMB | COMP_RENDER, pos);
 	if (id < 0)
 		return -1;
 
-	ecs->velocity[id].v = velocity;
-	ecs->velocity[id].drag = 2.5f;
-	ecs->collider[id].radius = 0.2f;
 	ecs->bomb[id].fuse = 2;
 	ecs->bomb[id].radius = 3.5f;
 	ecs->render[id].model = MODEL_BOMB;
 	ecs->last_pose[id] = get_pose(ecs, id);
 	return id;
+}
+
+void	ecs_spawn_bullets(t_ecs *ecs, const t_shot *shot)
+{
+	for (int i = 0; i < shot->bullets; i++)
+	{
+		const int id = ecs_spawn(ecs, COMP_POSITION | COMP_BULLET | COMP_RENDER, shot->pos);
+		if (id < 0)
+			return;
+
+		const float yaw = atan2f(shot->dir.x, shot->dir.y) + ecs_random(ecs, -shot->spread, shot->spread);
+		ecs->bullet[id].v = shot->speed * glm::vec2(sinf(yaw), cosf(yaw));
+		ecs->bullet[id].range = shot->range;
+		ecs->bullet[id].damage = shot->damage;
+		ecs->rotation[id].yaw = yaw;
+		ecs->render[id].model = MODEL_BULLET;
+		ecs->last_pose[id] = get_pose(ecs, id);
+		ecs->last_pose[id].pos += shot->muzzle;
+	}
 }
 
 /* The slot is freed at the end of the tick, so ids stay valid inside a system. */
@@ -157,6 +174,8 @@ static t_pose	get_pose(const t_ecs *ecs, int id)
 		pose.scale = render->scale * (1 + 0.25f * pulse);
 		pose.flash = pulse * 0.8f;
 	}
+	else if (render->model == MODEL_BULLET)
+		pose.flash = 0.5f;			// glows in the shadows
 	return pose;
 }
 
@@ -170,7 +189,10 @@ static void	run_command(t_ecs *ecs, const t_command *command)
 		ecs_spawn_walkers(ecs, command->count, command->pos, command->radius);
 		break;
 	case CMD_BOMB:
-		ecs_spawn_bomb(ecs, command->pos, command->dir);
+		ecs_spawn_bomb(ecs, command->pos);
+		break;
+	case CMD_SHOT:
+		ecs_spawn_bullets(ecs, &command->shot);
 		break;
 	case CMD_CLEAR:
 		for (int id = 0; id < ecs->end; id++)
@@ -224,6 +246,8 @@ static void	write_snapshot(t_ecs *ecs)
 	snapshot->count = count;
 	snapshot->explosion_count = ecs->explosion_count;
 	std::copy(ecs->explosions, ecs->explosions + ECS_MAX_EXPLOSIONS, snapshot->explosions);
+	snapshot->impact_count = ecs->impact_count;
+	std::copy(ecs->impacts, ecs->impacts + ECS_MAX_IMPACTS, snapshot->impacts);
 	snapshot->time = std::chrono::steady_clock::now();
 
 	std::lock_guard<std::mutex> lock(ecs->mutex);
@@ -292,17 +316,22 @@ static bool	send_command(t_ecs *ecs, t_command command)
 
 bool	ecs_send_walkers(t_ecs *ecs, int count, glm::vec2 pos, float radius)
 {
-	return send_command(ecs, {CMD_WALKERS, count, pos, glm::vec2(0), radius});
+	return send_command(ecs, {CMD_WALKERS, count, pos, radius, {}});
 }
 
-bool	ecs_send_bomb(t_ecs *ecs, glm::vec2 pos, glm::vec2 velocity)
+bool	ecs_send_bomb(t_ecs *ecs, glm::vec2 pos)
 {
-	return send_command(ecs, {CMD_BOMB, 1, pos, velocity, 0});
+	return send_command(ecs, {CMD_BOMB, 1, pos, 0, {}});
+}
+
+bool	ecs_send_shot(t_ecs *ecs, const t_shot *shot)
+{
+	return send_command(ecs, {CMD_SHOT, 1, shot->pos, 0, *shot});
 }
 
 bool	ecs_send_clear(t_ecs *ecs)
 {
-	return send_command(ecs, {CMD_CLEAR, 0, glm::vec2(0), glm::vec2(0), 0});
+	return send_command(ecs, {CMD_CLEAR, 0, glm::vec2(0), 0, {}});
 }
 
 const t_snapshot	*ecs_read_snapshot(t_ecs *ecs, float *blend)

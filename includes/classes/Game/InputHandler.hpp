@@ -27,11 +27,14 @@ class InputHandler
         int keyMap[GLFW_KEY_LAST + 1] = {0};
 		u_char keyState[KEY_LAST + 1] = {0};
 		bool keyWasDown[GLFW_KEY_LAST + 1] = {false};
+		bool mouseWasDown = false;
+		double lastTime = 0.0;
 		double posX, posY;
 		double scrollX = 0.0;
 		double scrollY = 0.0;
 
         void MapKeys();
+		void SetKey(u_int key, bool isDown, bool &wasDown);
 		static void ScrollCallback(GLFWwindow *window, double xOffset, double yOffset);
 };
 

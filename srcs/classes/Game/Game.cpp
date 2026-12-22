@@ -246,13 +246,14 @@ void Game::Loop() {
 	ImGui::Render();
 
 	
+	aimWithMouse();
 	inputHandler->HandleInput();
 	const glm::vec3 playerPosition = player->GetPosition();
 	ecs_set_player(ecs, glm::vec2(playerPosition.x, playerPosition.z));
 
 	const glm::vec3 cameraPosition = camera->GetPosition(playerPosition);
 	const glm::mat4 view = camera->GetViewMatrix(playerPosition);
-	glm::mat4 proj = glm::perspective(glm::radians(45.0f), (float)DEFAULT_WINDOW_WIDTH/(float)DEFAULT_WINDOW_HEIGHT, 0.1f, 16000.0f);
+	const glm::mat4 proj = projectionMatrix();
 	glm::mat4 matrix = glm::mat4(1.0f);
 	matrix = proj * view;
 	if (!freezeFrustum)
@@ -379,6 +380,34 @@ void Game::drawPlayerObject(const glm::vec3 &playerPosition, const glm::mat4 &vi
 	player_model_VAO->Unbind();
 }
 
+glm::mat4 Game::projectionMatrix() const
+{
+	return glm::perspective(glm::radians(45.0f), (float)DEFAULT_WINDOW_WIDTH/(float)DEFAULT_WINDOW_HEIGHT, 0.1f, 16000.0f);
+}
+
+/*
+The player aims at what is under the cursor, or in front of it when there is no cursor.
+*/
+void Game::aimWithMouse()
+{
+	const glm::vec3 playerPosition = player->GetPosition();
+	double mouseX, mouseY;
+	int windowWidth, windowHeight, width, height;
+	glm::vec3 target;
+
+	player->StopAiming();
+	glfwGetCursorPos(window->GetWindow(), &mouseX, &mouseY);
+	glfwGetWindowSize(window->GetWindow(), &windowWidth, &windowHeight);
+	glfwGetFramebufferSize(window->GetWindow(), &width, &height);
+	if (window->getCursorMode() == GLFW_CURSOR_DISABLED || windowWidth <= 0 || windowHeight <= 0)
+		return;
+	/* the image has a fixed size, in the bottom left corner of the window */
+	const glm::vec2 pixel(mouseX * width / windowWidth, height - mouseY * height / windowHeight);
+	const glm::vec2 mouse = pixel / glm::vec2(DEFAULT_WINDOW_WIDTH, DEFAULT_WINDOW_HEIGHT) * 2.0f - 1.0f;
+	if (aim_point(projectionMatrix() * camera->GetViewMatrix(playerPosition), mouse, GUN_HEIGHT, &target))
+		player->AimAt(target);
+}
+
 /*
 Move the body of the character, with the time since the last frame.
 */
@@ -388,7 +417,8 @@ void Game::animatePlayer(const glm::vec3 &playerPosition)
 	const float	dt = std::min(0.1f, std::chrono::duration<float>(now - playerAnimTime).count());
 
 	playerAnimTime = now;
-	player_anim_update(&playerAnim, playerPosition, player->GetMovementDirection(), player->GetBombsThrown(), dt);
+	player_anim_update(&playerAnim, playerPosition, player->GetFacingDirection(), player->GetBombsPlaced(), dt);
+	player_anim_guns(&playerAnim, &player->GetGuns(), player->IsAiming(), dt);
 	playerBody = player_anim_body(&playerAnim);
 }
 
@@ -397,7 +427,7 @@ Turned towards where the player goes, with its lowest point on the ground.
 */
 glm::mat4 Game::playerModelMatrix(const glm::vec3 &playerPosition)
 {
-	const glm::vec3 movementDirection = player->GetMovementDirection();
+	const glm::vec3 movementDirection = player->GetFacingDirection();
 
 	// Preserve the current model orientation for the player's default -Z facing.
 	const float movementYaw = std::atan2(-movementDirection.x, -movementDirection.z);
@@ -495,6 +525,13 @@ void Game::updateGas()
 
 	gasTime = now;
 	gas_follow_ecs(gas, ecs_read_snapshot(ecs, &blend), dt);
+	const t_guns &guns = player->GetGuns();
+	if (guns.shots != shotsSeen)
+	{
+		const glm::vec3 direction = player->GetFacingDirection();
+		gas_gunshot(gas, player->GetPosition() + guns_muzzle(&guns, glm::vec2(direction.x, direction.z)), direction);
+	}
+	shotsSeen = guns.shots;
 	if (gasSource)
 		gas_source(gas, gasType, gasSourcePosition, gasSize, 15, dt);
 	gas_update(gas, dt);
@@ -694,6 +731,37 @@ void Game::manageVAO()
 	vao_counter += additions;
 }
 
+/*
+The gun and its magazine, at the bottom of the window. The mouse goes through it.
+*/
+void Game::drawGunUI()
+{
+	const t_guns &guns = player->GetGuns();
+	const t_gun_info &gun = g_guns[guns.current];
+	const ImGuiViewport *viewport = ImGui::GetMainViewport();
+	const ImVec2 bottom(viewport->WorkPos.x + viewport->WorkSize.x / 2, viewport->WorkPos.y + viewport->WorkSize.y - 20);
+
+	ImGui::SetNextWindowPos(bottom, ImGuiCond_Always, ImVec2(0.5f, 1));
+	ImGui::SetNextWindowBgAlpha(0.6f);
+	ImGui::Begin("Gun", nullptr, ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_NoInputs | ImGuiWindowFlags_NoNav
+		| ImGuiWindowFlags_AlwaysAutoResize | ImGuiWindowFlags_NoSavedSettings | ImGuiWindowFlags_NoFocusOnAppearing);
+	for (int i = 0; i < GUN_COUNT; i++)
+	{
+		if (i > 0)
+			ImGui::SameLine();
+		if (i == guns.current)
+			ImGui::Text("[%s]", g_guns[i].name);
+		else
+			ImGui::TextDisabled(" %s ", g_guns[i].name);
+	}
+	const float full = guns.reload > 0 ? 1 - guns.reload / gun.reload
+		: static_cast<float>(guns.ammo[guns.current]) / gun.magazine;
+	const std::string text = guns.reload > 0 ? "Reloading"
+		: std::to_string(guns.ammo[guns.current]) + " / " + std::to_string(gun.magazine);
+	ImGui::ProgressBar(full, ImVec2(260, 0), text.c_str());
+	ImGui::End();
+}
+
 void Game::manageUI()
 {
 	/*
@@ -706,6 +774,7 @@ void Game::manageUI()
 	
 	
 	*/
+	drawGunUI();
 	ImGui::Begin("This is nice UI", nullptr, ImGuiWindowFlags_AlwaysAutoResize);;
 
 	ImGui::Text("FPS: %d", fpsCounter);
@@ -808,11 +877,13 @@ void Game::manageUI()
 	if (ImGui::CollapsingHeader("Inputs"))
 	{
 		ImGui::Text("WASD: Move player (normal cursor) / camera (disabled cursor)");
-		ImGui::Text("Mouse wheel: Zoom along camera axis");
+		ImGui::Text("Left click: Shoot at the cursor (hold it with the rifle)");
+		ImGui::Text("R: Reload");
+		ImGui::Text("Mouse wheel: Change gun (normal cursor) / zoom (free camera)");
 		ImGui::Text("Space / Left Control: Zoom in / out (normal cursor); move up / down (free camera)");
 		ImGui::Text("Left Shift: Sprint");
 		ImGui::Text("E: Trigger explosion");
-		ImGui::Text("B: Throw a bomb");
+		ImGui::Text("B: Place a bomb");
 		ImGui::Text("Left ALT: Toggle free mouse");
 	}
 
