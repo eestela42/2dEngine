@@ -160,7 +160,7 @@ void	gas_follow_ecs(t_gas *gas, const t_snapshot *snapshot, float dt)
 		if (snapshot->model[i] == MODEL_BOMB)
 		{
 			const glm::vec2 pos = snapshot->curr[i].pos;
-			gas_source(gas, GAS_SMOKE, glm::vec3(pos.x, 0.75f, pos.y), 0.22f, 30, dt);
+			gas_source(gas, GAS_SMOKE, glm::vec3(pos.x, 0.65f, pos.y), 0.18f, 30, dt);
 		}
 
 	/* some snapshots are never read: the explosions are numbered to not miss any, and see them once */

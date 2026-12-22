@@ -34,11 +34,24 @@ static const std::vector<t_part>	g_walker = {
 	{0.7f, 0.0f, -1.3f,			2.5f, 1.4f, 4.4f,	MATERIAL_SKIN,			0,		1.05f,	LEFT_LEG},
 };
 
-/* A ball of iron, with its fuse */
+/* A satchel full of explosives, with its straps, its detonator and its fuse */
 static const std::vector<t_part>	g_bomb = {
-	{-4.0f, 0.0f, -4.0f,		8.0f, 8.0f, 8.0f,	MATERIAL_DARK_METAL,	1.00f,	1,		STILL},
-	{-1.3f, 7.4f, -1.3f,		2.6f, 1.4f, 2.6f,	MATERIAL_BRASS,			0.30f,	1.1f,	STILL},
-	{-0.4f, 8.6f, -0.4f,		0.8f, 2.6f, 0.8f,	MATERIAL_WOOD,			0,		1,		STILL},
+	{-5.0f, 0.0f, -2.6f,		10.0f, 6.2f, 5.2f,	MATERIAL_LEATHER,		0.40f,	1.08f,	STILL},		// bag
+	{-5.2f, 5.4f, -2.8f,		10.4f, 1.3f, 6.0f,	MATERIAL_LEATHER,		0.60f,	1,		STILL},		// flap
+	{-5.2f, 2.4f, 2.4f,			10.4f, 4.0f, 0.9f,	MATERIAL_LEATHER,		0.50f,	1,		STILL},
+	{-3.7f, 1.0f, 2.8f,			1.3f, 5.6f, 0.8f,	MATERIAL_TROUSERS,		0.20f,	1,		STILL},		// straps
+	{2.4f, 1.0f, 2.8f,			1.3f, 5.6f, 0.8f,	MATERIAL_TROUSERS,		0.20f,	1,		STILL},
+	{-3.9f, 1.7f, 3.2f,			1.7f, 1.4f, 0.7f,	MATERIAL_BRASS,			0.20f,	1,		STILL},		// buckles
+	{2.2f, 1.7f, 3.2f,			1.7f, 1.4f, 0.7f,	MATERIAL_BRASS,			0.20f,	1,		STILL},
+	{-4.2f, 5.0f, -2.4f,		1.7f, 3.4f, 1.7f,	MATERIAL_WOOD,			0.90f,	1,		STILL},		// explosives
+	{-2.4f, 5.0f, -2.5f,		1.7f, 3.8f, 1.7f,	MATERIAL_WOOD,			0.90f,	1,		STILL},
+	{-0.6f, 5.0f, -2.4f,		1.7f, 3.3f, 1.7f,	MATERIAL_WOOD,			0.90f,	1,		STILL},
+	{1.6f, 6.2f, -1.6f,			2.8f, 1.5f, 2.2f,	MATERIAL_DARK_METAL,	0.20f,	1,		STILL},		// detonator
+	{2.2f, 7.5f, -0.9f,			0.8f, 0.6f, 0.8f,	MATERIAL_GLASS,			0.50f,	1,		STILL},
+	{-1.8f, 8.4f, -1.9f,		0.4f, 2.2f, 0.4f,	MATERIAL_BLACK,			0,		1,		STILL},		// fuse
+	{-6.4f, 0.0f, -4.8f,		1.3f, 0.6f, 5.4f,	MATERIAL_TROUSERS,		0.30f,	1,		STILL},		// shoulder strap
+	{5.1f, 0.0f, -4.8f,			1.3f, 0.6f, 5.4f,	MATERIAL_TROUSERS,		0.30f,	1,		STILL},
+	{-6.4f, 0.0f, -5.6f,		12.8f, 0.6f, 1.3f,	MATERIAL_TROUSERS,		0.30f,	1,		STILL},
 };
 
 /* A line of light around 0: the ECS says how high it is */

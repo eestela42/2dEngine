@@ -97,6 +97,7 @@ int	ecs_spawn_bomb(t_ecs *ecs, glm::vec2 pos)
 
 	ecs->bomb[id].fuse = ecs->settings.bomb_fuse;
 	ecs->bomb[id].radius = ecs->settings.bomb_radius;
+	ecs->rotation[id].yaw = ecs_random(ecs, -(float)M_PI, (float)M_PI);
 	ecs->render[id].model = MODEL_BOMB;
 	ecs->last_pose[id] = get_pose(ecs, id);
 	return id;
@@ -176,7 +177,7 @@ static t_pose	get_pose(const t_ecs *ecs, int id)
 		/* swells and blinks, faster and faster */
 		const float burnt = 1 / (0.25f + glm::max(ecs->bomb[id].fuse, 0.0f));
 		const float pulse = 0.5f + 0.5f * sinf(burnt * 12);
-		pose.scale = render->scale * (1 + 0.25f * pulse);
+		pose.scale = render->scale * (1 + 0.06f * pulse);
 		pose.flash = pulse * 0.8f;
 	}
 	else if (render->model == MODEL_BULLET)
