@@ -30,6 +30,7 @@
 #include <classes/ECS/ECS.hpp>
 #include <classes/ECS/Terrain.hpp>
 #include <classes/Game/EntityRenderer.hpp>
+#include <classes/Game/Frustum.hpp>
 
 #include <thread>
 
@@ -132,6 +133,11 @@ private :
 
 
 	int vao_counter = 0;
+	int vao_drawn = 0;
+
+	/* what the camera sees, the rest is not drawn */
+	t_frustum frustum;
+	bool freezeFrustum = false;
 
 	int fpsCounter = 0;
 

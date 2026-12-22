@@ -264,6 +264,8 @@ void Game::Loop() {
 	glm::mat4 proj = glm::perspective(glm::radians(45.0f), (float)DEFAULT_WINDOW_WIDTH/(float)DEFAULT_WINDOW_HEIGHT, 0.1f, 16000.0f);
 	glm::mat4 matrix = glm::mat4(1.0f);
 	matrix = proj * view;
+	if (!freezeFrustum)
+		frustum = frustum_from_matrix(matrix);
 	
 	
 	glBindFramebuffer(GL_FRAMEBUFFER, frontGroundFBO);
@@ -357,7 +359,7 @@ void Game::Loop() {
 	player_model_VAO->Unbind();
 
 
-	entity_renderer_draw(entityRenderer, ecs, view, proj);
+	entity_renderer_draw(entityRenderer, ecs, view, proj, &frustum);
 
 	//tmpuseComputeShader();
 
@@ -380,7 +382,7 @@ void Game::Loop() {
 
 void Game::draw()
 {
-	vertexArrayObjectHandler->DrawAll(0);
+	vao_drawn = vertexArrayObjectHandler->DrawAll(0, frustum);
 
 }
 
@@ -552,6 +554,7 @@ void Game::manageVAO()
 			new VertexBufferObject(dataStruct),
 			new ElementBufferObject(info->indices),
 			shaderHandler->GetShader("default_texture"));
+		VAO->bounds = info->bounds;
 		const u_int VAO_id = vertexArrayObjectHandler->AddVAO(VAO);
 
 		existing = pos_to_vao.find(pos);
@@ -588,8 +591,10 @@ void Game::manageUI()
 	const glm::vec3 cameraPosition = camera->GetPosition(player->GetPosition());
 	ImGui::Text("Camera Position: (%.2f, %.2f, %.2f)", cameraPosition.x, cameraPosition.y, cameraPosition.z);
 	ImGui::Text("Seed: %ld", chunkInstanciator->getCurrentSeed());
-	ImGui::Text("Entities: %d", entityRenderer->drawn);
-	ImGui::Text("VAOs: %d", vao_counter);
+	ImGui::Text("Entities drawn: %d / %d", entityRenderer->drawn, entityRenderer->total);
+	ImGui::Text("VAOs drawn: %d / %d", vao_drawn, vao_counter);
+	/* keep drawing what was seen at that moment: move the camera to look at what is culled */
+	ImGui::Checkbox("Freeze culling", &freezeFrustum);
 
 	if (ImGui::CollapsingHeader("Actions"))
 	{

@@ -370,3 +370,19 @@ void AChunk::setNeighbour(int direction, AChunk *chunk)
 	mutex.unlock();
 }
 
+t_bounds AChunk::pubGetBounds()
+{
+	std::lock_guard<std::mutex> lock(this->mutex);
+	return this->privGetBounds();
+}
+
+t_bounds AChunk::privGetBounds()
+{
+	const glm::vec3	size(sizeX, sizeY, sizeZ);
+	const glm::vec3	origin = glm::vec3(posX, posY, posZ) * size;
+	t_bounds		bounds;
+
+	bounds.min = chunk_to_world(origin);
+	bounds.max = chunk_to_world(origin + size);
+	return bounds;
+}

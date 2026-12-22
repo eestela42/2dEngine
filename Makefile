@@ -169,6 +169,7 @@ endif
 HEADLESS_SRCS		:= $(shell find $(SRCS_DIR)/classes/World $(SRCS_DIR)/classes/ECS -name '*.cpp') \
 						$(SRCS_DIR)/classes/Game/Player.cpp \
 						$(SRCS_DIR)/classes/Game/Camera.cpp \
+						$(SRCS_DIR)/classes/Game/Frustum.cpp \
 						$(SRCS_DIR)/classes/Game/Headless.cpp \
 						$(SRCS_DIR)/classes/Game/Simulation.cpp \
 						$(SRCS_DIR)/classes/Params.cpp \

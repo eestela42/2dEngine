@@ -4,6 +4,7 @@
 #include <glad/glad.h>
 #include <glm/glm.hpp>
 #include <classes/ECS/ECS.hpp>
+#include <classes/Game/Frustum.hpp>
 #include <classes/Shader.hpp>
 
 /*
@@ -26,19 +27,21 @@ typedef struct s_entity_model
 	GLuint	instance_vbo;
 	GLuint	texture;
 	GLsizei	vertex_count;
+	float	radius;			// no vertex goes further from the feet, whatever the animation
 }	t_entity_model;
 
 typedef struct s_entity_renderer
 {
 	Shader			*shader;
 	t_entity_model	models[MODEL_COUNT];
-	int				drawn;		// entities in the last frame
+	int				total;		// entities in the last frame
+	int				drawn;		// the ones the camera saw
 	t_instance		instances[ECS_MAX_ENTITIES];
 }	t_entity_renderer;
 
 t_entity_renderer	*entity_renderer_create(Shader *shader);
 void				entity_renderer_free(t_entity_renderer *renderer);
 void				entity_renderer_draw(t_entity_renderer *renderer, t_ecs *ecs,
-						const glm::mat4 &view, const glm::mat4 &proj);
+						const glm::mat4 &view, const glm::mat4 &proj, const t_frustum *frustum);
 
 #endif
