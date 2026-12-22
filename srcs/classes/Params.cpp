@@ -33,7 +33,7 @@ static void	add_gun_fields(std::vector<Params::Field> &fields, t_gun_info *gun)
 		{name + "damage",		Params::FLOAT,	&gun->damage,		"of each bullet, see walkers.health",	0, NO_LIMIT},
 		{name + "speed",		Params::FLOAT,	&gun->speed,		"of the bullets, blocks per second",	1, 2000},
 		{name + "range",		Params::FLOAT,	&gun->range,		"of the bullets, blocks",				0.1, 2000},
-		{name + "pierce",		Params::INT,	&gun->pierce,		"enemies a bullet goes through, 0: it stops in the first one", 0, 100000},
+		{name + "pierce",		Params::VEC3,	&gun->pierce,		"5 7 50: 50% of the bullets go through 5 to 7 enemies. 0 0 100: stops in the first one", 0, 100},
 	});
 }
 
@@ -87,11 +87,11 @@ std::vector<Params::Field>	Params::fields()
 			"degrees above the horizon, small: long shadows",					SUN_MIN_ELEVATION, 90},
 		{"sun.strength",			FLOAT,		&sun.strength,
 			"of its light",														0, 100},
-		{"sun.color",				COLOR,		&sun.color,
+		{"sun.color",				VEC3,		&sun.color,
 			"red green blue",													0, 1},
 		{"sun.ambient",				FLOAT,		&sun.ambient,
 			"light of the sky: what the shadows still receive",					0, 100},
-		{"sun.sky_color",			COLOR,		&sun.sky_color,
+		{"sun.sky_color",			VEC3,		&sun.sky_color,
 			"color of the light of the sky",									0, 1},
 		{"sun.shadows",				BOOL,		&sun.shadows,
 			"draw the shadows",													0, 0},
@@ -112,15 +112,15 @@ std::vector<Params::Field>	Params::fields()
 			"noise of a film, 0: none",											0, 1},
 		{"look.fog",				FLOAT,		&look.fog_density,
 			"0: none, 0.022: half hidden at 38 blocks from the player",			0, 10},
-		{"look.fog_color",			COLOR,		&look.fog_color,
+		{"look.fog_color",			VEC3,		&look.fog_color,
 			"red green blue",													0, 1},
 		{"look.sky",				FLOAT,		&look.sky,
 			"brightness of the sky",											0, 100},
-		{"look.ground_color",		COLOR,		&look.ground_color,
+		{"look.ground_color",		VEC3,		&look.ground_color,
 			"multiplies the color of the dirt, 1 1 1: unchanged",				0, 1},
 		{"look.wetness",			FLOAT,		&look.wetness,
 			"part of the ground that is damp, 0 to 1",							0, 1},
-		{"look.stone_color",		COLOR,		&look.stone_color,
+		{"look.stone_color",		VEC3,		&look.stone_color,
 			"multiplies the color of the blocks, 1 1 1: unchanged",				0, 1},
 		{"look.bricks",				FLOAT,		&look.bricks,
 			"part of the blocks made of bricks, 0 to 1. The others are one stone", 0, 1},
@@ -240,7 +240,7 @@ static const char	*type_name(Params::e_type type)
 		case Params::STRING:	return "a text";
 		case Params::VEC2:		return "two numbers: x z";
 		case Params::VEC2_LIST:	return "two numbers: x z";
-		case Params::COLOR:		return "three numbers: red green blue";
+		case Params::VEC3:		return "three numbers";
 	}
 	return "?";
 }
@@ -268,7 +268,7 @@ bool	Params::set(const std::string &key, const std::string &value, std::string &
 		long		whole;
 		float		number;
 		glm::vec2	position;
-		glm::vec3	color;
+		glm::vec3	numbers;
 
 		switch (field.type)
 		{
@@ -299,11 +299,11 @@ bool	Params::set(const std::string &key, const std::string &value, std::string &
 				if (ok && (ok = in_limits(position.x, field, error) && in_limits(position.y, field, error)))
 					*(glm::vec2 *)field.value = position;
 				break;
-			case COLOR:
-				ok = parse_numbers(value, &color.x, 3);
-				if (ok && (ok = in_limits(color.r, field, error) && in_limits(color.g, field, error)
-					&& in_limits(color.b, field, error)))
-					*(glm::vec3 *)field.value = color;
+			case VEC3:
+				ok = parse_numbers(value, &numbers.x, 3);
+				if (ok && (ok = in_limits(numbers.x, field, error) && in_limits(numbers.y, field, error)
+					&& in_limits(numbers.z, field, error)))
+					*(glm::vec3 *)field.value = numbers;
 				break;
 			case VEC2_LIST:
 				ok = parse_numbers(value, &position.x, 2);
@@ -390,7 +390,7 @@ void	Params::write(std::ostream &out, bool commented) const
 				out << comment << field.key << " = " << value.x << ' ' << value.y;
 				break;
 			}
-			case COLOR:
+			case VEC3:
 			{
 				const glm::vec3 &value = *(glm::vec3 *)field.value;
 				out << comment << field.key << " = " << value.r << ' ' << value.g << ' ' << value.b;

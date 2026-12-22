@@ -26,7 +26,12 @@ Put under the player by `ecs_send_bomb`. A bomb has no velocity and no collider,
 
 A bullet crosses several blocks in one tick, so its whole way is checked, not only where it ends:
 `tiles_ray` finds the first wall, then `first_target` finds the entities before it, one after the other.
-A bullet goes through `pierce` entities, and hurts each of them once. A wall always stops it.
+A bullet hurts each entity once, and has a chance to go through it. A wall always stops it.
+
+How many it goes through is random, set with 3 numbers (`Pierce.hpp`): `{5, 7, 50}` = 50% of the bullets go through 5 to 7.
+The others stop before for one half, after for the other half. `pierce_odds` finds the chance at each enemy from them:
+it gets smaller each time, so a bullet always stops in the end.
+
 A bullet that stopped stays one more tick, so it is drawn up to the point where it hit.
 
 ## From the ECS to the screen

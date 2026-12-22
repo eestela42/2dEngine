@@ -285,7 +285,7 @@ static bool	was_hit(const t_bullet *bullet, int id)
 }
 
 /*
-The first entity on the way that this bullet did not hit yet, -1 if there is none.
+The first living entity on the way that this bullet did not hit yet, -1 if there is none.
 It is searched from after to distance, and distance becomes how far it is.
 */
 static int	first_target(const t_ecs *ecs, const t_bullet *bullet, glm::vec2 from, glm::vec2 dir,
@@ -295,6 +295,9 @@ static int	first_target(const t_ecs *ecs, const t_bullet *bullet, glm::vec2 from
 
 	ECS_EACH(ecs, id, TARGET)
 	{
+		/* killed in this tick by another bullet: this one is for the next entity */
+		if (ecs->health[id].hp <= 0)
+			continue;
 		/* the center of the entity, seen from the bullet: how far forward, and how far on the side */
 		const glm::vec2	to = ecs->position[id] - from;
 		const float		along = glm::dot(to, dir);
@@ -356,7 +359,7 @@ static void	sys_bullet(t_ecs *ecs)
 				break;
 			hit_target(ecs, bullet, target, from + dir * distance, dir);
 			last = distance;
-			stopped = bullet->pierce-- <= 0;
+			stopped = ecs_random(ecs, 0, 1) >= pierce_chance(&bullet->pierce, bullet->hit_count);
 			if (stopped)
 				end = distance;
 		}

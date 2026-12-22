@@ -104,6 +104,8 @@ int	ecs_spawn_bomb(t_ecs *ecs, glm::vec2 pos)
 
 void	ecs_spawn_bullets(t_ecs *ecs, const t_shot *shot)
 {
+	const t_pierce_odds odds = pierce_odds(&shot->pierce);
+
 	for (int i = 0; i < shot->bullets; i++)
 	{
 		const int id = ecs_spawn(ecs, COMP_POSITION | COMP_BULLET | COMP_RENDER, shot->pos);
@@ -114,7 +116,7 @@ void	ecs_spawn_bullets(t_ecs *ecs, const t_shot *shot)
 		ecs->bullet[id].v = shot->speed * glm::vec2(sinf(yaw), cosf(yaw));
 		ecs->bullet[id].range = shot->range;
 		ecs->bullet[id].damage = shot->damage;
-		ecs->bullet[id].pierce = shot->pierce;
+		ecs->bullet[id].pierce = odds;
 		ecs->rotation[id].yaw = yaw;
 		ecs->render[id].model = MODEL_BULLET;
 		ecs->last_pose[id] = get_pose(ecs, id);

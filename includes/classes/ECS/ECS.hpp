@@ -6,6 +6,7 @@
 #include <cstdint>
 #include <mutex>
 #include <glm/glm.hpp>
+#include <classes/ECS/Pierce.hpp>
 #include <classes/ECS/Tiles.hpp>
 
 /*
@@ -107,7 +108,7 @@ typedef struct s_bullet
 	glm::vec2	v;			// blocks per second. No COMP_VELOCITY : nothing pushes or slows a bullet
 	float		range;		// blocks left
 	float		damage;
-	int			pierce;		// how many entities it can still go through
+	t_pierce_odds	pierce;	// its chance to go through each entity
 	int			hit_count;
 	int			hits[BULLET_HITS];	// the last entities it hit : one is hurt once, even over several ticks
 }	t_bullet;
@@ -130,7 +131,7 @@ typedef struct s_render
 
 typedef struct s_ecs_settings
 {
-	float		walker_health = 100;
+	float		walker_health = 1;					// less than the damage of any gun: one hit kills
 	glm::vec2	walker_speed = glm::vec2(2.5f, 4);	// slowest, fastest. Blocks per second
 	float		bomb_fuse = 2;						// seconds
 	float		bomb_radius = 3.5f;					// blocks
@@ -206,7 +207,7 @@ typedef struct s_shot
 	float		range;			// blocks
 	float		damage;			// of each bullet
 	glm::vec3	muzzle;			// from pos, y up: where the bullets are first drawn
-	int			pierce;			// entities a bullet goes through, 0 : it stops in the first one
+	t_pierce	pierce;			// how many entities a bullet goes through
 }	t_shot;
 
 typedef struct s_command

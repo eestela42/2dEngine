@@ -3,6 +3,7 @@
 
 #include <glm/glm.hpp>
 #include <vector>
+#include <classes/ECS/Pierce.hpp>
 #include <classes/Game/Parts.hpp>
 
 /*
@@ -34,10 +35,10 @@ typedef struct s_gun_info
 	bool		automatic;		// shoots as long as the trigger is held
 	int			bullets;		// per shot
 	float		spread;			// radians, on each side
-	float		damage;			// of each bullet. A walker has 100 hp
+	float		damage;			// of each bullet, see walkers.health in params.conf
 	float		speed;			// blocks per second
 	float		range;			// blocks
-	int			pierce;			// enemies a bullet goes through, 0: it stops in the first one
+	t_pierce	pierce;			// enemies a bullet goes through: from, to, percentage of the bullets (Pierce.hpp)
 }	t_gun_info;
 
 /*

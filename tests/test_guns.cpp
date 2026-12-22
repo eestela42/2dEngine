@@ -133,15 +133,12 @@ TEST(guns_player_shoots_a_walker)
 	Simulation sim(test_params("open_field.conf", "entity = 8 6"));
 
 	REQUIRE(sim.waitForChunks());
-	for (int shot = 0; shot < 3; shot++)			// 3 x 34
-	{
-		CHECK_EQ(ecs_count(&sim.ecs(), COMP_HEALTH), 1);
-		sim.shootAt(sim.entityPositions().at(0));
-		CHECK(sim.player().IsAiming());
-		sim.frames(24);
-	}
+	CHECK_EQ(ecs_count(&sim.ecs(), COMP_HEALTH), 1);
+	sim.shootAt(sim.entityPositions().at(0));		// one hit is enough
+	CHECK(sim.player().IsAiming());
+	sim.frames(24);
 	CHECK_EQ(ecs_count(&sim.ecs(), COMP_HEALTH), 0);
-	CHECK_EQ(sim.player().GetGuns().ammo[GUN_PISTOL], g_guns[GUN_PISTOL].info.magazine - 3);
+	CHECK_EQ(sim.player().GetGuns().ammo[GUN_PISTOL], g_guns[GUN_PISTOL].info.magazine - 1);
 	sim.frames(60);
 	CHECK(!sim.player().IsAiming());
 	CHECK_EQ(sim.entityCount(), 0);

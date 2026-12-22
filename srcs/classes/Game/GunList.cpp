@@ -4,7 +4,7 @@
 const t_gun	g_guns[GUN_COUNT] = {
 {	/* GUN_PISTOL: far from the body, the right arm nearly straight and the left one bent under it */
 	/*			magazine	reload	delay	automatic	bullets	spread	damage	speed	range	pierce */
-	{"Pistol",	15,			0.9f,	0.12f,	false,		1,		0.02f,	34,		60,		35,		100},
+	{"Pistol",	15,			0.9f,	0.12f,	false,		1,		0.02f,	34,		60,		35,		{1, 2, 75}},
 	{
 		/* right hand */	{0, -0.3f, 0},
 		/* left hand */		{0.9f, -1.1f, 0.5f},
@@ -22,7 +22,7 @@ const t_gun	g_guns[GUN_COUNT] = {
 },
 {	/* GUN_RIFLE */
 	/*			magazine	reload	delay	automatic	bullets	spread	damage	speed	range	pierce */
-	{"Rifle",	45,			1.5f,	0.05f,	true,		1,		0.05f,	20,		80,		45,		100},
+	{"Rifle",	45,			1.5f,	0.05f,	true,		1,		0.05f,	20,		80,		45,		{4, 6, 75}},
 	{
 		/* right hand */	{0, -0.5f, 0},
 		/* left hand */		{0, 0.3f, 6.2f},
@@ -43,7 +43,7 @@ const t_gun	g_guns[GUN_COUNT] = {
 },
 {	/* GUN_SHOTGUN */
 	/*			magazine	reload	delay	automatic	bullets	spread	damage	speed	range	pierce */
-	{"Shotgun",	8,			1.8f,	0.35f,	false,		8,		0.16f,	16,		60,		16,		100},
+	{"Shotgun",	8,			1.8f,	0.35f,	false,		8,		0.26f,	16,		60,		16,		{3, 7, 75}},
 	{
 		/* right hand */	{0, -0.4f, 0},
 		/* left hand */		{0, 0, 6.0f},
@@ -62,7 +62,7 @@ const t_gun	g_guns[GUN_COUNT] = {
 },
 {	/* GUN_SNIPER */
 	/*			magazine	reload	delay	automatic	bullets	spread	damage	speed	range	pierce */
-	{"Sniper",	6,			2.0f,	0.5f,	false,		1,		0,		150,	150,	100,	100},
+	{"Sniper",	6,			2.0f,	0.5f,	false,		1,		0,		150,	150,	100,	{13, 17, 75}},
 	{
 		/* right hand */	{0, -0.5f, 0},
 		/* left hand */		{0, -0.1f, 6.2f},

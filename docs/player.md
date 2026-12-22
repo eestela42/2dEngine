@@ -49,6 +49,9 @@ moves the hands, the feet or the back in the `t_stance`, called by `player_anim_
 | `left_hand` | the left hand |
 | `muzzle` | the bullets and the flash come out of it |
 
+**How many enemies a bullet goes through:** `pierce`, the last number of its line. `{5, 7, 50}` = 50% of the bullets go
+through 5 to 7. In `params.conf`: `guns.rifle.pierce = 5 7 50`.
+
 `hold` is where the right hand is when the player aims. Closer to the body, the arms bend more.
 `twist` turns the chest: more for a long gun, so the left hand reaches the front.
 

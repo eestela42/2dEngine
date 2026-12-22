@@ -99,6 +99,8 @@ TEST(params_refuse_bad_values)
 		"guns.rifle.magazine = 0",
 		"guns.rifle.bullets = 65",
 		"guns.laser.damage = 1",
+		"guns.rifle.pierce = 5",
+		"guns.rifle.pierce = 5 7 101",
 		"sun.height = 0",
 	};
 
@@ -184,7 +186,7 @@ TEST(params_each_one_has_its_own_value)
 TEST(params_change_the_game)
 {
 	Simulation sim(test_params("open_field.conf",
-		"guns.pistol.damage = 7\nguns.pistol.magazine = 3\nguns.pistol.pierce = 0\nwalkers.health = 50\nwalkers.speed = 0 0\n"
+		"guns.pistol.damage = 7\nguns.pistol.magazine = 3\nguns.pistol.pierce = 0 0 100\nwalkers.health = 50\nwalkers.speed = 0 0\n"
 		"bomb.fuse = 0.5\nbomb.radius = 6\nplayer.sprint = 3\ncamera.yaw = 90\nentity = 5 0\nentity = 7 0"));
 
 	REQUIRE(sim.waitForChunks());

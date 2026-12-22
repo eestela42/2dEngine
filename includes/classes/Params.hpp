@@ -81,7 +81,7 @@ struct Params
 
 	Params();
 
-	enum e_type { INT, LONG, FLOAT, BOOL, STRING, VEC2, VEC2_LIST, COLOR };
+	enum e_type { INT, LONG, FLOAT, BOOL, STRING, VEC2, VEC2_LIST, VEC3 };
 
 	struct Field
 	{

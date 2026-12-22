@@ -70,6 +70,7 @@ static t_ecs	*new_ecs(t_map *map)
 
 	memset(map, 0, sizeof(*map));
 	t_ecs *ecs = ecs_create(terrain);
+	ecs->settings.walker_health = 100;		// more than one hit, to see how much each one takes
 	ecs_set_player(ecs, glm::vec2(1000, 1000));
 	return ecs;
 }
@@ -359,7 +360,7 @@ static void	test_kill_free_slot(t_map *map)
 /* each test gets a clean map */
 static t_shot	shot_to(glm::vec2 pos, glm::vec2 dir)
 {
-	return {pos, dir, 1, 0, 100, 40, 30, glm::vec3(0), 0};
+	return {pos, dir, 1, 0, 100, 40, 30, glm::vec3(0), {0, 0, 100}};
 }
 
 /* 5 blocks per tick : the wall and the walker are both between two ticks */
@@ -402,7 +403,7 @@ static void	test_bullet_pierces(t_map *map)
 			t_shot	shot = shot_to(glm::vec2(0.5f), glm::vec2(1, 0));
 			int		walkers[count];
 
-			shot.pierce = pierce;
+			shot.pierce = {(float)pierce, (float)pierce, 100};
 			shot.speed = speed;
 			for (int i = 0; i < count; i++)
 			{
@@ -448,7 +449,7 @@ static void	test_bullet_stops(t_map *map)
 
 	/* nothing on the way : it ends at its range */
 	t_ecs			*ecs = new_ecs(map);
-	const t_shot	shot = {glm::vec2(0.5f), glm::vec2(1, 0), 8, 0.1f, 100, 12, 30, glm::vec3(0), 0};
+	const t_shot	shot = {glm::vec2(0.5f), glm::vec2(1, 0), 8, 0.1f, 100, 12, 30, glm::vec3(0), {0, 0, 100}};
 	ecs_spawn_bullets(ecs, &shot);
 	ticks(ecs, 3);
 	CHECK_EQ(ecs_count(ecs, COMP_BULLET), 8);

@@ -147,7 +147,8 @@ void Player::DrawUI()
 		ImGui::SliderFloat("Damage", &gun.damage, 0, 300, "%.0f");
 		ImGui::SliderInt("Bullets", &gun.bullets, 1, 64);
 		ImGui::SliderFloat("Spread", &gun.spread, 0, 1);
-		ImGui::SliderInt("Enemies gone through", &gun.pierce, 0, 100);
+		ImGui::DragFloatRange2("Goes through", &gun.pierce.from, &gun.pierce.to, 0.1f, 0, 100, "%.0f", "to %.0f");
+		ImGui::SliderFloat("of the bullets", &gun.pierce.percent, 1, 100, "%.0f %%");
 		ImGui::Checkbox("Automatic", &gun.automatic);
 		ImGui::TreePop();
 	}
