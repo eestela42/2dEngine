@@ -11,11 +11,16 @@
 
 class AChunk;
 class Window; /* only a pointer here: the headless build has no Window */
+struct Params;
 
 class Player : public I_Input
 {
 public:
 	Player(Window *window, Camera &camera);
+
+	/* start position, speed and collisions from the parameters */
+	void ApplyParams(const Params &params);
+	void SetPosition(const glm::vec3 &position);
 
 	void SendInput(const InputFrame &input) override;
 	void DrawUI();

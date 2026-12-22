@@ -43,6 +43,8 @@ class ECS
 		bool &endThread;
 		std::mutex &endThread_mutex;
 
+		int ticksPerSecond = 20;
+
 	public :
 		ECS(std::vector<std::vector<AChunk*>> 	&tabChunks, std::mutex &tabChunks_mutex,
 			glm::vec3 &playerPos, std::mutex &playerPos_mutex,
@@ -57,6 +59,8 @@ class ECS
 
 		void update();
 		void cycle();
+		/* how many cycles update() runs per second (ecs.ticks_per_second) */
+		void setTicksPerSecond(int ticks);
 
 		void prepareData(ASystem &system, std::vector<void*> &data,
 			glm::vec3 &cp_playerPose,

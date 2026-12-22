@@ -197,13 +197,18 @@ void ECS::setupSystems()
 	systems_setup = true;
 }
 
+void ECS::setTicksPerSecond(int ticks)
+{
+	ticksPerSecond = ticks > 0 ? ticks : 1;
+}
+
 void ECS::update()
 {
 	std::chrono::steady_clock::time_point begin = std::chrono::steady_clock::now();
 	std::chrono::steady_clock::time_point lastFrame = std::chrono::steady_clock::now();
 
 	int nbr = 0;
-	int nbrTick = 20;
+	int nbrTick = ticksPerSecond;
 	int timeSleepToTick = 1000 / nbrTick;
 
 

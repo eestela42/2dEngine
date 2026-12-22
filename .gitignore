@@ -6,6 +6,10 @@ ft_miencraft.d
 ft_miencraft_headless
 ft_miencraft_headless-*
 headless/
+run_tests
+run_tests-*
+# your own starting conditions: params.example.conf lists them all
+params.conf
 imgui.ini
 .vscode/
 .vscode
