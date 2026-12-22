@@ -62,6 +62,10 @@ static const t_model_info	g_models[MODEL_COUNT] = {
 		{-4, 0, -4,		8, 8, 8,	0, 0,	0, 0},
 		{-1, 8, -1,		2, 3, 2,	0, 16,	0, 0},		// fuse
 	}},
+	/* MODEL_BULLET : a line of light, as high as the hands of the player */
+	{"textures/entity/bullet.png", 1.0f / 16, 1, {
+		{-0.5f, 18, -8,	1, 1, 14,	0, 0,	0, 0},
+	}},
 };
 
 static const t_model_info	g_player = {"textures/entity/player.png", PLAYER_PIXEL, 7, {

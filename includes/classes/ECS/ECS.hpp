@@ -46,6 +46,7 @@ enum e_component
 	COMP_BOMB		= 1 << 7,
 	COMP_LIFETIME	= 1 << 8,	// removed when the timer ends
 	COMP_RENDER		= 1 << 9,
+	COMP_BULLET		= 1 << 11,
 	COMP_DEAD		= 1 << 10	// set by ecs_kill, removed at the end of the tick
 };
 
@@ -53,6 +54,7 @@ enum e_model
 {
 	MODEL_WALKER,
 	MODEL_BOMB,
+	MODEL_BULLET,
 	MODEL_COUNT
 };
 
@@ -96,6 +98,13 @@ typedef struct s_bomb
 	float	radius;
 }	t_bomb;
 
+typedef struct s_bullet
+{
+	glm::vec2	v;			// blocks per second. No COMP_VELOCITY : nothing pushes or slows a bullet
+	float		range;		// blocks left
+	float		damage;
+}	t_bullet;
+
 typedef struct s_lifetime
 {
 	float	left;
@@ -133,6 +142,15 @@ typedef struct s_explosion
 	float		radius;
 }	t_explosion;
 
+/* A bullet that touched something, for the dust and the sounds */
+#define ECS_MAX_IMPACTS		128
+
+typedef struct s_impact
+{
+	glm::vec2	pos;
+	bool		wall;			// or an entity
+}	t_impact;
+
 typedef struct s_snapshot
 {
 	int										count;
@@ -143,6 +161,8 @@ typedef struct s_snapshot
 	/* since the start. The explosion n is in explosions[n % ECS_MAX_EXPLOSIONS], for the last ones */
 	int										explosion_count;
 	t_explosion								explosions[ECS_MAX_EXPLOSIONS];
+	int										impact_count;		// the same
+	t_impact								impacts[ECS_MAX_IMPACTS];
 }	t_snapshot;
 
 /*** Orders sent by the main thread ***/
@@ -151,16 +171,29 @@ enum e_command
 {
 	CMD_WALKERS,
 	CMD_BOMB,
+	CMD_SHOT,
 	CMD_CLEAR
 };
+
+/* What comes out of a gun, once */
+typedef struct s_shot
+{
+	glm::vec2	pos;
+	glm::vec2	dir;			// length of 1
+	int			bullets;
+	float		spread;			// radians, on each side
+	float		speed;			// blocks per second
+	float		range;			// blocks
+	float		damage;			// of each bullet
+}	t_shot;
 
 typedef struct s_command
 {
 	int			type;
 	int			count;
 	glm::vec2	pos;
-	glm::vec2	dir;
 	float		radius;
+	t_shot		shot;
 }	t_command;
 
 /* Cells of 1 block, each one is a linked list : who is near who (sys_push) */
@@ -189,6 +222,7 @@ typedef struct s_ecs
 	t_chase		chase[ECS_MAX_ENTITIES];
 	t_health	health[ECS_MAX_ENTITIES];
 	t_bomb		bomb[ECS_MAX_ENTITIES];
+	t_bullet	bullet[ECS_MAX_ENTITIES];
 	t_lifetime	lifetime[ECS_MAX_ENTITIES];
 	t_render	render[ECS_MAX_ENTITIES];
 	t_pose		last_pose[ECS_MAX_ENTITIES];	// in the last snapshot
@@ -199,6 +233,8 @@ typedef struct s_ecs
 	t_grid		grid;
 	int			explosion_count;
 	t_explosion	explosions[ECS_MAX_EXPLOSIONS];
+	int			impact_count;
+	t_impact	impacts[ECS_MAX_IMPACTS];
 
 	/*** shared with the main thread, behind the mutex ***/
 
@@ -234,6 +270,7 @@ int		ecs_spawn(t_ecs *ecs, uint32_t mask, glm::vec2 pos);	// -1 if full
 int		ecs_spawn_walker(t_ecs *ecs, glm::vec2 pos);
 void	ecs_spawn_walkers(t_ecs *ecs, int count, glm::vec2 pos, float radius);
 int		ecs_spawn_bomb(t_ecs *ecs, glm::vec2 pos);
+void	ecs_spawn_bullets(t_ecs *ecs, const t_shot *shot);
 void	ecs_kill(t_ecs *ecs, int id);
 int		ecs_count(const t_ecs *ecs, uint32_t mask);
 float	ecs_random(t_ecs *ecs, float min, float max);
@@ -256,6 +293,7 @@ void	ecs_set_player(t_ecs *ecs, glm::vec2 pos);
 /* Orders for the next tick, false if there are already too many */
 bool	ecs_send_walkers(t_ecs *ecs, int count, glm::vec2 pos, float radius);
 bool	ecs_send_bomb(t_ecs *ecs, glm::vec2 pos);
+bool	ecs_send_shot(t_ecs *ecs, const t_shot *shot);
 bool	ecs_send_clear(t_ecs *ecs);
 
 /*

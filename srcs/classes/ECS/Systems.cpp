@@ -271,6 +271,68 @@ static void	sys_bomb(t_ecs *ecs)
 	}
 }
 
+/*** Bullets ***/
+
+#define BULLET_RADIUS	0.1f
+#define TARGET			(COMP_POSITION | COMP_COLLIDER | COMP_HEALTH)
+
+/* The first entity on the way, -1 if there is none. distance becomes how far it is. */
+static int	first_target(const t_ecs *ecs, glm::vec2 from, glm::vec2 dir, float *distance)
+{
+	int target = -1;
+
+	ECS_EACH(ecs, id, TARGET)
+	{
+		const glm::vec2	to = ecs->position[id] - from;
+		const float		along = glm::dot(to, dir);
+		const float		side = to.x * dir.y - to.y * dir.x;
+		const float		radius = ecs->collider[id].radius + BULLET_RADIUS;
+
+		if (along < -radius || fabsf(side) >= radius)
+			continue;
+		const float entry = glm::max(0.0f, along - sqrtf(radius * radius - side * side));
+		if (entry >= *distance || (along < 0 && glm::length(to) >= radius))
+			continue;
+		*distance = entry;
+		target = id;
+	}
+	return target;
+}
+
+/* All the way of the tick is checked : a fast bullet does not jump over anything */
+static void	sys_bullet(t_ecs *ecs)
+{
+	ECS_EACH(ecs, id, COMP_POSITION | COMP_BULLET)
+	{
+		t_bullet	*bullet = &ecs->bullet[id];
+
+		if (bullet->range <= 0)		// it stopped in the last tick, and was drawn there
+		{
+			ecs_kill(ecs, id);
+			continue;
+		}
+		const float		speed = glm::length(bullet->v);
+		const glm::vec2	dir = bullet->v / speed;
+		const float		way = glm::min(speed * ECS_DT, bullet->range);
+		float			distance = tiles_ray(&ecs->tiles, ecs->position[id], dir, way);
+		const bool		wall = distance < way;
+		const int		target = first_target(ecs, ecs->position[id], dir, &distance);
+
+		ecs->position[id] += dir * distance;
+		bullet->range -= way;
+		if (!wall && target < 0)
+			continue;
+		bullet->range = 0;
+		ecs->impacts[ecs->impact_count++ % ECS_MAX_IMPACTS] = {ecs->position[id], target < 0};
+		if (target < 0)
+			continue;
+		ecs->health[target].hp -= bullet->damage;
+		ecs->health[target].hurt_time = 0.15f;
+		if (ecs_has(ecs, target, COMP_VELOCITY))
+			ecs->velocity[target].v += dir * bullet->damage * 0.08f;
+	}
+}
+
 /* Turn toward the target by the shortest way */
 static void	sys_rotate(t_ecs *ecs)
 {
@@ -331,6 +393,7 @@ const t_system	g_systems[] = {
 	{"move",		sys_move},
 	{"push",		sys_push},
 	{"bomb",		sys_bomb},
+	{"bullet",		sys_bullet},
 	{"rotate",		sys_rotate},
 	{"health",		sys_health},
 	{"animate",		sys_animate},
