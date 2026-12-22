@@ -14,6 +14,7 @@
 Player::Player(Window *window, Camera &camera)
 	: window(window), camera(camera)
 {
+	guns_init(&guns);
 }
 
 void Player::ApplyParams(const Params &params)
@@ -58,6 +59,70 @@ void Player::PlaceBomb()
 int Player::GetBombsPlaced() const
 {
 	return bombsPlaced;
+}
+
+void Player::AimAt(const glm::vec3 &point)
+{
+	hasAim = true;
+	aimTarget = point;
+}
+
+void Player::StopAiming()
+{
+	hasAim = false;
+}
+
+const t_guns &Player::GetGuns() const
+{
+	return guns;
+}
+
+bool Player::IsAiming() const
+{
+	return aimTime > 0.0f;
+}
+
+glm::vec3 Player::aimDirection() const
+{
+	const glm::vec3 way(aimTarget.x - position.x, 0.0f, aimTarget.z - position.z);
+
+	if (!hasAim || glm::length(way) < 0.05f)
+		return movementDirection;
+	return glm::normalize(way);
+}
+
+glm::vec3 Player::GetFacingDirection()
+{
+	std::lock_guard<std::mutex> lock(positionMutex);
+	return IsAiming() ? aimDirection() : movementDirection;
+}
+
+/*
+active: false when the keys and the wheel are for the free camera. A reload still goes on.
+*/
+void Player::useGuns(const InputFrame &input, bool active)
+{
+	const unsigned char *keyState = input.keyState;
+	t_trigger trigger = {};
+
+	aimTime = std::max(0.0f, aimTime - input.dt);
+	if (active)
+	{
+		wheel += input.scrollY;
+		const int steps = static_cast<int>(wheel);
+		wheel -= steps;
+		guns_scroll(&guns, -steps);		// down: the next one
+		trigger.held = keyState[KEY_SHOOT] & KEY_HOLD;
+		trigger.pressed = keyState[KEY_SHOOT] & KEY_PRESS;
+		trigger.reload = keyState[KEY_RELOAD] & KEY_PRESS;
+	}
+	if (trigger.held || trigger.pressed)
+		aimTime = 0.6f;
+	if (!guns_update(&guns, &trigger, input.dt) || !ecs)
+		return;
+	const glm::vec3 direction = aimDirection();
+	const t_shot shot = guns_shot(&guns, glm::vec2(position.x, position.z), glm::vec2(direction.x, direction.z));
+	ecs_send_shot(ecs, &shot);
 }
 
 void Player::DrawUI()
@@ -138,6 +203,8 @@ void Player::SendInput(const InputFrame &input)
 			moveWithCollision(direction, distance);
 		}
 	}
+
+	useGuns(input, !freeCamera);
 
 	position.y = 0.0f;
 	camera.SetFollowPosition(position);

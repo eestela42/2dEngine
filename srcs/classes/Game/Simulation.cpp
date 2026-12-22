@@ -61,7 +61,7 @@ void	Simulation::spawnEntities(t_ecs *ecs, const Params &params, long seed)
 void	Simulation::frame(const Input &input)
 {
 	unsigned char	state[KEY_LAST + 1] = {0};
-	InputFrame		frameInput = {state, 0, 0, 0, 0};
+	InputFrame		frameInput = {state, 0, 0, 0, input.scroll, 1.0f / std::max(1, _params.run_fps)};
 
 	for (int key : input.hold)
 		state[key] |= KEY_HOLD;
@@ -117,6 +117,36 @@ void	Simulation::placeBomb()
 	Input input;
 
 	input.press.push_back(KEY_BOMB);
+	frame(input);
+}
+
+void	Simulation::shootAt(glm::vec2 target, int count)
+{
+	Input input;
+
+	_player.AimAt(glm::vec3(target.x, 0, target.y));
+	input.hold.push_back(KEY_SHOOT);
+	input.press.push_back(KEY_SHOOT);
+	for (int i = 0; i < count; i++)
+	{
+		frame(input);
+		input.press.clear();
+	}
+}
+
+void	Simulation::reload()
+{
+	Input input;
+
+	input.press.push_back(KEY_RELOAD);
+	frame(input);
+}
+
+void	Simulation::nextGun()
+{
+	Input input;
+
+	input.scroll = -1;
 	frame(input);
 }
 

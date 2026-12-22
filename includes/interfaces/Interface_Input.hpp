@@ -35,7 +35,10 @@
 
 
 
-#define KEY_LAST				20
+#define KEY_SHOOT				21
+#define KEY_RELOAD				22
+
+#define KEY_LAST				22
 
 
 struct InputFrame {
@@ -44,6 +47,7 @@ struct InputFrame {
 	double mouseMoveY;
 	double scrollX;
 	double scrollY;
+	float dt;			// seconds since the last frame
 };
 
 class I_Input {

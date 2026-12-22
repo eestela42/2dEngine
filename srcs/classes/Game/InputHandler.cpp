@@ -1,14 +1,29 @@
 #include <classes/Game/InputHandler.hpp>
 
+#include <algorithm>
+#include "../../../imgui/imgui.h"
+
 InputHandler::InputHandler(GLFWwindow *window) : window(window) {
     MapKeys();
     glfwGetCursorPos(window, &posX, &posY);
+	lastTime = glfwGetTime();
 	glfwSetWindowUserPointer(window, this);
 	glfwSetScrollCallback(window, ScrollCallback);
 }
 
 void InputHandler::AddCallback(I_Input *newCallback) {
     callbackVector.push_back(newCallback);
+}
+
+void InputHandler::SetKey(u_int key, bool isDown, bool &wasDown)
+{
+	if (isDown)
+	{
+		keyState[key] |= KEY_HOLD;
+		if (!wasDown)
+			keyState[key] |= KEY_PRESS;
+	}
+	wasDown = isDown;
 }
 
 void InputHandler::HandleInput()
@@ -28,15 +43,21 @@ void InputHandler::HandleInput()
 		if (!key)
 			continue;
 
-		const bool isDown = glfwGetKey(window, i) == GLFW_PRESS;
-		if (isDown) {
-			keyState[key] |= KEY_HOLD;
-			if (!keyWasDown[i])
-				keyState[key] |= KEY_PRESS;
-		}
-		keyWasDown[i] = isDown;
+		SetKey(key, glfwGetKey(window, i) == GLFW_PRESS, keyWasDown[i]);
 	}
-	const InputFrame inputFrame{keyState, mouseMoveX, mouseMoveY, scrollX, scrollY};
+
+	/* on the menu, the mouse is for the menu */
+	const bool onMenu = ImGui::GetIO().WantCaptureMouse;
+	SetKey(KEY_SHOOT, !onMenu && glfwGetMouseButton(window, GLFW_MOUSE_BUTTON_LEFT) == GLFW_PRESS, mouseWasDown);
+	if (onMenu)
+		scrollX = scrollY = 0.0;
+
+	/* not more than 0.1 s at once, after a freeze */
+	const double now = glfwGetTime();
+	const float dt = static_cast<float>(std::min(0.1, now - lastTime));
+	lastTime = now;
+
+	const InputFrame inputFrame{keyState, mouseMoveX, mouseMoveY, scrollX, scrollY, dt};
 	scrollX = 0.0;
 	scrollY = 0.0;
 	for (I_Input *callback : callbackVector)
@@ -76,6 +97,7 @@ void InputHandler::MapKeys() {
 	keyMap[GLFW_KEY_Q] = KEY_DELETE_ONE_BLOCK;
 	keyMap[GLFW_KEY_E] = KEY_DELETE_MORE_BLOCK;
 	keyMap[GLFW_KEY_B] = KEY_BOMB;
+	keyMap[GLFW_KEY_R] = KEY_RELOAD;
 	keyMap[GLFW_KEY_P] = KEY_DISPLAY_INFO;
 	keyMap[GLFW_KEY_LEFT_ALT] = KEY_SWITCH_CURSOR_MODE;
 

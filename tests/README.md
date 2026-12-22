@@ -55,6 +55,7 @@ See `includes/classes/Game/Simulation.hpp`. In short:
 | `walk(Simulation::RIGHT, n, sprint)`  | `entityPositions()` (walkers) |
 | `teleportPlayer({x, z})`              | `entityCount(MODEL_BOMB)`     |
 | `explode()`, `placeBomb()`            | `isBlock(x, z)`               |
+| `shootAt({x, z}, n)`, `reload()`, `nextGun()` | `player().GetGuns()`  |
 | `setBlock(x, z, STONE)`               | `loadedChunks()`, `seed()`    |
 | `ecsTicks(n)`                         | `chunks()`, `player()`, `ecs()` |
 

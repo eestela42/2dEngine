@@ -128,6 +128,8 @@ private :
 	void draw();
 	void updateGas();
 	void animatePlayer(const glm::vec3 &playerPosition);
+	glm::mat4 projectionMatrix() const;
+	void aimWithMouse();
 	void loadPlayerObject();
 	void drawPlayerObject(const glm::vec3 &playerPosition, const glm::mat4 &view, const glm::mat4 &proj);
 	void drawShadows(const glm::vec3 &playerPosition, const glm::mat4 &proj);

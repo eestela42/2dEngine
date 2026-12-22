@@ -42,6 +42,9 @@ public:
 	{
 		std::vector<int>	hold;
 		std::vector<int>	press;
+		double				scroll;			// of the mouse wheel, 1 per notch
+
+		Input() : scroll(0) {}
 	};
 
 	explicit Simulation(const Params &params);
@@ -58,6 +61,11 @@ public:
 	/* the keys E (explosion around the player) and B (a bomb under the player) */
 	void	explode();
 	void	placeBomb();
+	/* the mouse: aims at a point of the ground, and holds the button */
+	void	shootAt(glm::vec2 target, int frames = 1);
+	void	reload();
+	/* the wheel, one notch down: the next gun */
+	void	nextGun();
 	void	teleportPlayer(glm::vec2 position);
 	/* runs ECS ticks now, without frames */
 	void	ecsTicks(int count);
