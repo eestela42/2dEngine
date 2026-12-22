@@ -134,21 +134,12 @@ Game::Game(const Params &params)
 	gasRenderer = gas_renderer_create(shaderHandler->GetShader("gas"), frontColorTexture, frontDepthTexture);
 
 	/*
+	The player is an animated character (EntityRenderer), or an OBJ model.
 	The OBJ model uses a dedicated VAO and shader.
 	It is separate from chunk VAOs because it uses one model transform rather than chunk data.
 	*/
-	model_mesh = new mesh(params.objects_player_model.c_str());
-	// model_mesh = new mesh("object3d/big-objects-ignore/ship_pinnace_4k.obj");
-	for (const mesh_material_range &range : model_mesh->materialRanges)
-	{
-		if (!range.texturePath.empty())
-			modelTextureIds[range.materialName] = TextureLoader::LoadTexture(range.texturePath).id;
-	}
-
-	player_model_VAO = new VertexArrayObject(
-		new VertexBufferObject(model_mesh->dataStruct),
-		new ElementBufferObject(model_mesh->shapeAssemblyData),
-		shaderHandler->GetShader(model_mesh->hasTexture ? "model_texture" : "model"));
+	if (params.objects_player_model != "character")
+		loadPlayerObject();
 
 
 	/*
@@ -268,10 +259,10 @@ void Game::Loop() {
 		frustum = frustum_from_matrix(matrix);
 	
 	
-	const glm::mat4 model = playerModelMatrix(playerPosition);
+	animatePlayer(playerPosition);
 
 	manageVAO();
-	drawShadows(playerPosition, proj, model);
+	drawShadows(playerPosition, proj);
 
 	glBindFramebuffer(GL_FRAMEBUFFER, frontGroundFBO);
     glViewport(0, 0, DEFAULT_WINDOW_WIDTH, DEFAULT_WINDOW_HEIGHT);
@@ -308,33 +299,12 @@ void Game::Loop() {
 	}
 	draw();
 
-	shaderHandler->Use(model_mesh->hasTexture ? "model_texture" : "model");
-	if (Shader::GetActiveShader()) {
-		Shader::GetActiveShader()->Setmat4("model", model);
-		Shader::GetActiveShader()->Setmat4("view", view);
-		Shader::GetActiveShader()->Setmat4("proj", proj);
-	}
-	sun_send(&shadows, &sun, shaderHandler->GetShader(model_mesh->hasTexture ? "model_texture" : "model"));
-	player_model_VAO->Bind();
-	if (model_mesh->hasTexture)
-	{
-		for (const mesh_material_range &range : model_mesh->materialRanges)
-		{
-			const auto texture = modelTextureIds.find(range.materialName);
-			Shader::GetActiveShader()->SetInt("useTexture", texture != modelTextureIds.end() ? 1 : 0);
-			if (texture != modelTextureIds.end())
-				Shader::GetActiveShader()->SetTexture("ourTexture", texture->second, GL_TEXTURE0);
-			glDrawElements(GL_TRIANGLES, static_cast<GLsizei>(range.indexCount), GL_UNSIGNED_INT,
-				(void *)(u_long)(range.indexOffset * sizeof(u_int)));
-		}
-	}
-	else
-		glDrawElements(GL_TRIANGLES, static_cast<GLsizei>(player_model_VAO->GetIndicesSize()), GL_UNSIGNED_INT, nullptr);
-	player_model_VAO->Unbind();
-
-
 	sun_send(&shadows, &sun, entityRenderer->shader);
 	entity_renderer_draw(entityRenderer, ecs, view, proj, &frustum);
+	if (model_mesh)
+		drawPlayerObject(playerPosition, view, proj);
+	else
+		entity_renderer_draw_player(entityRenderer, &playerBody, view, proj);
 
 	/* after everything solid: we see through it */
 	updateGas();
@@ -359,6 +329,67 @@ void Game::Loop() {
 
 	drawUI();
 	window->SwapBuffersAndPollEvents();
+}
+
+/*
+Load the 3D object drawn in place of the character.
+*/
+void Game::loadPlayerObject()
+{
+	model_mesh = new mesh(params.objects_player_model.c_str());
+	// model_mesh = new mesh("object3d/big-objects-ignore/ship_pinnace_4k.obj");
+	for (const mesh_material_range &range : model_mesh->materialRanges)
+	{
+		if (!range.texturePath.empty())
+			modelTextureIds[range.materialName] = TextureLoader::LoadTexture(range.texturePath).id;
+	}
+
+	player_model_VAO = new VertexArrayObject(
+		new VertexBufferObject(model_mesh->dataStruct),
+		new ElementBufferObject(model_mesh->shapeAssemblyData),
+		shaderHandler->GetShader(model_mesh->hasTexture ? "model_texture" : "model"));
+}
+
+void Game::drawPlayerObject(const glm::vec3 &playerPosition, const glm::mat4 &view, const glm::mat4 &proj)
+{
+	const glm::mat4 model = playerModelMatrix(playerPosition);
+
+	shaderHandler->Use(model_mesh->hasTexture ? "model_texture" : "model");
+	if (Shader::GetActiveShader()) {
+		Shader::GetActiveShader()->Setmat4("model", model);
+		Shader::GetActiveShader()->Setmat4("view", view);
+		Shader::GetActiveShader()->Setmat4("proj", proj);
+	}
+	sun_send(&shadows, &sun, shaderHandler->GetShader(model_mesh->hasTexture ? "model_texture" : "model"));
+	player_model_VAO->Bind();
+	if (model_mesh->hasTexture)
+	{
+		for (const mesh_material_range &range : model_mesh->materialRanges)
+		{
+			const auto texture = modelTextureIds.find(range.materialName);
+			Shader::GetActiveShader()->SetInt("useTexture", texture != modelTextureIds.end() ? 1 : 0);
+			if (texture != modelTextureIds.end())
+				Shader::GetActiveShader()->SetTexture("ourTexture", texture->second, GL_TEXTURE0);
+			glDrawElements(GL_TRIANGLES, static_cast<GLsizei>(range.indexCount), GL_UNSIGNED_INT,
+				(void *)(u_long)(range.indexOffset * sizeof(u_int)));
+		}
+	}
+	else
+		glDrawElements(GL_TRIANGLES, static_cast<GLsizei>(player_model_VAO->GetIndicesSize()), GL_UNSIGNED_INT, nullptr);
+	player_model_VAO->Unbind();
+}
+
+/*
+Move the body of the character, with the time since the last frame.
+*/
+void Game::animatePlayer(const glm::vec3 &playerPosition)
+{
+	const auto	now = std::chrono::steady_clock::now();
+	const float	dt = std::min(0.1f, std::chrono::duration<float>(now - playerAnimTime).count());
+
+	playerAnimTime = now;
+	player_anim_update(&playerAnim, playerPosition, player->GetMovementDirection(), player->GetBombsThrown(), dt);
+	playerBody = player_anim_body(&playerAnim);
 }
 
 /*
@@ -405,7 +436,7 @@ glm::mat4 Game::playerModelMatrix(const glm::vec3 &playerPosition)
 /*
 Draw the depth of everything that can shade what the camera sees, from the sun.
 */
-void Game::drawShadows(const glm::vec3 &playerPosition, const glm::mat4 &proj, const glm::mat4 &model)
+void Game::drawShadows(const glm::vec3 &playerPosition, const glm::mat4 &proj)
 {
 	/* the chunks store the height in z (see chunk_to_world) */
 	const glm::mat4 chunkToWorld(
@@ -437,10 +468,15 @@ void Game::drawShadows(const glm::vec3 &playerPosition, const glm::mat4 &proj, c
 		shader->Setmat4("matrix", map.matrix * chunkToWorld);
 		vertexArrayObjectHandler->DrawAll(0, map.frustum);
 
-		shader->Setmat4("matrix", map.matrix * model);
-		glBindVertexArray(player_model_VAO->GetVAO());
-		glDrawElements(GL_TRIANGLES, static_cast<GLsizei>(player_model_VAO->GetIndicesSize()), GL_UNSIGNED_INT, nullptr);
-		glBindVertexArray(0);
+		if (model_mesh)
+		{
+			shader->Setmat4("matrix", map.matrix * playerModelMatrix(playerPosition));
+			glBindVertexArray(player_model_VAO->GetVAO());
+			glDrawElements(GL_TRIANGLES, static_cast<GLsizei>(player_model_VAO->GetIndicesSize()), GL_UNSIGNED_INT, nullptr);
+			glBindVertexArray(0);
+		}
+		else
+			entity_renderer_draw_player_shadow(entityRenderer, &playerBody, map.matrix);
 
 		entity_renderer_draw_shadows(entityRenderer, ecs, map.matrix, &map.frustum);
 	}
@@ -707,7 +743,7 @@ void Game::manageUI()
 		window->switchCursorMode();
 	}
 
-	if (ImGui::CollapsingHeader("Mesh"))
+	if (model_mesh && ImGui::CollapsingHeader("Mesh"))
 	{
 		if (ImGui::DragFloat("Scale", &modelScale, 0.01f, 0.1f, 20.0f))
 			modelGroundOffsetDirty = true;

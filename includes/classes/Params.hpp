@@ -47,7 +47,7 @@ struct Params
 	int						run_fps = 60;
 
 	/* 3D objects */
-	std::string				objects_player_model = "object3d/42.obj";
+	std::string				objects_player_model = "character";
 	float					objects_model_scale = 0.10f;
 
 	/* headless program */
