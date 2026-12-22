@@ -6,7 +6,10 @@
 #define PLACE_SECONDS	0.45f
 #define MAX_SPEED		300.0f		// faster is a teleportation
 
-/* Go towards a value, at the same pace whatever the fps */
+/*
+Go towards a value, at the same pace whatever the fps. pace: the distance left is divided by e, pace times
+per second. 5: slow, 30: nearly at once.
+*/
 static float	approach(float value, float target, float pace, float dt)
 {
 	return target + (value - target) * std::exp(-pace * dt);
@@ -35,6 +38,7 @@ void	player_anim_update(t_player_anim *anim, glm::vec3 position, glm::vec3 direc
 	anim->speed = approach(anim->speed, speed, 15, dt);
 	anim->run = approach(anim->run, glm::smoothstep(10.0f, 25.0f, anim->speed), 10, dt);
 
+	/* below 3 blocks per second the steps get smaller, above they get longer and faster */
 	const float	moving = std::min(1.0f, anim->speed / 3);
 	anim->swing = approach(anim->swing, moving * glm::mix(0.8f, 1.35f, anim->run), 12, dt);
 	anim->phase = std::fmod(anim->phase + moving * glm::mix(10.0f, 16.0f, anim->run) * dt, 2 * (float)M_PI);
@@ -68,6 +72,10 @@ void	player_anim_guns(t_player_anim *anim, const t_guns *guns, bool aiming, floa
 /* The arms hold the gun: they swing less, and not at all when it aims, whatever the body does */
 static void	hold_gun(const t_player_anim *anim, t_body *body)
 {
+	/*
+	-PI/2 is an arm straight in front. The shader adds to it the swing of the walk and the lean of the body:
+	they are removed here, so the gun stays level.
+	*/
 	const bool	two_hands = g_guns[anim->gun].two_hands;
 	const float	hold = glm::mix(0.75f, 1.0f, anim->aim);
 	const float	swing = LIMB_SWING_ANGLE * body->swing * std::sin(body->phase);

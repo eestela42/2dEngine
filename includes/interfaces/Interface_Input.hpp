@@ -1,6 +1,13 @@
 #ifndef INTERFACE_INPUT_H
 #define INTERFACE_INPUT_H
 
+/*
+What the player asks, whatever the real key is: the links are in InputHandler::MapKeys.
+To add one: a number here (and KEY_LAST), a line in MapKeys.
+
+	keyState[KEY_BOMB] & KEY_PRESS		only in the frame where the key goes down
+	keyState[KEY_SHOOT] & KEY_HOLD		as long as it is down
+*/
 #define KEY_HOLD				(1 << 0)
 #define KEY_PRESS				(1 << 1)
 
@@ -41,6 +48,7 @@
 #define KEY_LAST				22
 
 
+/* The input of one frame, given to everyone added with InputHandler::AddCallback */
 struct InputFrame {
 	const unsigned char *keyState;
 	double mouseMoveX;

@@ -284,12 +284,14 @@ static int	first_target(const t_ecs *ecs, glm::vec2 from, glm::vec2 dir, float *
 	ECS_EACH(ecs, id, TARGET)
 	{
 		const glm::vec2	to = ecs->position[id] - from;
+		/* the center of the entity, seen from the bullet: how far forward, and how far on the side */
 		const float		along = glm::dot(to, dir);
 		const float		side = to.x * dir.y - to.y * dir.x;
 		const float		radius = ecs->collider[id].radius + BULLET_RADIUS;
 
 		if (along < -radius || fabsf(side) >= radius)
 			continue;
+		/* where the line enters the circle */
 		const float entry = glm::max(0.0f, along - sqrtf(radius * radius - side * side));
 		if (entry >= *distance || (along < 0 && glm::length(to) >= radius))
 			continue;
@@ -315,6 +317,7 @@ static void	sys_bullet(t_ecs *ecs)
 		const glm::vec2	dir = bullet->v / speed;
 		const float		way = glm::min(speed * ECS_DT, bullet->range);
 		float			distance = tiles_ray(&ecs->tiles, ecs->position[id], dir, way);
+		/* the wall first: only an entity in front of it can still be hit */
 		const bool		wall = distance < way;
 		const int		target = first_target(ecs, ecs->position[id], dir, &distance);
 
@@ -329,6 +332,7 @@ static void	sys_bullet(t_ecs *ecs)
 		ecs->health[target].hp -= bullet->damage;
 		ecs->health[target].hurt_time = 0.15f;
 		if (ecs_has(ecs, target, COMP_VELOCITY))
+			/* a small push, stronger with a bigger gun */
 			ecs->velocity[target].v += dir * bullet->damage * 0.08f;
 	}
 }

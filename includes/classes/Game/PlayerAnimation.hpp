@@ -56,6 +56,7 @@ typedef struct s_body
 #define LIMB_SWING_ANGLE	0.8f			// the same in shaders/entity/animation.glsl
 
 void	player_anim_update(t_player_anim *anim, glm::vec3 position, glm::vec3 direction, int bombs, float dt);
+/* Before player_anim_body. aiming: the gun is in front, else it looks at the ground */
 void	player_anim_guns(t_player_anim *anim, const t_guns *guns, bool aiming, float dt);
 t_body	player_anim_body(const t_player_anim *anim);
 

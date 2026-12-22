@@ -234,6 +234,12 @@ void Game::drawUI()
 	ImGui_ImplOpenGL3_RenderDrawData(ImGui::GetDrawData());
 }
 
+/*
+One frame. The order matters:
+- the aim comes before the input, so a click shoots at what is under the cursor now
+- the frustum comes before the shadows, which only cover what the camera sees
+- the gas comes after everything solid, it reads their depth
+*/
 void Game::Loop() {
 	ImGui_ImplOpenGL3_NewFrame();
 	ImGui_ImplGlfw_NewFrame();
@@ -525,6 +531,7 @@ void Game::updateGas()
 
 	gasTime = now;
 	gas_follow_ecs(gas, ecs_read_snapshot(ecs, &blend), dt);
+	/* the number of shots changed: there was one in this frame */
 	const t_guns &guns = player->GetGuns();
 	if (guns.shots != shotsSeen)
 	{
@@ -754,6 +761,7 @@ void Game::drawGunUI()
 		else
 			ImGui::TextDisabled(" %s ", g_guns[i].name);
 	}
+	/* the bar is the magazine, or the progress of the reload */
 	const float full = guns.reload > 0 ? 1 - guns.reload / gun.reload
 		: static_cast<float>(guns.ammo[guns.current]) / gun.magazine;
 	const std::string text = guns.reload > 0 ? "Reloading"
