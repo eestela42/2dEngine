@@ -8,6 +8,7 @@ uniform sampler2D ourTexture;
 uniform bool useTexture;
 
 #include "../sun.glsl"
+#include "../flat_normal.glsl"
 
 void main()
 {

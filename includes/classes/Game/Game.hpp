@@ -32,6 +32,7 @@
 #include <classes/Game/EntityRenderer.hpp>
 #include <classes/Game/Frustum.hpp>
 #include <classes/Game/ShadowMap.hpp>
+#include <classes/Game/GasRenderer.hpp>
 
 #include <thread>
 
@@ -119,6 +120,7 @@ private :
 	
 	void manageVAO();
 	void draw();
+	void updateGas();
 	void drawShadows(const glm::vec3 &playerPosition, const glm::mat4 &proj, const glm::mat4 &model);
 	glm::mat4 playerModelMatrix(const glm::vec3 &playerPosition);
 
@@ -144,6 +146,16 @@ private :
 
 	t_sun sun;
 	t_shadow_maps shadows;
+
+	t_gas *gas;
+	t_gas_renderer *gasRenderer;
+	std::chrono::steady_clock::time_point gasTime = std::chrono::steady_clock::now();
+	/* the Gas menu */
+	int gasType = GAS_SMOKE;
+	float gasSize = 1;
+	bool gasSource = false;
+	glm::vec3 gasSourcePosition;
+	glm::vec2 windUI = glm::vec2(0.6f, 0.25f);
 
 	int fpsCounter = 0;
 

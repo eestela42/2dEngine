@@ -4,6 +4,7 @@ in vec3 position;
 out vec4 FragColor;
 
 #include "../sun.glsl"
+#include "../flat_normal.glsl"
 
 void main()
 {

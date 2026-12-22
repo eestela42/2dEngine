@@ -53,12 +53,6 @@ static const t_model_info	g_models[MODEL_COUNT] = {
 		{-4, 0, -4,		8, 8, 8,	0, 0,	0, 0},
 		{-1, 8, -1,		2, 3, 2,	0, 16,	0, 0},		// fuse
 	}},
-	/* MODEL_BLAST : a rough ball with a radius of 1 block */
-	{"textures/entity/blast.png", 1.0f / 8, 3, {
-		{-8, -5, -5,	16, 10, 10,	0, 0,	0, 0},
-		{-5, -8, -5,	10, 16, 10,	0, 0,	0, 0},
-		{-5, -5, -8,	10, 10, 16,	0, 0,	0, 0},
-	}},
 };
 
 /* origin is the bottom left corner of the face, right and up are its sides. The uv rect is in pixels. */
@@ -239,7 +233,6 @@ void	entity_renderer_draw(t_entity_renderer *renderer, t_ecs *ecs,
 
 		if (count == 0)
 			continue;
-		renderer->shader->SetFloat("glow", m == MODEL_BLAST ? 1 : 0);
 		draw_instances(renderer, &renderer->models[m], renderer->shader, count);
 		renderer->drawn += count;
 	}
@@ -256,8 +249,7 @@ void	entity_renderer_draw_shadows(t_entity_renderer *renderer, t_ecs *ecs,
 	renderer->shadow_shader->Setmat4("proj", sun_matrix);
 	for (int m = 0; m < MODEL_COUNT; m++)
 	{
-		/* an explosion is light */
-		const int count = m == MODEL_BLAST ? 0 : collect_instances(renderer, snapshot, blend, m, frustum);
+		const int count = collect_instances(renderer, snapshot, blend, m, frustum);
 
 		if (count > 0)
 			draw_instances(renderer, &renderer->models[m], renderer->shadow_shader, count);
