@@ -4,8 +4,9 @@
 #include <glm/glm.hpp>
 #include <glm/gtc/matrix_transform.hpp>
 
-#include <classes/Window.hpp>
 #include <interfaces/Interface_Input.hpp>
+
+class Window; /* only a pointer here: the headless build has no Window */
 
 class Camera : public I_Input
 {

@@ -34,6 +34,7 @@
 #include <thread>
 
 #include <classes/Game/mesh.hpp>
+#include <classes/Params.hpp>
 
 
 struct DrawInfo
@@ -59,6 +60,9 @@ class Game
 	VertexArrayObject *player_model_VAO;
 
 private :
+
+	/* the starting conditions (see Params.hpp) */
+	Params params;
 
 	Window *window;
 	InputHandler *inputHandler;
@@ -144,7 +148,7 @@ private :
 
 public :
 
-	Game();
+	Game(const Params &params);
 	~Game();
 
 	void StartLoop();

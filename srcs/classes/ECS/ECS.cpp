@@ -52,6 +52,17 @@ int	ecs_spawn(t_ecs *ecs, uint32_t mask, glm::vec2 pos)
 	return id;
 }
 
+/* count walkers at random in a disc around pos, from ecs->random */
+void	ecs_spawn_walkers(t_ecs *ecs, int count, glm::vec2 pos, float radius)
+{
+	for (int i = 0; i < count; i++)
+	{
+		const float angle = ecs_random(ecs, 0, 2 * (float)M_PI);
+		const float dist = radius * sqrtf(ecs_random(ecs, 0.1f, 1));
+		ecs_spawn_walker(ecs, pos + dist * glm::vec2(cosf(angle), sinf(angle)));
+	}
+}
+
 int	ecs_spawn_walker(t_ecs *ecs, glm::vec2 pos)
 {
 	int id = ecs_spawn(ecs, COMP_POSITION | COMP_VELOCITY | COMP_ROTATION | COMP_COLLIDER
@@ -175,12 +186,7 @@ static void	run_command(t_ecs *ecs, const t_command *command)
 	switch (command->type)
 	{
 	case CMD_WALKERS:
-		for (int i = 0; i < command->count; i++)
-		{
-			const float angle = ecs_random(ecs, 0, 2 * (float)M_PI);
-			const float dist = command->radius * sqrtf(ecs_random(ecs, 0.1f, 1));
-			ecs_spawn_walker(ecs, command->pos + dist * glm::vec2(cosf(angle), sinf(angle)));
-		}
+		ecs_spawn_walkers(ecs, command->count, command->pos, command->radius);
 		break;
 	case CMD_BOMB:
 		ecs_spawn_bomb(ecs, command->pos, command->dir);

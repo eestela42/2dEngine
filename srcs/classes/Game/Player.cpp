@@ -3,13 +3,32 @@
 #include <algorithm>
 #include <cmath>
 
+#include <classes/Params.hpp>
 #include <classes/World/AChunk.hpp>
 #include <classes/ECS/Terrain.hpp>
-#include "../../../imgui/imgui.h"
+#ifndef HEADLESS
+# include <classes/Window.hpp>
+# include "../../../imgui/imgui.h"
+#endif
 
 Player::Player(Window *window, Camera &camera)
 	: window(window), camera(camera)
 {
+}
+
+void Player::ApplyParams(const Params &params)
+{
+	speed = params.player_speed;
+	collisionRadius = params.player_collision_radius;
+	enableColision = params.player_collision;
+	SetPosition(glm::vec3(params.player_start.x, 0.0f, params.player_start.y));
+}
+
+void Player::SetPosition(const glm::vec3 &newPosition)
+{
+	std::lock_guard<std::mutex> lock(positionMutex);
+	position = newPosition;
+	camera.SetFollowPosition(position);
 }
 
 bool Player::SetupChunks(std::vector<std::vector<AChunk*>> &tabChunks, std::mutex &tabChunks_mutex)
@@ -41,6 +60,7 @@ void Player::DropBomb()
 
 void Player::DrawUI()
 {
+#ifndef HEADLESS
 	if (!ImGui::CollapsingHeader("Player"))
 		return;
 
@@ -55,6 +75,7 @@ void Player::DrawUI()
 		autoMove = !autoMove;
 	if (ImGui::Button("Toggle Collision"))
 		enableColision = !enableColision;
+#endif
 }
 
 
@@ -62,7 +83,11 @@ void Player::SendInput(const InputFrame &input)
 {
 	const unsigned char *keyState = input.keyState;
 
-	const bool freeCamera = window->getCursorMode() == GLFW_CURSOR_DISABLED;
+#ifdef HEADLESS
+	const bool freeCamera = false;
+#else
+	const bool freeCamera = window && window->getCursorMode() == GLFW_CURSOR_DISABLED;
+#endif
 	const float speedMultiplier = (keyState[KEY_SPRINT] & KEY_HOLD) ? 20.0f : 1.0f;
 	if (keyState[KEY_DELETE_MORE_BLOCK] & KEY_PRESS)
 		TriggerExplosion();
@@ -115,8 +140,10 @@ void Player::SendInput(const InputFrame &input)
 	position.y = 0.0f;
 	camera.SetFollowPosition(position);
 
-	if (keyState[KEY_SWITCH_CURSOR_MODE] & KEY_PRESS)
+#ifndef HEADLESS
+	if (window && (keyState[KEY_SWITCH_CURSOR_MODE] & KEY_PRESS))
 		window->switchCursorMode();
+#endif
 }
 
 void Player::TriggerExplosion()

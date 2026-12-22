@@ -1,5 +1,7 @@
 #include <classes/Game/Game.hpp>
 #include <classes/Game/mesh.hpp>
+#include <classes/Game/Simulation.hpp>
+#include <classes/World/Chunk2D.hpp>
 #include <algorithm>
 #include <chrono>
 #include <cmath>
@@ -47,12 +49,18 @@ const unsigned int SHADOW_WIDTH = 1024, SHADOW_HEIGHT = 1024;
 unsigned int depthMap;
 
 
-Game::Game()
+Game::Game(const Params &params)
+	: params(params)
 {
+	renderDistance = params.world_render_distance;
+	modelScale = params.objects_model_scale;
+	Chunk2D::stonePercent = params.world_stone_percent;
+
 	window = new Window("Minecraft", DrawMode::FILL);
 	inputHandler = new InputHandler(window->GetWindow());
 	camera = new Camera(window);
 	player = new Player(window, *camera);
+	player->ApplyParams(params);
 
 	/*
 	Register the player and camera as input receivers, keeping their input
@@ -111,6 +119,8 @@ Game::Game()
 													displayDistance);
 
 
+	if (params.world_seed != 0)
+		chunkInstanciator->changeSeed(params.world_seed);
 	player->SetupChunks(chunkInstanciator->getTabChunks(), chunkInstanciator->getTabChunks_mutex());
 
 	setupECS();
@@ -129,7 +139,7 @@ Game::Game()
 	The OBJ model uses a dedicated VAO and shader.
 	It is separate from chunk VAOs because it uses one model transform rather than chunk data.
 	*/
-	model_mesh = new mesh("object3d/42.obj");
+	model_mesh = new mesh(params.objects_player_model.c_str());
 	// model_mesh = new mesh("object3d/big-objects-ignore/ship_pinnace_4k.obj");
 	for (const mesh_material_range &range : model_mesh->materialRanges)
 	{
@@ -385,7 +395,9 @@ void Game::setupECS()
 	ecs = ecs_create(terrain_from_chunks(&chunkMap));
 	entityRenderer = entity_renderer_create(shaderHandler->GetShader("entity"));
 	player->SetupECS(ecs);
-	spawnWalkers(spawnCount, 60);
+	/* the ECS thread is not running yet: the entities can be placed directly */
+	spawnCount = std::max(1, params.entities_count);
+	Simulation::spawnEntities(ecs, params, chunkInstanciator->getCurrentSeed());
 }
 
 void Game::spawnWalkers(int count, float radius)

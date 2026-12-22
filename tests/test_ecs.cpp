@@ -1,16 +1,14 @@
 /*
-Headless tests of the ECS : make test
+The ECS alone, on a small map of its own (no chunks, no Simulation).
 */
+#include "framework/test.hpp"
+
 #include <classes/ECS/ECS.hpp>
 #include <cmath>
 #include <cstdio>
 #include <cstring>
+#include <memory>
 #include <thread>
-
-static int	g_failed = 0;
-
-#define CHECK(test) do { if (!(test)) { \
-	printf("  FAIL %s:%d  %s\n", __FILE__, __LINE__, #test); g_failed++; } } while (0)
 
 #define MAP_HALF 32
 
@@ -239,7 +237,7 @@ static void	test_crowd(t_map *map)
 		for (int j = i + 1; j < ecs->end; j++)
 			deep += glm::length(ecs->position[i] - ecs->position[j]) < 0.35f;
 	}
-	printf("  crowd : %d/300 arrived, %d pairs overlapping by half\n", arrived, deep);
+	test_log("crowd: %d/300 arrived, %d pairs overlapping by half", arrived, deep);
 	CHECK(arrived >= 290);
 	CHECK(deep == 0);
 	ecs_free(ecs);
@@ -307,28 +305,63 @@ static void	test_commands_and_snapshot(t_map *map)
 	ecs_free(ecs);
 }
 
-int	main()
+/* each test gets a clean map */
+TEST(ecs_spawn_and_kill)
 {
-	static const struct { const char *name; void (*run)(t_map *map); } tests[] = {
-		{"spawn and kill", test_spawn_and_kill},
-		{"move", test_move},
-		{"terrain", test_terrain},
-		{"unloaded chunks", test_unloaded},
-		{"spawn in a wall", test_spawn_in_wall},
-		{"entities collide", test_entities_collide},
-		{"chase", test_chase},
-		{"crowd", test_crowd},
-		{"bomb", test_bomb},
-		{"commands and snapshot", test_commands_and_snapshot},
-	};
-	t_map	*map = new t_map();
+	std::unique_ptr<t_map> map(new t_map());
+	test_spawn_and_kill(map.get());
+}
 
-	for (const auto &test : tests)
-	{
-		printf("%s\n", test.name);
-		test.run(map);
-	}
-	delete map;
-	printf(g_failed ? "%d FAILED\n" : "all good\n", g_failed);
-	return g_failed != 0;
+TEST(ecs_move)
+{
+	std::unique_ptr<t_map> map(new t_map());
+	test_move(map.get());
+}
+
+TEST(ecs_terrain)
+{
+	std::unique_ptr<t_map> map(new t_map());
+	test_terrain(map.get());
+}
+
+TEST(ecs_unloaded_chunks)
+{
+	std::unique_ptr<t_map> map(new t_map());
+	test_unloaded(map.get());
+}
+
+TEST(ecs_spawn_in_a_wall)
+{
+	std::unique_ptr<t_map> map(new t_map());
+	test_spawn_in_wall(map.get());
+}
+
+TEST(ecs_entities_collide)
+{
+	std::unique_ptr<t_map> map(new t_map());
+	test_entities_collide(map.get());
+}
+
+TEST(ecs_chase)
+{
+	std::unique_ptr<t_map> map(new t_map());
+	test_chase(map.get());
+}
+
+TEST(ecs_crowd)
+{
+	std::unique_ptr<t_map> map(new t_map());
+	test_crowd(map.get());
+}
+
+TEST(ecs_bomb)
+{
+	std::unique_ptr<t_map> map(new t_map());
+	test_bomb(map.get());
+}
+
+TEST(ecs_commands_and_snapshot)
+{
+	std::unique_ptr<t_map> map(new t_map());
+	test_commands_and_snapshot(map.get());
 }

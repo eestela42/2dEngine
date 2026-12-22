@@ -1,5 +1,25 @@
 #include <classes/World/Chunk2D.hpp>
+#include <classes/World/ChunkGenerator.hpp>
 
+#include <cstdint>
+
+std::atomic<int> Chunk2D::stonePercent(5);
+
+/*
+A number that looks random, always the same for a seed and a block:
+the same seed gives the same terrain, whatever the order the chunks are made in.
+*/
+static std::uint32_t	block_hash(std::uint32_t seed, std::int32_t x, std::int32_t y)
+{
+	std::uint32_t h = seed * 0x9E3779B1u ^ (std::uint32_t)x * 0x85EBCA77u ^ (std::uint32_t)y * 0xC2B2AE3Du;
+
+	h ^= h >> 16;
+	h *= 0x7FEB352Du;
+	h ^= h >> 15;
+	h *= 0x846CA68Bu;
+	h ^= h >> 16;
+	return h;
+}
 
 /*
 Initialize a simple 2D chunk and allocate one block entry for every X/Y position.
@@ -31,17 +51,22 @@ void Chunk2D::deleter()
 
 
 /*
-Fill the 2D block map with a simple random stone pattern.
+Fill the 2D block map with stones: stonePercent % of the blocks, placed from the world seed.
 The raw generated buffer is freed after the map has taken ownership of the block data.
 THIS IS SUPPOSED TO TAKE A RAW DATA ARRAY FROM THE GENERATOR, BUT FOR THIS simple 2D IMPLEMENTATION WE IGNORE IT.
 */
 void Chunk2D::privGenerate(u_char *data)
 {
+	const glm::ivec2	pos = getPos();
+	const int			percent = stonePercent;
+
 	for (int x = 0; x < AChunk::sizeX; x++)
 	{
 		for (int y = 0; y < AChunk::sizeY; y++)
 		{
-			if (rand() % 100 < 5)
+			const int worldX = pos.x * (int)AChunk::sizeX + x;
+			const int worldY = pos.y * (int)AChunk::sizeY + y;
+			if ((int)(block_hash(ChunkGenerator::seed, worldX, worldY) % 100) < percent)
 				map[x + y * AChunk::sizeX] = STONE;
 		}
 	}

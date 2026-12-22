@@ -203,6 +203,7 @@ void	ecs_stop(t_ecs *ecs);
 
 int		ecs_spawn(t_ecs *ecs, uint32_t mask, glm::vec2 pos);	// -1 if full
 int		ecs_spawn_walker(t_ecs *ecs, glm::vec2 pos);
+void	ecs_spawn_walkers(t_ecs *ecs, int count, glm::vec2 pos, float radius);
 int		ecs_spawn_bomb(t_ecs *ecs, glm::vec2 pos, glm::vec2 velocity);
 int		ecs_spawn_blast(t_ecs *ecs, glm::vec2 pos, float radius);
 void	ecs_kill(t_ecs *ecs, int id);
