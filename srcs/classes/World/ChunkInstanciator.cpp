@@ -83,6 +83,10 @@ bool ChunkInstanciator::compileChunksWithNeighbours(AChunk *chunk, s_neighbours 
 		|| neighbours.west->getPos() != chunkPos + glm::ivec2(-1, 0))
 			return false;
 
+	/*
+	Before the compilation : a block changed during or after it will trigger a new one
+	*/
+	chunk->setToUpdate(false);
 	chunk->pubCompile();
 
 	const t_vbo_data vertexData = chunk->pubGetPtrVertices();
@@ -110,7 +114,6 @@ bool ChunkInstanciator::compileChunksWithNeighbours(AChunk *chunk, s_neighbours 
 	info.release();
 
 	chunk->setIsCompiled(true);
-	chunk->setToUpdate(false);
 
 	return true;
 
@@ -231,7 +234,11 @@ void ChunkInstanciator::createGoodChunk(glm::ivec2 chunkPos, glm::ivec2 chunkTab
 	
 	if (!tabChunks[chunkTabPos.x][chunkTabPos.y] || tabChunks[chunkTabPos.x][chunkTabPos.y]->getIsGeneratedMutex() == false)
 	{
-		tabChunks[chunkTabPos.x][chunkTabPos.y] = new Chunk2D(chunkPos.x, chunkPos.y, 0);
+		AChunk *newChunk = new Chunk2D(chunkPos.x, chunkPos.y, 0);
+		{
+			std::lock_guard<std::mutex> lock(tabChunks_mutex);
+			tabChunks[chunkTabPos.x][chunkTabPos.y] = newChunk;
+		}
 		// tabChunks[chunkTabPos.x][chunkTabPos.y] = new Chunk2D(chunkPos.x, chunkPos.y, 0);
 		setChunkNeighbours(tabChunks[chunkTabPos.x][chunkTabPos.y], getNeighbours(chunkTabPos, chunkPos));
 		tabChunks[chunkTabPos.x][chunkTabPos.y]->pubGenerate(generator.generator(chunkPos));
@@ -421,6 +428,11 @@ void ChunkInstanciator::deleteAllChunks()
 			}
 		}
 	}
+
+	/*
+	The player and the ECS read the tab from other threads
+	*/
+	std::lock_guard<std::mutex> lock(tabChunks_mutex);
 	tabChunks.clear();
 	tabChunks.resize((size_tab), std::vector<AChunk*>());
 

@@ -168,6 +168,12 @@ static Simulation::Input	play(Simulation &sim, int frame, t_logs &logs)
 		log_line(logs, logs.events, "explosion at %.1f %.1f", pos.x, pos.y);
 		input.press.push_back(KEY_DELETE_MORE_BLOCK);
 	}
+	if (frame % (3 * fps) == fps)
+	{
+		const glm::vec2 pos = sim.playerPosition();
+		log_line(logs, logs.events, "bomb thrown from %.1f %.1f", pos.x, pos.y);
+		input.press.push_back(KEY_BOMB);
+	}
 	return input;
 }
 
@@ -212,11 +218,12 @@ static void	log_second(Simulation &sim, t_counts &counts, t_logs &logs, int fram
 		center /= (float)entities.size();
 
 	log_line(logs, logs.timeline,
-		"frame %6d  player %8.1f %8.1f  chunks %4d  meshes +%4d (%6d)  removed +%4d (%6d)  entities %4zu",
+		"frame %6d  player %8.1f %8.1f  chunks %4d  meshes +%4d (%6d)  removed +%4d (%6d)  walkers %4zu  bombs %2d  blasts %2d",
 		frame, pos.x, pos.y, sim.loadedChunks(), counts.second_meshes, counts.meshes,
-		counts.second_removed, counts.removed, entities.size());
+		counts.second_removed, counts.removed, entities.size(),
+		sim.entityCount(MODEL_BOMB), sim.entityCount(MODEL_BLAST));
 	log_line(logs, logs.entities,
-		"%4zu entities  center %8.1f %8.1f  box %8.1f %8.1f -> %8.1f %8.1f",
+		"%4zu walkers  center %8.1f %8.1f  box %8.1f %8.1f -> %8.1f %8.1f",
 		entities.size(), center.x, center.y, low.x, low.y, high.x, high.y);
 	counts.second_meshes = 0;
 	counts.second_removed = 0;

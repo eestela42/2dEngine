@@ -1,13 +1,11 @@
 #include <classes/Game/Simulation.hpp>
-#include <classes/ECS/Systems/SystemUtils.hpp>
 #include <classes/World/Chunk2D.hpp>
 
 #include <chrono>
 #include <cmath>
-#include <random>
 
 Simulation::Simulation(const Params &params)
-	: _params(params), _camera(NULL), _player(NULL, _camera)
+	: _params(params), _camera(NULL), _player(NULL, _camera), _snapshot(new t_snapshot())
 {
 	Chunk2D::stonePercent = params.world_stone_percent;
 	_player.ApplyParams(params);
@@ -20,12 +18,12 @@ Simulation::Simulation(const Params &params)
 		_chunks->changeSeed(params.world_seed);
 	_player.SetupChunks(_chunks->getTabChunks(), _chunks->getTabChunks_mutex());
 
-	_ecs = new ECS(_chunks->getTabChunks(), _chunks->getTabChunks_mutex(),
-		_player.GetPosition(), _player.GetPositionMutex(),
-		_stop, _stopMutex, &_entityPos, _entityPosMutex);
-	_ecs->setTicksPerSecond(params.ecs_ticks_per_second);
-	spawnEntities(*_ecs, params, _chunks->getCurrentSeed());
-	_ecs->setupSystems();
+	_chunkMap.tab = &_chunks->getTabChunks();
+	_chunkMap.mutex = &_chunks->getTabChunks_mutex();
+	_ecs = ecs_create(terrain_from_chunks(&_chunkMap));
+	_player.SetupECS(_ecs);
+	ecs_set_player(_ecs, playerPosition());
+	spawnEntities(_ecs, params, _chunks->getCurrentSeed());
 
 	_lastPlayerChunk = playerChunk();
 	_chunkThread = std::thread(&ChunkInstanciator::update, _chunks);
@@ -33,35 +31,29 @@ Simulation::Simulation(const Params &params)
 
 Simulation::~Simulation()
 {
+	ecs_stop(_ecs);
+	if (_ecsThread.joinable())
+		_ecsThread.join();
 	_stopMutex.lock();
 	_stop = true;
 	_stopMutex.unlock();
-	if (_ecsThread.joinable())
-		_ecsThread.join();
 	if (_chunkThread.joinable())
 		_chunkThread.join();
 	dropMeshes();
-	delete _ecs;
+	ecs_free(_ecs);
 	delete _chunks;
 	dropMeshes();
 }
 
-int	Simulation::spawnEntities(ECS &ecs, const Params &params, long seed)
+void	Simulation::spawnEntities(t_ecs *ecs, const Params &params, long seed)
 {
-	std::mt19937							random((std::mt19937::result_type)seed);
-	std::uniform_real_distribution<float>	spread(-params.entities_spread, params.entities_spread);
-	const glm::vec2							center = params.player_start;
-
-	/* entity positions are x, z of the world, then the height */
-	for (int i = 0; i < params.entities_count; i++)
-	{
-		const float x = center.x + spread(random);
-		const float z = center.y + spread(random);
-		ecs.addEntity((int)std::lround(x), (int)std::lround(z), 0);
-	}
+	/* the random of the ECS (xorshift) must not be 0 */
+	ecs->random = (uint32_t)seed * 2654435761u + 1;
+	if (ecs->random == 0)
+		ecs->random = 2463534242u;
+	ecs_spawn_walkers(ecs, params.entities_count, params.player_start, params.entities_radius);
 	for (const glm::vec2 &at : params.entities_at)
-		ecs.addEntity((int)std::lround(at.x), (int)std::lround(at.y), 0);
-	return params.entities_count + (int)params.entities_at.size();
+		ecs_spawn_walker(ecs, at);
 }
 
 /* ---------------------------------------------------------------- acting */
@@ -76,6 +68,7 @@ void	Simulation::frame(const Input &input)
 	for (int key : input.press)
 		state[key] |= KEY_PRESS;
 	_player.SendInput(frameInput);
+	ecs_set_player(_ecs, playerPosition());
 	_frame++;
 
 	if (_waitForChunks)
@@ -87,9 +80,9 @@ void	Simulation::frame(const Input &input)
 			waitForChunks();
 		}
 	}
-	const int framesPerCycle = std::max(1, _params.run_fps / _params.ecs_ticks_per_second);
-	if (!_ecsThread.joinable() && _frame % framesPerCycle == 0)
-		_ecs->cycle();
+	const int framesPerTick = std::max(1, _params.run_fps / ECS_TICK_RATE);
+	if (!_ecsThread.joinable() && _frame % framesPerTick == 0)
+		ecs_tick(_ecs);
 	if (!_collectMeshes)
 		dropMeshes();
 }
@@ -119,18 +112,27 @@ void	Simulation::explode()
 	frame(input);
 }
 
+void	Simulation::throwBomb()
+{
+	Input input;
+
+	input.press.push_back(KEY_BOMB);
+	frame(input);
+}
+
 void	Simulation::teleportPlayer(glm::vec2 position)
 {
 	_player.SetPosition(glm::vec3(position.x, 0.0f, position.y));
+	ecs_set_player(_ecs, position);
 	_lastPlayerChunk = playerChunk();
 	if (_waitForChunks)
 		waitForChunks();
 }
 
-void	Simulation::ecsCycles(int count)
+void	Simulation::ecsTicks(int count)
 {
 	for (int i = 0; i < count; i++)
-		_ecs->cycle();
+		ecs_tick(_ecs);
 }
 
 bool	Simulation::setBlock(int x, int z, u_char type)
@@ -140,8 +142,10 @@ bool	Simulation::setBlock(int x, int z, u_char type)
 	if (!chunk)
 		return false;
 	const glm::ivec2 pos = chunk->getPos();
-	chunk->pubChangeBlock(x - pos.x * (int)AChunk::sizeX, z - pos.y * (int)AChunk::sizeY, 0, type);
-	const bool done = chunk->pubBlockType(x - pos.x * (int)AChunk::sizeX, z - pos.y * (int)AChunk::sizeY, 0) == type;
+	const int localX = x - pos.x * (int)AChunk::sizeX;
+	const int localZ = z - pos.y * (int)AChunk::sizeY;
+	chunk->pubChangeBlock(localX, localZ, 0, type);
+	const bool done = chunk->pubBlockType(localX, localZ, 0) == type;
 	std::lock_guard<std::mutex> lock(_chunks->getTabChunks_mutex());
 	chunk->deleter();
 	return done;
@@ -174,7 +178,7 @@ void	Simulation::setWaitForChunks(bool wait)
 void	Simulation::startEcsThread()
 {
 	if (!_ecsThread.joinable())
-		_ecsThread = std::thread(&ECS::update, _ecs);
+		_ecsThread = std::thread(ecs_run, _ecs);
 }
 
 /* Every slot of the chunk table holds the generated chunk it must hold around the player */
@@ -219,23 +223,28 @@ glm::ivec2	Simulation::playerChunk()
 	return glm::ivec2((int)std::floor(position.x / AChunk::sizeX), (int)std::floor(position.y / AChunk::sizeY));
 }
 
-std::vector<glm::vec2>	Simulation::entityPositions()
+std::vector<glm::vec2>	Simulation::entityPositions(int model)
 {
-	std::lock_guard<std::mutex>	lock(_entityPosMutex);
-	std::vector<glm::vec2>		positions;
+	std::vector<glm::vec2> positions;
 
-	if (!_entityPos)
+	/* the ECS thread owns the entities: read what it published */
+	if (_ecsThread.joinable())
+	{
+		ecs_read_snapshot(_ecs, _snapshot.get());
+		for (int i = 0; i < _snapshot->count; i++)
+			if (_snapshot->model[i] == model)
+				positions.push_back(_snapshot->curr[i].pos);
 		return positions;
-	const glm::vec3	*entity = (const glm::vec3 *)_entityPos->data();
-	const size_t	count = _entityPos->size() / sizeof(glm::vec3);
-	for (size_t i = 0; i < count; i++)
-		positions.push_back(glm::vec2(entity[i].x, entity[i].y));
+	}
+	for (int id = 0; id < _ecs->end; id++)
+		if (ecs_has(_ecs, id, COMP_POSITION | COMP_RENDER) && _ecs->render[id].model == model)
+			positions.push_back(_ecs->position[id]);
 	return positions;
 }
 
-int	Simulation::entityCount()
+int	Simulation::entityCount(int model)
 {
-	return (int)entityPositions().size();
+	return (int)entityPositions(model).size();
 }
 
 bool	Simulation::isBlock(int x, int z)
@@ -280,7 +289,7 @@ const Params	&Simulation::params() const
 /* the chunk holding the block x z, borrowed: give it back with deleter() */
 AChunk	*Simulation::borrowChunk(int x, int z)
 {
-	/* getChunk takes the entity coordinates: x, z of the world, then the height */
+	/* getChunk takes x, z of the world, then the height */
 	return getChunk(_chunks->getTabChunks(), _chunks->getTabChunks_mutex(), glm::vec3(x, z, 0));
 }
 
@@ -330,7 +339,7 @@ Player	&Simulation::player()
 	return _player;
 }
 
-ECS	&Simulation::ecs()
+t_ecs	&Simulation::ecs()
 {
 	return *_ecs;
 }

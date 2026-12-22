@@ -1,319 +1,338 @@
 #include <classes/ECS/ECS.hpp>
-#include <classes/ECS/Systems/SystemChase.hpp>
-#include <classes/ECS/Systems/SystemGarvity.hpp>
-#include <classes/ECS/Systems/SystemGetChunk.hpp>
-#include <classes/ECS/Systems/SystemIsOnGround.hpp>
-#include <classes/ECS/Systems/SystemMove.hpp>
-#include <glm/glm.hpp>
-#include <algorithm>
-#include <stdexcept>
+#include <classes/ECS/Systems.hpp>
+#include <classes/Profiler.hpp>
 
+#include <cmath>
+#include <thread>
 
-ECS::ECS(std::vector<std::vector<AChunk*>> 	&tabChunks, std::mutex &tabChunks_mutex,
-			glm::vec3 &playerPos, std::mutex &playerPos_mutex,
-			bool &endThread, std::mutex &endThread_mutex,
-			std::vector<unsigned char> **entityPos, std::mutex &entityPos_mutex)
+/*** Life of the ECS ***/
 
-		: tabChunks(tabChunks), 	tabChunks_mutex(tabChunks_mutex),
-		playerPos(playerPos), 		playerPos_mutex(playerPos_mutex),
-		endThread(endThread), 		endThread_mutex(endThread_mutex),
-		entityPos(entityPos), 		entityPos_mutex(entityPos_mutex)
+t_ecs	*ecs_create(t_terrain terrain)
 {
-	/*
-	Activate the system and components we want
-	*/
-	
-	// systems.push_back(new SystemGetChunk());
-	// systems.push_back(new SystemIsOnGround());
-	systems.push_back(new SystemChase());
-	// systems.push_back(new SystemGarvity());
-	systems.push_back(new SystemMove());
+	t_ecs *ecs = new t_ecs();	// () : everything starts at 0
 
-	// position
-	components.push_back(new Component(0, sizeof(glm::vec3)));
-	//movement
-	components.push_back(new Component(1, sizeof(glm::vec3)));
-	*entityPos = components[0]->getComponents();
+	ecs->terrain = terrain;
+	ecs->random = 2463534242u;
+	ecs->snapshot.time = std::chrono::steady_clock::now();
+	return ecs;
 }
 
-ECS::~ECS()
+void	ecs_free(t_ecs *ecs)
 {
-	for (ASystem *system : systems)
-		delete system;
-	for (Component *component : components)
-		delete component;
+	delete ecs;
 }
 
-void ECS::printAll()
+/*** Entities ***/
+
+int	ecs_spawn(t_ecs *ecs, uint32_t mask, glm::vec2 pos)
 {
-	int i = 0;
-	for (auto entity : entities)
+	int id;
+
+	if (ecs->free_count > 0)
+		id = ecs->free_ids[--ecs->free_count];
+	else if (ecs->end < ECS_MAX_ENTITIES)
+		id = ecs->end++;
+	else
+		return -1;
+
+	/* the slot may come from a removed entity : reset every component */
+	ecs->mask[id] = mask;
+	ecs->dead[id] = false;
+	ecs->position[id] = pos;
+	ecs->velocity[id] = t_velocity();
+	ecs->rotation[id] = t_rotation();
+	ecs->collider[id] = t_collider();
+	ecs->chase[id] = t_chase();
+	ecs->health[id] = t_health();
+	ecs->bomb[id] = t_bomb();
+	ecs->lifetime[id] = t_lifetime();
+	ecs->render[id] = t_render();
+	ecs->render[id].scale = 1;
+	ecs->prev_pose[id] = ecs_pose(ecs, id);
+	return id;
+}
+
+/* count walkers at random in a disc around pos, from ecs->random */
+void	ecs_spawn_walkers(t_ecs *ecs, int count, glm::vec2 pos, float radius)
+{
+	for (int i = 0; i < count; i++)
 	{
-		std::cout << "Entity : " << i++ << std::endl;
-		for (auto compo : components)
-		{
-			std::cout << "Component : " << i << std::endl;
-			std::vector<id> compo_id = entity.getComponents();
-			bool found = false;
-			for (auto id : compo_id)
-			{
-				if (id.type == compo->getId())
-				{
-					found = true;
-					glm::vec3 *pos = (glm::vec3*)compo->getComponent(id.value);
-					std::cout << "value : " << (*pos).x << " "  << (*pos).y << " " << (*pos).z << std::endl;
-				}
-			}
-			if (!found)
-				std::cout << "not found" << std::endl;
-			i++;
-		}
+		const float angle = ecs_random(ecs, 0, 2 * (float)M_PI);
+		const float dist = radius * sqrtf(ecs_random(ecs, 0.1f, 1));
+		ecs_spawn_walker(ecs, pos + dist * glm::vec2(cosf(angle), sinf(angle)));
 	}
 }
 
-void ECS::addEntity()
+int	ecs_spawn_walker(t_ecs *ecs, glm::vec2 pos)
 {
-	Entity entity;
-	glm::vec3 tmp_pos(0, 0, 0);
-	entity.addComponent(0, components[0]->addComponent(&tmp_pos));
+	int id = ecs_spawn(ecs, COMP_POSITION | COMP_VELOCITY | COMP_ROTATION | COMP_COLLIDER
+		| COMP_PUSH | COMP_CHASE | COMP_HEALTH | COMP_RENDER, pos);
+	if (id < 0)
+		return -1;
 
-	glm::vec3 tmp_mov(0, 0, 0);
-	entity.addComponent(1, components[1]->addComponent(&tmp_mov));
-	entities.push_back(entity);
-	if (systems_setup)
+	ecs->rotation[id].yaw = ecs_random(ecs, -(float)M_PI, (float)M_PI);
+	ecs->rotation[id].target = ecs->rotation[id].yaw;
+	ecs->rotation[id].turn_speed = 8;
+	ecs->collider[id].radius = 0.35f;
+	ecs->chase[id].speed = ecs_random(ecs, 2.5f, 4.0f);
+	ecs->health[id].hp = 100;
+	ecs->render[id].model = MODEL_WALKER;
+	ecs->render[id].phase = ecs_random(ecs, 0, 6);
+	ecs->prev_pose[id] = ecs_pose(ecs, id);
+	return id;
+}
+
+int	ecs_spawn_bomb(t_ecs *ecs, glm::vec2 pos, glm::vec2 velocity)
+{
+	int id = ecs_spawn(ecs, COMP_POSITION | COMP_VELOCITY | COMP_ROTATION | COMP_COLLIDER
+		| COMP_PUSH | COMP_BOMB | COMP_RENDER, pos);
+	if (id < 0)
+		return -1;
+
+	ecs->velocity[id].v = velocity;
+	ecs->velocity[id].drag = 2.5f;
+	ecs->collider[id].radius = 0.2f;
+	ecs->bomb[id].fuse = 2;
+	ecs->bomb[id].radius = 3.5f;
+	ecs->render[id].model = MODEL_BOMB;
+	ecs->prev_pose[id] = ecs_pose(ecs, id);
+	return id;
+}
+
+/* only the picture of the explosion */
+int	ecs_spawn_blast(t_ecs *ecs, glm::vec2 pos, float radius)
+{
+	int id = ecs_spawn(ecs, COMP_POSITION | COMP_LIFETIME | COMP_RENDER, pos);
+	if (id < 0)
+		return -1;
+
+	ecs->lifetime[id].left = ecs->lifetime[id].total = 0.5f;
+	ecs->rotation[id].yaw = ecs_random(ecs, 0, 6);
+	ecs->render[id].model = MODEL_BLAST;
+	ecs->render[id].scale = radius;
+	ecs->prev_pose[id] = ecs_pose(ecs, id);
+	return id;
+}
+
+/* The slot is freed at the end of the tick, so ids stay valid inside a system. */
+void	ecs_kill(t_ecs *ecs, int id)
+{
+	ecs->dead[id] = true;
+}
+
+bool	ecs_has(const t_ecs *ecs, int id, uint32_t mask)
+{
+	return !ecs->dead[id] && (ecs->mask[id] & mask) == mask;
+}
+
+int	ecs_count(const t_ecs *ecs, uint32_t mask)
+{
+	int count = 0;
+
+	for (int id = 0; id < ecs->end; id++)
+		count += ecs_has(ecs, id, mask);
+	return count;
+}
+
+/* xorshift, rand() is shared with the chunk thread */
+float	ecs_random(t_ecs *ecs, float min, float max)
+{
+	ecs->random ^= ecs->random << 13;
+	ecs->random ^= ecs->random >> 17;
+	ecs->random ^= ecs->random << 5;
+	return min + (max - min) * (float)(ecs->random % 65536) / 65536.0f;
+}
+
+/* Everything the renderer needs to draw an entity right now */
+t_pose	ecs_pose(const t_ecs *ecs, int id)
+{
+	const t_render		*render = &ecs->render[id];
+	const t_lifetime	*lifetime = &ecs->lifetime[id];
+	t_pose				pose = t_pose();
+
+	pose.pos = ecs->position[id];
+	pose.yaw = ecs->rotation[id].yaw;
+	pose.phase = render->phase;
+	pose.swing = render->swing;
+	pose.scale = render->scale;
+	const float age = lifetime->total > 0 ? 1 - lifetime->left / lifetime->total : 0;
+
+	if (render->model == MODEL_WALKER)
 	{
-		const unsigned int entity_id = static_cast<unsigned int>(entities.size() - 1);
-		for (ASystem *system : systems)
-		{
-			if ((entity.getFlagCompo() & system->flag_components) == system->flag_components)
-				system->entity_ids.push_back(entity_id);
-		}
+		pose.flash = ecs->health[id].hurt_time > 0 ? 1 : 0;
+		pose.tilt = glm::min(age * 2, 1.0f) * (float)M_PI_2;	// falls, then dissolves
+		pose.fade = glm::max(age * 2 - 1, 0.0f);
+	}
+	else if (render->model == MODEL_BOMB)
+	{
+		/* swells and blinks, faster and faster */
+		const float burnt = 1 / (0.25f + glm::max(ecs->bomb[id].fuse, 0.0f));
+		const float pulse = 0.5f + 0.5f * sinf(burnt * 12);
+		pose.scale = render->scale * (1 + 0.25f * pulse);
+		pose.flash = pulse * 0.8f;
+	}
+	else if (render->model == MODEL_BLAST)
+	{
+		pose.scale = render->scale * sqrtf(age);
+		pose.fade = age * age;
+	}
+	return pose;
+}
+
+/*** Tick ***/
+
+static void	run_command(t_ecs *ecs, const t_command *command)
+{
+	switch (command->type)
+	{
+	case CMD_WALKERS:
+		ecs_spawn_walkers(ecs, command->count, command->pos, command->radius);
+		break;
+	case CMD_BOMB:
+		ecs_spawn_bomb(ecs, command->pos, command->dir);
+		break;
+	case CMD_CLEAR:
+		for (int id = 0; id < ecs->end; id++)
+			if (ecs->mask[id])
+				ecs_kill(ecs, id);
+		break;
 	}
 }
 
-void ECS::addEntity(int x, int y, int z)
+static void	read_input(t_ecs *ecs)
 {
-	Entity entity;
-	glm::vec3 tmp_pos(x, y, z);
-	entity.addComponent(0, components[0]->addComponent(&tmp_pos));
+	t_command	commands[ECS_MAX_COMMANDS];
+	int			count;
 
-	glm::vec3 tmp_mov(0, 0, 0);
-	entity.addComponent(1, components[1]->addComponent(&tmp_mov));
-	entities.push_back(entity);
-	if (systems_setup)
-	{
-		const unsigned int entity_id = static_cast<unsigned int>(entities.size() - 1);
-		for (ASystem *system : systems)
-		{
-			if ((entity.getFlagCompo() & system->flag_components) == system->flag_components)
-				system->entity_ids.push_back(entity_id);
-		}
-	}
+	ecs->mutex.lock();
+	ecs->player = ecs->input_player;
+	count = ecs->command_count;
+	for (int i = 0; i < count; i++)
+		commands[i] = ecs->commands[i];
+	ecs->command_count = 0;
+	ecs->mutex.unlock();
+
+	for (int i = 0; i < count; i++)
+		run_command(ecs, &commands[i]);
 }
 
-void ECS::removeEntity(int index)
+static void	run_system(t_ecs *ecs, const t_system *system)
 {
-	if (index < 0 || static_cast<std::size_t>(index) >= entities.size())
-		throw std::out_of_range("ECS::removeEntity index is out of range");
+	int count = 0;
 
-	const std::vector<id> removed_components = entities[index].getComponents();
-	std::vector<Component*> component_types;
-	component_types.reserve(removed_components.size());
-	for (const id &component_id : removed_components)
-	{
-		auto component = std::find_if(components.begin(), components.end(),
-			[&component_id](Component *candidate) { return candidate->getId() == component_id.type; });
-		if (component == components.end())
-			throw std::logic_error("Entity contains an unregistered component");
-		component_types.push_back(*component);
-	}
-
-	for (std::size_t i = 0; i < removed_components.size(); ++i)
-	{
-		const id &component_id = removed_components[i];
-		Component *component = component_types[i];
-		component->removeComponent(component_id.value);
-		for (Entity &entity : entities)
-			entity.shiftComponentOffset(component_id.type, component_id.value, component->getDataSize());
-	}
-
-	entities.erase(entities.begin() + index);
-	for (ASystem *system : systems)
-	{
-		auto &entity_ids = system->entity_ids;
-		entity_ids.erase(std::remove(entity_ids.begin(), entity_ids.end(), static_cast<unsigned int>(index)),
-			entity_ids.end());
-		for (unsigned int &entity_id : entity_ids)
-		{
-			if (entity_id > static_cast<unsigned int>(index))
-				--entity_id;
-		}
-	}
+	for (int id = 0; id < ecs->end; id++)
+		if (ecs_has(ecs, id, system->mask))
+			ecs->ids[count++] = id;
+	system->run(ecs, ecs->ids, count);
 }
 
-void ECS::setupSystems()
+static void	remove_dead(t_ecs *ecs)
 {
-	for (ASystem *system : systems)
+	for (int id = 0; id < ecs->end; id++)
 	{
-		system->setEntityRegistry(entities);
-		system->entity_ids.clear();
-		system->component_ids.clear();
-		system->component_sizes.clear();
-		system->component_arrays.clear();
-
-		for (unsigned int component_id = 0; component_id < system->flag_components.size(); ++component_id)
-		{
-			if (!system->flag_components.test(component_id))
-				continue;
-
-			auto component = std::find_if(components.begin(), components.end(),
-				[component_id](Component *candidate) { return candidate->getId() == component_id; });
-			if (component == components.end())
-				throw std::logic_error("ECS system requires an unregistered component");
-
-			system->component_ids.push_back(component_id);
-			system->component_sizes.push_back((*component)->getDataSize());
-			system->component_arrays.push_back((*component)->getComponents());
-		}
-
-		for (unsigned int entity_id = 0; entity_id < entities.size(); ++entity_id)
-		{
-			const std::bitset<8> entity_flags = entities[entity_id].getFlagCompo();
-			if ((entity_flags & system->flag_components) == system->flag_components)
-			{
-				for (std::size_t component_index = 0; component_index < system->component_ids.size(); ++component_index)
-				{
-					const unsigned int component_id = system->component_ids[component_index];
-					const int component_offset = entities[entity_id].getComponent(component_id);
-					const std::size_t expected_offset =
-						static_cast<std::size_t>(entity_id) * system->component_sizes[component_index];
-					if (component_offset < 0 || static_cast<std::size_t>(component_offset) != expected_offset)
-						throw std::logic_error("System component arrays must be indexed by entity ID");
-				}
-				system->entity_ids.push_back(entity_id);
-			}
-		}
-	}
-	systems_setup = true;
-}
-
-void ECS::setTicksPerSecond(int ticks)
-{
-	ticksPerSecond = ticks > 0 ? ticks : 1;
-}
-
-void ECS::update()
-{
-	std::chrono::steady_clock::time_point begin = std::chrono::steady_clock::now();
-	std::chrono::steady_clock::time_point lastFrame = std::chrono::steady_clock::now();
-
-	int nbr = 0;
-	int nbrTick = ticksPerSecond;
-	int timeSleepToTick = 1000 / nbrTick;
-
-
-	/*
-	The loop runs while the thread is up
-	*/
-	endThread_mutex.lock();
-	while (!endThread)
-	{
-		endThread_mutex.unlock();
-		if (std::chrono::steady_clock::now() - lastFrame < std::chrono::milliseconds(timeSleepToTick))
-		{
-			//sleep remainign time
-			std::this_thread::sleep_for(std::chrono::milliseconds(timeSleepToTick) - ( std::chrono::steady_clock::now() - lastFrame));
-		}
-		lastFrame = std::chrono::steady_clock::now();
-
-		if (PROFILER_ON)
-			Profiler::StartTracking("ECS cycle");
-		nbr++;
-
-		/*
-		This is where the logic happens
-		*/
-		cycle();
-		
-		
-		if (false && std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now() - begin).count() >= 1000)
-		{
-			std::cout << "ECS cycles : " << nbr << std::endl;
-			nbr = 0;
-			begin = std::chrono::steady_clock::now();
-		}
-		if (PROFILER_ON)
-			Profiler::StopTracking("ECS cycle");
-		// return ;
-		endThread_mutex.lock();
-	}
-	endThread_mutex.unlock();
-
-}
-
-/*
-Prepare shared data needed by a system, such as chunks or player position.
-*/
-void ECS::prepareData(ASystem &system, std::vector<void*> &data,
-					glm::vec3 &cp_playerPose,
-					std::unordered_map<glm::ivec2, AChunk*, IVec2Hash, IVec2Equal> &chunks_needed)
-{
-	data.clear();
-
-	for (unsigned int info_id = 0; info_id < system.flag_info.size(); ++info_id)
-	{
-		if (!system.flag_info.test(info_id))
+		if (!ecs->dead[id])
 			continue;
-		if (info_id == 0)
-		{
-			data.push_back(static_cast<void*>(&tabChunks));
-			data.push_back(static_cast<void*>(&tabChunks_mutex));
-		}
-		else if (info_id == 1)
-			data.push_back(static_cast<void*>(&entityPos_mutex));
-		else if (info_id == 2)
-			data.push_back(static_cast<void*>(&cp_playerPose));
-		else if (info_id == 3)
-			data.push_back(static_cast<void*>(&chunks_needed));
+		ecs->dead[id] = false;
+		ecs->mask[id] = 0;
+		ecs->free_ids[ecs->free_count++] = id;
 	}
 }
 
-void ECS::cycle()
+static void	write_snapshot(t_ecs *ecs)
 {
-	playerPos_mutex.lock();
-	glm::vec3 cp_playerPose = playerPos;
-	playerPos_mutex.unlock();
+	t_snapshot *snapshot = &ecs->snapshot;
 
-	std::vector<const char *> systemeNames = {"SystemGetChunk", "SystemIsOnGround", "SystemChase", "SystemGarvity", "SystemMove"};
-
-	
-	/*
-	child pornography player pos
-	*/
-	cp_playerPose = {cp_playerPose.x, cp_playerPose.z, cp_playerPose.y};
-	
-	int y = 0;
-	if (!systems_setup)
-		setupSystems();
-	for (auto system : systems)
+	ecs->mutex.lock();
+	snapshot->count = 0;
+	for (int id = 0; id < ecs->end; id++)
 	{
-		if (PROFILER_ON)
-			Profiler::StartTracking(systemeNames[y]);
-		std::vector<void*> data;
-		prepareData(*system, data, cp_playerPose, chunks_needed);
-		system->apply(data);
-		if (PROFILER_ON)
-			Profiler::StopTracking(systemeNames[y]);
-		y++;
+		if (!ecs_has(ecs, id, COMP_POSITION | COMP_RENDER))
+			continue;
+		const int i = snapshot->count++;
+		snapshot->model[i] = ecs->render[id].model;
+		snapshot->prev[i] = ecs->prev_pose[id];
+		snapshot->curr[i] = ecs_pose(ecs, id);
 	}
-	// tabChunks_mutex.lock();
-	// for (auto chunk : chunks_needed)
-	// {
-	// 	chunk.second->deleter();
-	// 	chunk.second = NULL;
-	// }
-	// chunks_needed.clear();
-	// tabChunks_mutex.unlock();
+	snapshot->time = std::chrono::steady_clock::now();
+	ecs->mutex.unlock();
 }
 
+void	ecs_tick(t_ecs *ecs)
+{
+	for (int id = 0; id < ecs->end; id++)
+		if (ecs->mask[id])
+			ecs->prev_pose[id] = ecs_pose(ecs, id);
 
+	read_input(ecs);
+	for (int i = 0; i < g_system_count; i++)
+	{
+#if PROFILER_ON
+		Profiler::StartTracking(g_systems[i].name);
+#endif
+		run_system(ecs, &g_systems[i]);
+#if PROFILER_ON
+		Profiler::StopTracking(g_systems[i].name);
+#endif
+	}
+	remove_dead(ecs);
+	write_snapshot(ecs);
+}
+
+void	ecs_run(t_ecs *ecs)
+{
+	const auto	period = std::chrono::microseconds(1000000 / ECS_TICK_RATE);
+	auto		next = std::chrono::steady_clock::now();
+
+	while (!ecs->stop)
+	{
+		ecs_tick(ecs);
+		next += period;
+		/* too late : drop the missing ticks instead of running them all at once */
+		const auto now = std::chrono::steady_clock::now();
+		if (next < now)
+			next = now;
+		std::this_thread::sleep_until(next);
+	}
+}
+
+void	ecs_stop(t_ecs *ecs)
+{
+	ecs->stop = true;
+}
+
+/*** Main thread ***/
+
+void	ecs_set_player(t_ecs *ecs, glm::vec2 pos)
+{
+	ecs->mutex.lock();
+	ecs->input_player = pos;
+	ecs->mutex.unlock();
+}
+
+bool	ecs_send(t_ecs *ecs, t_command command)
+{
+	bool ok;
+
+	ecs->mutex.lock();
+	ok = ecs->command_count < ECS_MAX_COMMANDS;
+	if (ok)
+		ecs->commands[ecs->command_count++] = command;
+	ecs->mutex.unlock();
+	return ok;
+}
+
+float	ecs_read_snapshot(t_ecs *ecs, t_snapshot *out)
+{
+	const t_snapshot *in = &ecs->snapshot;
+
+	ecs->mutex.lock();
+	out->count = in->count;
+	out->time = in->time;
+	std::copy(in->model, in->model + in->count, out->model);
+	std::copy(in->prev, in->prev + in->count, out->prev);
+	std::copy(in->curr, in->curr + in->count, out->curr);
+	ecs->mutex.unlock();
+
+	const std::chrono::duration<float> age = std::chrono::steady_clock::now() - out->time;
+	return glm::clamp(age.count() / ECS_DT, 0.0f, 1.0f);
+}

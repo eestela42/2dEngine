@@ -123,11 +123,6 @@ Game::Game(const Params &params)
 		chunkInstanciator->changeSeed(params.world_seed);
 	player->SetupChunks(chunkInstanciator->getTabChunks(), chunkInstanciator->getTabChunks_mutex());
 
-	ecs = new ECS(chunkInstanciator->getTabChunks(), chunkInstanciator->getTabChunks_mutex(),
-					player->GetPosition(), player->GetPositionMutex(),
-					endThreads, endThreads_mutex,
-					&entityPos, entityPos_mutex);
-
 	setupECS();
 
 
@@ -191,7 +186,9 @@ Game::~Game() {
 	glDeleteTextures(1, &backDepthTexture);
 	glDeleteTextures(1, &outTexture);
 
-	delete model_VAO;
+	entity_renderer_free(entityRenderer);
+	ecs_free(ecs);
+	delete player_model_VAO;
 	delete model_mesh;
 	delete skyBox;
 	delete chunkInstanciator;
@@ -209,7 +206,7 @@ void Game::StartLoop() {
 	u_int fps = 0;
 
 	std::thread chunkThread(&ChunkInstanciator::update, chunkInstanciator);
-	std::thread ecsThread(&ECS::update, ecs);
+	std::thread ecsThread(ecs_run, ecs);
 	
 	static auto lastTime = std::chrono::steady_clock::now();
 
@@ -233,6 +230,7 @@ void Game::StartLoop() {
 	endThreads_mutex.lock();
 	endThreads = true;
 	endThreads_mutex.unlock();
+	ecs_stop(ecs);
 	
 	std::cout << "Joining threads..." << std::endl;
 	ecsThread.join();
@@ -258,6 +256,7 @@ void Game::Loop() {
 	
 	inputHandler->HandleInput();
 	const glm::vec3 playerPosition = player->GetPosition();
+	ecs_set_player(ecs, glm::vec2(playerPosition.x, playerPosition.z));
 	const glm::vec3 movementDirection = player->GetMovementDirection();
 
 	const glm::vec3 cameraPosition = camera->GetPosition(playerPosition);
@@ -358,16 +357,7 @@ void Game::Loop() {
 	player_model_VAO->Unbind();
 
 
-	shaderHandler->Use("entity");
-	if (Shader::GetActiveShader()) {
-		Shader::GetActiveShader()->Setmat4("view", view);
-		Shader::GetActiveShader()->Setmat4("proj", proj);
-		Shader::GetActiveShader()->Setmat4("model", matrix);
-		Shader::GetActiveShader()->SetInt("TextureArraySize", 6);
-	}
-
-	manageVaoEntity();
-	drawEntity();
+	entity_renderer_draw(entityRenderer, ecs, view, proj);
 
 	//tmpuseComputeShader();
 
@@ -394,68 +384,32 @@ void Game::draw()
 
 }
 
-void Game::drawEntity()
-{
-	glBindVertexArray(model_VAO->GetVAO());
-	
-	glDrawElementsInstanced(GL_TRIANGLES, static_cast<unsigned int>(model_VAO->GetEBO()->GetSize()), GL_UNSIGNED_INT, 0, amount);
-	glDisableVertexAttribArray(1);
-	glBindVertexArray(0);
-}
-
-
+/*
+The ECS lives on its own thread. The main thread only sends it commands,
+and reads its snapshots to draw the entities.
+*/
 void Game::setupECS()
 {
+	chunkMap.tab = &chunkInstanciator->getTabChunks();
+	chunkMap.mutex = &chunkInstanciator->getTabChunks_mutex();
+	ecs = ecs_create(terrain_from_chunks(&chunkMap));
+	entityRenderer = entity_renderer_create(shaderHandler->GetShader("entity"));
+	player->SetupECS(ecs);
+	/* the ECS thread is not running yet: the entities can be placed directly */
+	spawnCount = std::max(1, params.entities_count);
+	Simulation::spawnEntities(ecs, params, chunkInstanciator->getCurrentSeed());
+}
 
-	ecs->setTicksPerSecond(params.ecs_ticks_per_second);
-	amount = Simulation::spawnEntities(*ecs, params, chunkInstanciator->getCurrentSeed());
-	ecs->setupSystems();
+void Game::spawnWalkers(int count, float radius)
+{
+	const glm::vec3 position = player->GetPosition();
+	t_command command = t_command();
 
-	modelMatrices.resize(amount);
-
-	mesh *mesh42 = new mesh(params.objects_entity_model.c_str());
-
-	model_VAO = new VertexArrayObject(new VertexBufferObject(mesh42->dataStruct), new ElementBufferObject(mesh42->shapeAssemblyData), shaderHandler->GetShader("entity"));
-	modelMatrices;
-	entityPos_mutex.lock();
-    for (unsigned int i = 0; i < amount; i++)
-    {
-        glm::mat4 model = glm::mat4(1.0f);
-		model = glm::translate(model, glm::vec3(0, 0, 0));
-		modelMatrices[i] = model;
-    }
-	
-
-	oldPos = new glm::vec3[amount];
-	memcpy(oldPos, entityPos->data(), amount * sizeof(glm::vec3));
-
-	entityPos_mutex.unlock();
-
-    // configure instanced array
-	
-    buffer;
-    glGenBuffers(1, &buffer);
-    glBindBuffer(GL_ARRAY_BUFFER, buffer);
-    glBufferData(GL_ARRAY_BUFFER, amount * sizeof(glm::mat4), &modelMatrices[0], GL_STATIC_DRAW);
-	unsigned int VAO = model_VAO->GetVAO();
-	glBindVertexArray(VAO);
-
-	glEnableVertexAttribArray(1);
-	glVertexAttribPointer(1, 4, GL_FLOAT, GL_FALSE, sizeof(glm::mat4), (void*)0);
-	glEnableVertexAttribArray(2);
-	glVertexAttribPointer(2, 4, GL_FLOAT, GL_FALSE, sizeof(glm::mat4), (void*)(sizeof(glm::vec4)));
-	glEnableVertexAttribArray(3);
-	glVertexAttribPointer(3, 4, GL_FLOAT, GL_FALSE, sizeof(glm::mat4), (void*)(2 * sizeof(glm::vec4)));
-	glEnableVertexAttribArray(4);
-	glVertexAttribPointer(4, 4, GL_FLOAT, GL_FALSE, sizeof(glm::mat4), (void*)(3 * sizeof(glm::vec4)));
-
-	glVertexAttribDivisor(1, 1);
-	glVertexAttribDivisor(2, 1);
-	glVertexAttribDivisor(3, 1);
-	glVertexAttribDivisor(4, 1);
-
-	glBindVertexArray(0);
-
+	command.type = CMD_WALKERS;
+	command.count = count;
+	command.pos = glm::vec2(position.x, position.z);
+	command.radius = radius;
+	ecs_send(ecs, command);
 }
 
 /*
@@ -484,68 +438,6 @@ void Game::setupUI()
 	seedUI = chunkInstanciator->getCurrentSeed();
 }
 
-
-//CLANKER CODE
-void interpolatePositions(const glm::vec3* oldPos, 
-	const glm::vec3* newPos, 
-	std::vector<glm::vec3>& interpolatedPos, 
-	float alpha,
-	int amount) {
-	// Ensure vectors have the same size
-	// if (!oldPos || !newPos || oldPos->size() != newPos->size()) return;
-
-	// Resize output vector
-	interpolatedPos.resize(amount);
-
-	// Perform interpolation
-	for (size_t i = 0; i < amount; i++) {
-		interpolatedPos[i] = glm::mix((oldPos)[i], (newPos)[i], alpha);
-	}
-}
-
-void Game::manageVaoEntity()
-{
-	std::vector<glm::mat4> usedModelMatrices(amount);
-	entityPos_mutex.lock();
-	glm::vec3 *newPos = (glm::vec3*)entityPos->data();
-
-	// float alpha = (currentTime - lastTickTime) / tickInterval;
-
-	std::vector<glm::vec3> interpolatedPos;
-	interpolatePositions(oldPos, newPos, interpolatedPos, 0.5f, amount);
-	memcpy(oldPos, newPos, amount * sizeof(glm::vec3));
-
-	for (unsigned int i = 0; i < amount; i++) {
-		glm::mat4 model = glm::mat4(1.0f);
-		glm::vec3 pos = interpolatedPos[i];
-
-		model = glm::translate(model, glm::vec3(pos.x +0.5f, pos.z, pos.y + 0.5f));
-		modelMatrices[i] = model;
-	}
-	entityPos_mutex.unlock();
-
-	unsigned int VAO = model_VAO->GetVAO();
-	
-	glBindBuffer(GL_ARRAY_BUFFER, buffer);
-    glBufferData(GL_ARRAY_BUFFER, amount * sizeof(glm::mat4), &modelMatrices[0], GL_STATIC_DRAW);
-	
-	glBindVertexArray(VAO);
-	// set attribute pointers for matrix (4 times vec4)
-	glEnableVertexAttribArray(1);
-	glVertexAttribPointer(1, 4, GL_FLOAT, GL_FALSE, sizeof(glm::mat4), (void*)0);
-	glEnableVertexAttribArray(2);
-	glVertexAttribPointer(2, 4, GL_FLOAT, GL_FALSE, sizeof(glm::mat4), (void*)(sizeof(glm::vec4)));
-	glEnableVertexAttribArray(3);
-	glVertexAttribPointer(3, 4, GL_FLOAT, GL_FALSE, sizeof(glm::mat4), (void*)(2 * sizeof(glm::vec4)));
-	glEnableVertexAttribArray(4);
-	glVertexAttribPointer(4, 4, GL_FLOAT, GL_FALSE, sizeof(glm::mat4), (void*)(3 * sizeof(glm::vec4)));
-
-	glVertexAttribDivisor(1, 1);
-	glVertexAttribDivisor(2, 1);
-	glVertexAttribDivisor(3, 1);
-	glVertexAttribDivisor(4, 1);
-
-}
 
 void Game::manageVAO()
 {
@@ -701,7 +593,7 @@ void Game::manageUI()
 	const glm::vec3 cameraPosition = camera->GetPosition(player->GetPosition());
 	ImGui::Text("Camera Position: (%.2f, %.2f, %.2f)", cameraPosition.x, cameraPosition.y, cameraPosition.z);
 	ImGui::Text("Seed: %ld", chunkInstanciator->getCurrentSeed());
-	ImGui::Text("Entities: %d", amount);
+	ImGui::Text("Entities: %d", entityRenderer->snapshot.count);
 	ImGui::Text("VAOs: %d", vao_counter);
 
 	if (ImGui::CollapsingHeader("Actions"))
@@ -738,6 +630,20 @@ void Game::manageUI()
 			modelGroundOffsetDirty = true;
 	}
 
+	if (ImGui::CollapsingHeader("Entities"))
+	{
+		ImGui::DragInt("Count", &spawnCount, 1, 1, 1000);
+		if (ImGui::Button("Spawn"))
+			spawnWalkers(spawnCount, 40);
+		ImGui::SameLine();
+		if (ImGui::Button("Remove all"))
+		{
+			t_command command = t_command();
+			command.type = CMD_CLEAR;
+			ecs_send(ecs, command);
+		}
+	}
+
 	player->DrawUI();
 	camera->DrawUI();
 
@@ -750,6 +656,7 @@ void Game::manageUI()
 		ImGui::Text("Space / Left Control: Zoom in / out (normal cursor); move up / down (free camera)");
 		ImGui::Text("Left Shift: Sprint");
 		ImGui::Text("E: Trigger explosion");
+		ImGui::Text("B: Throw a bomb");
 		ImGui::Text("Left ALT: Toggle free mouse");
 	}
 

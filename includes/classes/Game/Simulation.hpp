@@ -6,9 +6,11 @@
 #include <classes/Game/Player.hpp>
 #include <classes/World/ChunkInstanciator.hpp>
 #include <classes/ECS/ECS.hpp>
+#include <classes/ECS/Terrain.hpp>
 
 #include <deque>
 #include <functional>
+#include <memory>
 #include <mutex>
 #include <thread>
 #include <vector>
@@ -20,11 +22,11 @@ The headless program and the tests are built on it.
 	Simulation sim(params);
 	sim.waitForChunks();                    the world around the player is generated
 	sim.walk(Simulation::RIGHT, 60);        the player holds D for 60 frames
-	sim.entityPositions();                  where the entities are now
+	sim.entityPositions();                  where the walkers are now
 
 Positions are on the ground: the x and z of the world.
-A frame is one input sent to the player. The ECS gets one cycle every
-run.fps / ecs.ticks_per_second frames, like in the game, unless startEcsThread()
+A frame is one input sent to the player. The ECS gets one tick every
+run.fps / ECS_TICK_RATE frames, like in the game, unless startEcsThread()
 made it run alone at its own speed.
 
 By default frame() waits for the chunk thread each time the player enters a new chunk,
@@ -52,11 +54,14 @@ public:
 	/* --- acting */
 	void	frame(const Input &input = Input());
 	void	frames(int count, const Input &input = Input());
+	/* the player holds a direction key, with sprint or not */
 	void	walk(Direction direction, int frames, bool sprint = false);
+	/* the keys E (explosion around the player) and B (throws a bomb the way it walks) */
 	void	explode();
+	void	throwBomb();
 	void	teleportPlayer(glm::vec2 position);
-	/* runs ECS cycles now, without frames */
-	void	ecsCycles(int count);
+	/* runs ECS ticks now, without frames */
+	void	ecsTicks(int count);
 	/* changes a block of the loaded world: 0 for nothing, or a block type like STONE.
 	   A chunk made again (after the player went far away) loses the change. */
 	bool	setBlock(int x, int z, u_char type);
@@ -70,8 +75,9 @@ public:
 
 	/* --- looking */
 	glm::vec2				playerPosition();
-	std::vector<glm::vec2>	entityPositions();
-	int						entityCount();
+	/* entities drawn with this model (MODEL_WALKER, MODEL_BOMB, MODEL_BLAST), by id */
+	std::vector<glm::vec2>	entityPositions(int model = MODEL_WALKER);
+	int						entityCount(int model = MODEL_WALKER);
 	bool					isBlock(int x, int z);
 	int						loadedChunks();
 	long					seed();
@@ -86,13 +92,18 @@ public:
 	void	takeMeshes(const std::function<void(const info_VAO &)> &added,
 				const std::function<void(const vao_delete_operation &)> &removed);
 
-	/* --- the parts, for what the methods above do not cover */
+	/* --- the parts, for what the methods above do not cover.
+	   Touch ecs() directly only while the ECS thread is not running. */
 	ChunkInstanciator	&chunks();
 	Player				&player();
-	ECS					&ecs();
+	t_ecs				&ecs();
 
-	/* entities.count at random around player.start, then one per entity line; same seed, same places */
-	static int	spawnEntities(ECS &ecs, const Params &params, long seed);
+	/*
+	The walkers of the parameters: entities.count at random around player.start,
+	then one per entity line. Same seed, same places.
+	Only before the ECS thread starts.
+	*/
+	static void	spawnEntities(t_ecs *ecs, const Params &params, long seed);
 
 private:
 	bool		chunksReady();
@@ -110,13 +121,13 @@ private:
 	std::mutex							_stopMutex;
 	bool								_breakBlock = false;
 	int									_displayDistance = 0;
-	std::vector<unsigned char>			*_entityPos = NULL;
-	std::mutex							_entityPosMutex;
 
 	Camera								_camera;
 	Player								_player;
 	ChunkInstanciator					*_chunks = NULL;
-	ECS									*_ecs = NULL;
+	t_chunk_map							_chunkMap;
+	t_ecs								*_ecs = NULL;
+	std::unique_ptr<t_snapshot>			_snapshot;
 	std::thread							_chunkThread;
 	std::thread							_ecsThread;
 

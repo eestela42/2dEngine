@@ -52,16 +52,23 @@ See `includes/classes/Game/Simulation.hpp`. In short:
 | act                                   | look                          |
 |---------------------------------------|-------------------------------|
 | `frames(n)`, `frame(input)`           | `playerPosition()`            |
-| `walk(Simulation::RIGHT, n, sprint)`  | `entityPositions()`           |
-| `teleportPlayer({x, z})`              | `isBlock(x, z)`               |
-| `explode()`                           | `loadedChunks()`              |
-| `setBlock(x, z, STONE)`               | `seed()`, `frameCount()`      |
-| `ecsCycles(n)`                        | `chunks()`, `player()`, `ecs()` |
+| `walk(Simulation::RIGHT, n, sprint)`  | `entityPositions()` (walkers) |
+| `teleportPlayer({x, z})`              | `entityCount(MODEL_BOMB)`     |
+| `explode()`, `throwBomb()`            | `isBlock(x, z)`               |
+| `setBlock(x, z, STONE)`               | `loadedChunks()`, `seed()`    |
+| `ecsTicks(n)`                         | `chunks()`, `player()`, `ecs()` |
 
 Positions are `x z` on the ground. With the default camera, `FORWARD` is -z and `RIGHT` is +x.
-A frame is one input to the player; the ECS gets a cycle every `run.fps / ecs.ticks_per_second`
-frames (3). `frame()` waits for the chunks when the player enters a new chunk, so the result
-never depends on the speed of the chunk thread.
+A frame is one input to the player; the ECS ticks every `run.fps / ECS_TICK_RATE` frames (3).
+`frame()` waits for the chunks when the player enters a new chunk, so the result never depends
+on the speed of the chunk thread.
+
+## Two kinds of tests
+
+- `test_ecs.cpp`: the ECS alone, on a small map made by the test (`t_map`), ticked by hand.
+  Fast and exact: for the rules of one system.
+- the others: a `Simulation`, the real chunks + player + ECS, set up from parameters.
+  For what the game does when things play together.
 
 ## The checks
 

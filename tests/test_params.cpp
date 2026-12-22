@@ -30,15 +30,15 @@ TEST(params_change_only_what_they_name)
 	REQUIRE(params.loadText(
 		"world.seed = 42\n"
 		"player.start = 10 -5\n"
-		"objects.entity_model = object3d/sheep.obj\n", error));
+		"objects.player_model = object3d/sheep.obj\n", error));
 	CHECK_EQ(params.world_seed, 42);
 	CHECK_EQ(params.player_start, glm::vec2(10, -5));
-	CHECK_EQ(params.objects_entity_model, std::string("object3d/sheep.obj"));
+	CHECK_EQ(params.objects_player_model, std::string("object3d/sheep.obj"));
 
 	Params defaults;
 	CHECK_EQ(params.world_render_distance, defaults.world_render_distance);
 	CHECK_EQ(params.entities_count, defaults.entities_count);
-	CHECK_EQ(params.objects_player_model, defaults.objects_player_model);
+	CHECK_EQ(params.objects_model_scale, defaults.objects_model_scale);
 }
 
 TEST(params_accept_comments_spaces_and_commas)

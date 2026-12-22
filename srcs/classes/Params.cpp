@@ -31,21 +31,17 @@ std::vector<Params::Field>	Params::fields()
 			"the player is stopped by the blocks",								0, 0},
 
 		{"entities.count",			INT,		&entities_count,
-			"entities placed at random around player.start",					0, 1000000},
-		{"entities.spread",			FLOAT,		&entities_spread,
-			"they are placed in a square of +- spread blocks around player.start", 0, NO_LIMIT},
+			"walkers placed at random around player.start",						0, 4096},
+		{"entities.radius",			FLOAT,		&entities_radius,
+			"they are placed in a disc of this radius (blocks) around player.start", 0, NO_LIMIT},
 		{"entity",					VEC2_LIST,	&entities_at,
-			"one more entity at x z, the line can be repeated",					-NO_LIMIT, NO_LIMIT},
+			"one more walker at x z, the line can be repeated",					-NO_LIMIT, NO_LIMIT},
 
-		{"ecs.ticks_per_second",	INT,		&ecs_ticks_per_second,
-			"ECS cycles per second",											1, 1000},
 		{"run.fps",					INT,		&run_fps,
-			"frames per second of the headless program and of the tests",		1, 1000},
+			"frames per second of the headless program and of the tests (the ECS runs at 20)", 1, 1000},
 
 		{"objects.player_model",	STRING,		&objects_player_model,
 			"3D object (.obj) drawn for the player",							0, 0},
-		{"objects.entity_model",	STRING,		&objects_entity_model,
-			"3D object (.obj) drawn for the entities",							0, 0},
 		{"objects.model_scale",		FLOAT,		&objects_model_scale,
 			"scale of the player model",										0, NO_LIMIT},
 

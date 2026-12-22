@@ -38,18 +38,16 @@ struct Params
 	float					player_collision_radius = 0.2f;
 	bool					player_collision = true;
 
-	/* entities */
+	/* entities (walkers of the ECS) */
 	int						entities_count = 100;
-	float					entities_spread = 250.0f;
+	float					entities_radius = 60.0f;
 	std::vector<glm::vec2>	entities_at;
 
-	/* ECS and frames */
-	int						ecs_ticks_per_second = 20;
+	/* frames (the ECS runs at ECS_TICK_RATE) */
 	int						run_fps = 60;
 
 	/* 3D objects */
 	std::string				objects_player_model = "object3d/42.obj";
-	std::string				objects_entity_model = "object3d/cube.obj";
 	float					objects_model_scale = 0.10f;
 
 	/* headless program */

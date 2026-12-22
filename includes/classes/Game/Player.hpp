@@ -10,6 +10,7 @@
 #include <interfaces/Interface_Input.hpp>
 
 class AChunk;
+struct s_ecs;
 class Window; /* only a pointer here: the headless build has no Window */
 struct Params;
 
@@ -25,11 +26,13 @@ public:
 	void SendInput(const InputFrame &input) override;
 	void DrawUI();
 	void TriggerExplosion();
+	void DropBomb();
 	glm::vec3 &GetPosition();
 	glm::vec3 GetMovementDirection();
 	std::mutex &GetPositionMutex();
 
 	bool SetupChunks(std::vector<std::vector<AChunk*>> &tabChunks, std::mutex &tabChunks_mutex);
+	void SetupECS(s_ecs *ecs);
 
 
 private:
@@ -56,6 +59,7 @@ private:
 	//THIS IS TEMPORARY AND SHOULD BE PUT IN THE ECS
 	std::vector<std::vector<AChunk*>> *tabChunks = nullptr;
 	std::mutex *tabChunks_mutex = nullptr;
+	s_ecs *ecs = nullptr;
 };
 
 #endif

@@ -31,9 +31,11 @@
 
 #define KEY_SWITCH_CURSOR_MODE	19
 
+#define KEY_BOMB				20
 
 
-#define KEY_LAST				19
+
+#define KEY_LAST				20
 
 
 struct InputFrame {
