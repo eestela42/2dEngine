@@ -52,7 +52,7 @@ int VertexArrayObjectHandler::DrawAllElements(const t_frustum &frustum) {
 	{
 		if (!frustum_sees_box(&frustum, &x.second->bounds))
 			continue;
-		x.second->Bind();
+		glBindVertexArray(x.second->GetVAO());
 		glDrawElements(GL_TRIANGLES, x.second->GetIndicesSize(), GL_UNSIGNED_INT, nullptr);
 		drawn++;
 	}
@@ -67,7 +67,7 @@ int VertexArrayObjectHandler::DrawAllArray(const t_frustum &frustum) {
 	{
 		if (!frustum_sees_box(&frustum, &x.second->bounds))
 			continue;
-		x.second->Bind();
+		glBindVertexArray(x.second->GetVAO());
 		glDrawArrays(GL_POINTS, 0, x.second->GetIndicesSize());
 		drawn++;
 	}

@@ -31,6 +31,7 @@
 #include <classes/ECS/Terrain.hpp>
 #include <classes/Game/EntityRenderer.hpp>
 #include <classes/Game/Frustum.hpp>
+#include <classes/Game/ShadowMap.hpp>
 
 #include <thread>
 
@@ -118,6 +119,8 @@ private :
 	
 	void manageVAO();
 	void draw();
+	void drawShadows(const glm::vec3 &playerPosition, const glm::mat4 &model);
+	glm::mat4 playerModelMatrix(const glm::vec3 &playerPosition);
 
 	void setupECS();
 	void spawnWalkers(int count, float radius);
@@ -138,6 +141,9 @@ private :
 	/* what the camera sees, the rest is not drawn */
 	t_frustum frustum;
 	bool freezeFrustum = false;
+
+	t_sun sun;
+	t_shadow_map shadowMap;
 
 	int fpsCounter = 0;
 

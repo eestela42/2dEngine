@@ -18,7 +18,7 @@ public:
 	void DrawElements();
 	void DrawArray();
 	
-	/* Only what the camera sees. Return how many were drawn. */
+	/* Only what the frustum sees, with the active shader. Return how many were drawn. */
 	int DrawAll(u_int type, const t_frustum &frustum);
 	int DrawAllElements(const t_frustum &frustum);
 	int DrawAllArray(const t_frustum &frustum);

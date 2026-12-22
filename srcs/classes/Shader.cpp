@@ -55,25 +55,30 @@ Shader::Shader(const std::string &folderPath) {
 	CheckCompileErrors(ID, "PROGRAM");
 }
 
+/*
+The text of a shader file. GLSL has no #include, so a line
+	#include "../sun.glsl"
+is replaced here by that file. The path starts from the folder of the file it is written in.
+*/
+std::string Shader::ReadSource(const std::filesystem::path &path) {
+	std::ifstream file(path);
+	std::string code;
+	std::string line;
+
+	if (!file.is_open())
+		std::cout << "ERROR::SHADER::FILE_NOT_SUCCESSFULLY_READ: " << path << std::endl;
+	while (std::getline(file, line)) {
+		const size_t start = line.find('"');
+		if (line.rfind("#include", 0) == 0 && start != std::string::npos)
+			code += ReadSource(path.parent_path() / line.substr(start + 1, line.rfind('"') - start - 1));
+		else
+			code += line + "\n";
+	}
+	return code;
+}
+
 u_int Shader::CompileSingleShader(const char *path, GLenum type, std::string sType) {
-	std::string shaderCode;
-	std::ifstream shaderFile;
-
-	shaderFile.exceptions (std::ifstream::failbit | std::ifstream::badbit);
-
-	try 
-    {
-		shaderFile.open(path);
-		std::stringstream shaderStream;
-		shaderStream << shaderFile.rdbuf();
-		shaderFile.close();
-		shaderCode = shaderStream.str();
-	}
-	catch (std::ifstream::failure& e)
-	{
-		std::cout << "ERROR::SHADER::FILE_NOT_SUCCESSFULLY_READ: " << e.what() << std::endl;
-	}
-
+	const std::string shaderCode = ReadSource(path);
 	const char * cShaderCode = shaderCode.c_str();
 	u_int shader = glCreateShader(type);
 	glShaderSource(shader, 1, &cShaderCode, NULL);
