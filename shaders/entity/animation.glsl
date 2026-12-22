@@ -11,17 +11,15 @@ layout (location = 3) in vec3 aLimb;
 layout (location = 4) in vec4 iPlace;
 layout (location = 5) in vec4 iAnim;
 layout (location = 6) in vec4 iEffect;
-layout (location = 7) in vec4 iPose;
 
 /*
-aLimb   : swing direction, height of the joint, part (1: right arm, 2: left arm, 3: head)
+aLimb   : swing direction, height of the joint (the third one is for the player)
 iPlace  : world position, yaw
 iAnim   : walk phase, swing, scale, tilt
 iEffect : flash color, fade
-iPose   : angles of the right arm, left arm, body (forwards), head (side)
 */
 
-const float SWING_ANGLE = 0.8f;		// LIMB_SWING_ANGLE in PlayerAnimation.hpp
+const float SWING_ANGLE = 0.8f;
 
 vec3 rotateX(vec3 p, float angle)
 {
@@ -44,17 +42,11 @@ vec3 animate(vec3 v, float point)
 	float swing = iAnim.y;
 	vec3 joint = vec3(0.0f, aLimb.y, 0.0f) * point;
 
-	// 1) the limb turns around its joint, the head on the neck
+	// 1) the limb turns around its joint
 	float limbAngle = aLimb.x * sin(phase) * swing * SWING_ANGLE;
-	if (aLimb.z == 1.0f)
-		limbAngle += iPose.x;
-	if (aLimb.z == 2.0f)
-		limbAngle += iPose.y;
 	v = rotateX(v - joint, limbAngle) + joint;
-	if (aLimb.z == 3.0f)
-		v = rotateY(v, iPose.w);
 
-	// 2) the whole body : leans forwards or falls on its back, turns, goes to its place
-	v = rotateX(v * iAnim.z, iPose.z - iAnim.w);
+	// 2) the whole body : falls on its back, turns, goes to its place
+	v = rotateX(v * iAnim.z, -iAnim.w);
 	return rotateY(v, iPlace.w) + vec3(iPlace) * point;
 }

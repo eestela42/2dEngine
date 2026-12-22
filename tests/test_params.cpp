@@ -161,10 +161,10 @@ TEST(params_set_guns_colors_and_the_rest)
 
 	REQUIRE(params.loadText("guns.shotgun.bullets = 12\nlook.fog_color = 0.1, 0.2, 0.3\nsun.shadows = off\n", error));
 	CHECK_EQ(params.guns[GUN_SHOTGUN].bullets, 12);
-	CHECK_EQ(params.guns[GUN_RIFLE].bullets, g_guns[GUN_RIFLE].bullets);
+	CHECK_EQ(params.guns[GUN_RIFLE].bullets, g_guns[GUN_RIFLE].info.bullets);
 	CHECK_NEAR(glm::length(params.look.fog_color - glm::vec3(0.1f, 0.2f, 0.3f)), 0, 1e-6);
 	CHECK(!params.sun.shadows);
-	CHECK_EQ(g_guns[GUN_SHOTGUN].bullets, 8);			// the defaults do not move
+	CHECK_EQ(g_guns[GUN_SHOTGUN].info.bullets, 8);			// the defaults do not move
 }
 
 /* two names for one value, or one name twice: a copy and paste that was not finished */

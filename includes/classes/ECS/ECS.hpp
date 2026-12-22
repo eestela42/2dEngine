@@ -100,6 +100,8 @@ typedef struct s_bomb
 
 #define BULLET_HITS	8			// a bullet is never inside of more entities than this at once
 
+#define BULLET_HEIGHT	0.85f		// in blocks: lower than the walls that stop them
+
 typedef struct s_bullet
 {
 	glm::vec2	v;			// blocks per second. No COMP_VELOCITY : nothing pushes or slows a bullet
@@ -140,6 +142,7 @@ typedef struct s_ecs_settings
 
 typedef struct s_pose
 {
+	float		height;			// above the ground, in blocks
 	glm::vec2	pos;
 	float		yaw;
 	float		phase;
@@ -202,7 +205,7 @@ typedef struct s_shot
 	float		speed;			// blocks per second
 	float		range;			// blocks
 	float		damage;			// of each bullet
-	glm::vec2	muzzle;			// from pos, where the bullets are first drawn
+	glm::vec3	muzzle;			// from pos, y up: where the bullets are first drawn
 	int			pierce;			// entities a bullet goes through, 0 : it stops in the first one
 }	t_shot;
 

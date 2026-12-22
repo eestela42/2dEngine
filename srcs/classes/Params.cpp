@@ -13,7 +13,8 @@
 
 Params::Params()
 {
-	std::copy(g_guns, g_guns + GUN_COUNT, guns);
+	for (int i = 0; i < GUN_COUNT; i++)
+		guns[i] = g_guns[i].info;
 }
 
 /* The same lines for each gun: guns.pistol.damage, guns.rifle.damage... */

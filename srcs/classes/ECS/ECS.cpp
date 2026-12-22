@@ -118,7 +118,9 @@ void	ecs_spawn_bullets(t_ecs *ecs, const t_shot *shot)
 		ecs->rotation[id].yaw = yaw;
 		ecs->render[id].model = MODEL_BULLET;
 		ecs->last_pose[id] = get_pose(ecs, id);
-		ecs->last_pose[id].pos += shot->muzzle;
+		/* it leaves the gun, and is at its own height one tick later */
+		ecs->last_pose[id].pos += glm::vec2(shot->muzzle.x, shot->muzzle.z);
+		ecs->last_pose[id].height = shot->muzzle.y;
 	}
 }
 
@@ -176,7 +178,10 @@ static t_pose	get_pose(const t_ecs *ecs, int id)
 		pose.flash = pulse * 0.8f;
 	}
 	else if (render->model == MODEL_BULLET)
+	{
 		pose.flash = 0.5f;			// glows in the shadows
+		pose.height = BULLET_HEIGHT;
+	}
 	return pose;
 }
 

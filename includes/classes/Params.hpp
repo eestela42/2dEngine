@@ -50,7 +50,7 @@ struct Params
 	float					camera_yaw = 0.0f;
 	float					camera_fov = 45.0f;
 
-	/* the defaults of these are written where they are used: Guns.cpp, ECS.hpp, Sun.hpp, Look.hpp */
+	/* the defaults of these are written where they are used: GunList.cpp, ECS.hpp, Sun.hpp, Look.hpp */
 	t_gun_info				guns[GUN_COUNT];
 	t_ecs_settings			ecs;
 	t_sun					sun;

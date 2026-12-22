@@ -1,9 +1,12 @@
 #include <classes/Game/EntityRenderer.hpp>
+#include <classes/Game/EntityModels.hpp>
+#include <classes/Game/PlayerModel.hpp>
 #include <classes/Game/Surface.hpp>
 
 #include <algorithm>
 #include <cmath>
 #include <cstddef>
+#include <string>
 #include <vector>
 
 static void	attribute(GLuint location, int size, size_t stride, size_t offset, GLuint divisor)
@@ -13,6 +16,7 @@ static void	attribute(GLuint location, int size, size_t stride, size_t offset, G
 	glVertexAttribDivisor(location, divisor);
 }
 
+/* The vertices, alone: for what is drawn once, like the player */
 static void	create_model(t_entity_model *model, const std::vector<t_entity_vertex> &vertices)
 {
 	model->vertex_count = (GLsizei)vertices.size();
@@ -26,7 +30,6 @@ static void	create_model(t_entity_model *model, const std::vector<t_entity_verte
 
 	glGenVertexArrays(1, &model->vao);
 	glGenBuffers(1, &model->vertex_vbo);
-	glGenBuffers(1, &model->instance_vbo);
 	glBindVertexArray(model->vao);
 
 	glBindBuffer(GL_ARRAY_BUFFER, model->vertex_vbo);
@@ -35,12 +38,18 @@ static void	create_model(t_entity_model *model, const std::vector<t_entity_verte
 	attribute(1, 3, sizeof(t_entity_vertex), offsetof(t_entity_vertex, normal), 0);
 	attribute(2, 2, sizeof(t_entity_vertex), offsetof(t_entity_vertex, uv), 0);
 	attribute(3, 3, sizeof(t_entity_vertex), offsetof(t_entity_vertex, limb), 0);
+	glBindVertexArray(0);
+}
 
+/* For what is drawn many times: one t_instance each */
+static void	add_instances(t_entity_model *model)
+{
+	glGenBuffers(1, &model->instance_vbo);
+	glBindVertexArray(model->vao);
 	glBindBuffer(GL_ARRAY_BUFFER, model->instance_vbo);
 	attribute(4, 4, sizeof(t_instance), offsetof(t_instance, place), 1);
 	attribute(5, 4, sizeof(t_instance), offsetof(t_instance, anim), 1);
 	attribute(6, 4, sizeof(t_instance), offsetof(t_instance, effect), 1);
-	attribute(7, 4, sizeof(t_instance), offsetof(t_instance, pose), 1);
 	glBindVertexArray(0);
 }
 
@@ -62,15 +71,21 @@ static GLuint	create_atlas()
 	return texture;
 }
 
-t_entity_renderer	*entity_renderer_create(Shader *shader, Shader *shadow_shader)
+t_entity_renderer	*entity_renderer_create(Shader *shader, Shader *shadow_shader,
+						Shader *player_shader, Shader *player_shadow_shader)
 {
 	t_entity_renderer *renderer = new t_entity_renderer();
 
 	renderer->shader = shader;
 	renderer->shadow_shader = shadow_shader;
+	renderer->player_shader = player_shader;
+	renderer->player_shadow_shader = player_shadow_shader;
 	renderer->atlas = create_atlas();
 	for (int i = 0; i < MODEL_COUNT; i++)
+	{
 		create_model(&renderer->models[i], entity_model(i));
+		add_instances(&renderer->models[i]);
+	}
 	create_model(&renderer->player, player_model());
 	for (int i = 0; i < GUN_COUNT; i++)
 		create_model(&renderer->guns[i], gun_model(i));
@@ -118,13 +133,12 @@ static t_instance	make_instance(int model, const t_pose *a, const t_pose *b, flo
 	const glm::vec3	color = flash_color(model);
 	t_instance		instance;
 
-	instance.place = glm::vec4(pos.x, 0, pos.y, mix_angle(a->yaw, b->yaw, blend));
+	instance.place = glm::vec4(pos.x, glm::mix(a->height, b->height, blend), pos.y, mix_angle(a->yaw, b->yaw, blend));
 	instance.anim.x = mix_angle(a->phase, b->phase, blend);
 	instance.anim.y = glm::mix(a->swing, b->swing, blend);
 	instance.anim.z = glm::mix(a->scale, b->scale, blend);
 	instance.anim.w = glm::mix(a->tilt, b->tilt, blend);
 	instance.effect = glm::vec4(color * glm::mix(a->flash, b->flash, blend), glm::mix(a->fade, b->fade, blend));
-	instance.pose = glm::vec4(0);
 	return instance;
 }
 
@@ -202,36 +216,32 @@ void	entity_renderer_draw_shadows(t_entity_renderer *renderer, t_ecs *ecs,
 	}
 }
 
-static t_instance	body_instance(const t_body *body)
+static void	draw_model(const t_entity_model *model)
 {
-	t_instance instance;
-
-	instance.place = glm::vec4(body->position, body->yaw);
-	instance.anim = glm::vec4(body->phase, body->swing, 1, 0);
-	instance.effect = glm::vec4(0);
-	instance.pose = glm::vec4(body->right_arm, body->left_arm, body->lean, body->head);
-	return instance;
+	glBindVertexArray(model->vao);
+	glDrawArrays(GL_TRIANGLES, 0, model->vertex_count);
+	glBindVertexArray(0);
 }
 
-static void	draw_player(t_entity_renderer *renderer, Shader *shader, const t_body *body,
-				const glm::mat4 &view, const glm::mat4 &proj)
+static void	draw_player(const t_entity_renderer *renderer, Shader *shader, const t_body *body, const glm::mat4 &matrix)
 {
 	shader->Use();
-	shader->Setmat4("view", view);
-	shader->Setmat4("proj", proj);
-	renderer->instances[0] = body_instance(body);
-	draw_instances(renderer, &renderer->player, shader, 1);
+	shader->Setmat4("matrix", matrix);
+	for (int i = 0; i < BONE_COUNT; i++)
+		shader->Setmat4("bones[" + std::to_string(i) + "]", body->bones[i]);
+	shader->SetTexture("entityTexture", renderer->atlas, GL_TEXTURE0);
+	draw_model(&renderer->player);
 	if (body->gun >= 0)
-		draw_instances(renderer, &renderer->guns[body->gun], shader, 1);
+		draw_model(&renderer->guns[body->gun]);
 }
 
 void	entity_renderer_draw_player(t_entity_renderer *renderer, const t_body *body,
 			const glm::mat4 &view, const glm::mat4 &proj)
 {
-	draw_player(renderer, renderer->shader, body, view, proj);
+	draw_player(renderer, renderer->player_shader, body, proj * view);
 }
 
 void	entity_renderer_draw_player_shadow(t_entity_renderer *renderer, const t_body *body, const glm::mat4 &sun_matrix)
 {
-	draw_player(renderer, renderer->shadow_shader, body, glm::mat4(1), sun_matrix);
+	draw_player(renderer, renderer->player_shadow_shader, body, sun_matrix);
 }

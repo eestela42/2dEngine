@@ -6,28 +6,26 @@
 #include <classes/ECS/ECS.hpp>
 #include <classes/Game/Frustum.hpp>
 #include <classes/Game/PlayerAnimation.hpp>
-#include <classes/Game/EntityModels.hpp>
 #include <classes/Shader.hpp>
 
 /*
-Draws every entity with one instanced draw call per model.
-The limbs are moved by shaders/entity/vertex_shader.glsl.
+Draws every entity with one instanced draw call per model: shaders/entity moves their limbs.
+The player is alone and has a real skeleton: shaders/player puts each part on its bone.
 */
 
-/* Per instance data, same order as the shader's locations 4 to 7 */
+/* Per instance data, same order as the shader's locations 4 to 6 */
 typedef struct s_instance
 {
 	glm::vec4	place;		// world x, y, z, yaw
 	glm::vec4	anim;		// walk phase, swing, scale, tilt
 	glm::vec4	effect;		// flash color (rgb) * strength, fade
-	glm::vec4	pose;		// angles: right arm, left arm, body, head
 }	t_instance;
 
 typedef struct s_entity_model
 {
 	GLuint	vao;
 	GLuint	vertex_vbo;
-	GLuint	instance_vbo;
+	GLuint	instance_vbo;	// 0 for the player and its guns
 	GLsizei	vertex_count;
 	float	radius;			// no vertex goes further from the feet, whatever the animation
 }	t_entity_model;
@@ -36,6 +34,8 @@ typedef struct s_entity_renderer
 {
 	Shader			*shader;
 	Shader			*shadow_shader;
+	Shader			*player_shader;
+	Shader			*player_shadow_shader;
 	t_entity_model	models[MODEL_COUNT];
 	t_entity_model	player;
 	t_entity_model	guns[GUN_COUNT];
@@ -45,7 +45,8 @@ typedef struct s_entity_renderer
 	t_instance		instances[ECS_MAX_ENTITIES];
 }	t_entity_renderer;
 
-t_entity_renderer	*entity_renderer_create(Shader *shader, Shader *shadow_shader);
+t_entity_renderer	*entity_renderer_create(Shader *shader, Shader *shadow_shader,
+						Shader *player_shader, Shader *player_shadow_shader);
 void				entity_renderer_free(t_entity_renderer *renderer);
 void				entity_renderer_draw(t_entity_renderer *renderer, t_ecs *ecs,
 						const glm::mat4 &view, const glm::mat4 &proj, const t_frustum *frustum);

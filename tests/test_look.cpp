@@ -5,6 +5,8 @@ The style: the textures made by the program, the shaders that use them, and the 
 #include "framework/look_shaders.hpp"
 
 #include <classes/Game/EntityModels.hpp>
+#include <classes/Game/GunList.hpp>
+#include <classes/Game/PlayerModel.hpp>
 
 using glm::vec2;
 using glm::vec3;
@@ -194,8 +196,7 @@ TEST(look_shapes_are_well_made)
 	check_model("player", player_model(), -0.001f);
 	check_model("walker", entity_model(MODEL_WALKER), -0.001f);
 	check_model("bomb", entity_model(MODEL_BOMB), -0.001f);
-	check_model("bullet", entity_model(MODEL_BULLET), 0.5f);
+	check_model("bullet", entity_model(MODEL_BULLET), -0.1f);
 	for (int gun = 0; gun < GUN_COUNT; gun++)
-		check_model(g_guns[gun].name, gun_model(gun), -1);
-	CHECK_NEAR(entity_model(MODEL_BULLET)[0].pos.y, GUN_HEIGHT, 0.05);
+		check_model(g_guns[gun].info.name, gun_model(gun), -8);
 }

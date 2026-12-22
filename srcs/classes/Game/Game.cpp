@@ -300,7 +300,11 @@ void Game::Loop() {
 	if (model_mesh)
 		drawPlayerObject(playerPosition, view, proj);
 	else
+	{
+		sun_send(&shadows, &sun, entityRenderer->player_shader);
+		look_send(&look, entityRenderer->player_shader, cameraPosition, playerPosition);
 		entity_renderer_draw_player(entityRenderer, &playerBody, view, proj);
+	}
 
 	/* after everything solid: we see through it */
 	updateGas();
@@ -408,7 +412,7 @@ void Game::animatePlayer(const glm::vec3 &playerPosition)
 	playerAnimTime = now;
 	player_anim_update(&playerAnim, playerPosition, player->GetFacingDirection(), player->GetBombsPlaced(), dt);
 	player_anim_guns(&playerAnim, &player->GetGuns(), player->IsAiming(), dt);
-	playerBody = player_anim_body(&playerAnim);
+	player_anim_body(&playerAnim, &playerBody);
 }
 
 /*
@@ -517,10 +521,7 @@ void Game::updateGas()
 	/* the number of shots changed: there was one in this frame */
 	const t_guns &guns = player->GetGuns();
 	if (guns.shots != shotsSeen)
-	{
-		const glm::vec3 direction = player->GetFacingDirection();
-		gas_gunshot(gas, player->GetPosition() + guns_muzzle(&guns, glm::vec2(direction.x, direction.z)), direction);
-	}
+		gas_gunshot(gas, playerBody.muzzle, player->GetFacingDirection());
 	shotsSeen = guns.shots;
 	if (gasSource)
 		gas_source(gas, gasType, gasSourcePosition, gasSize, 15, dt);
@@ -543,7 +544,8 @@ void Game::setupECS()
 	chunkMap.mutex = &chunkInstanciator->getTabChunks_mutex();
 	ecs = ecs_create(terrain_from_chunks(&chunkMap));
 	entityRenderer = entity_renderer_create(shaderHandler->GetShader("entity"),
-		shaderHandler->GetShader("entity_shadow"));
+		shaderHandler->GetShader("entity_shadow"),
+		shaderHandler->GetShader("player"), shaderHandler->GetShader("player_shadow"));
 	player->SetupECS(ecs);
 	/* the ECS thread is not running yet: the entities can be placed directly */
 	spawnCount = std::max(1, params.entities_count);
@@ -740,9 +742,9 @@ void Game::drawGunUI()
 		if (i > 0)
 			ImGui::SameLine();
 		if (i == guns.current)
-			ImGui::Text("[%s]", g_guns[i].name);
+			ImGui::Text("[%s]", guns.info[i].name);
 		else
-			ImGui::TextDisabled(" %s ", g_guns[i].name);
+			ImGui::TextDisabled(" %s ", guns.info[i].name);
 	}
 	/* the bar is the magazine, or the progress of the reload */
 	const float full = guns.reload > 0 ? 1 - guns.reload / gun.reload

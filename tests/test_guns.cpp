@@ -38,7 +38,7 @@ TEST(guns_wheel_goes_around)
 	for (int i = 0; i < GUN_COUNT; i++)
 	{
 		CHECK_EQ(guns.current, i);
-		CHECK_EQ(guns.ammo[i], g_guns[i].magazine);
+		CHECK_EQ(guns.ammo[i], g_guns[i].info.magazine);
 		guns_scroll(&guns, 1);
 	}
 	CHECK_EQ(guns.current, 0);
@@ -54,7 +54,7 @@ TEST(guns_only_automatic_ones_shoot_when_held)
 	{
 		t_guns guns = with_gun(i);
 		const int shots = hold_trigger(&guns, 1, 60);
-		if (g_guns[i].automatic)
+		if (g_guns[i].info.automatic)
 			CHECK_GT(shots, 5);
 		else
 			CHECK_EQ(shots, 1);
@@ -63,7 +63,7 @@ TEST(guns_only_automatic_ones_shoot_when_held)
 
 TEST(guns_fire_rate_does_not_depend_on_the_fps)
 {
-	const int expected = (int)(2 / g_guns[GUN_RIFLE].delay);
+	const int expected = (int)(2 / g_guns[GUN_RIFLE].info.delay);
 
 	for (int fps : {30, 60, 144, 1000})
 	{
@@ -76,7 +76,7 @@ TEST(guns_fire_rate_does_not_depend_on_the_fps)
 
 TEST(guns_empty_magazine_reloads_alone)
 {
-	const t_gun_info	*rifle = &g_guns[GUN_RIFLE];
+	const t_gun_info	*rifle = &g_guns[GUN_RIFLE].info;
 	t_guns				guns = with_gun(GUN_RIFLE);
 	const float			empty = rifle->magazine * rifle->delay;
 
@@ -101,11 +101,11 @@ TEST(guns_reload_by_hand)
 	guns_scroll(&guns, 1);
 	guns_scroll(&guns, -1);
 	CHECK_EQ(guns.reload, 0);
-	CHECK_EQ(guns.ammo[GUN_PISTOL], g_guns[GUN_PISTOL].magazine - 1);
+	CHECK_EQ(guns.ammo[GUN_PISTOL], g_guns[GUN_PISTOL].info.magazine - 1);
 
 	guns_update(&guns, &reload, 0.01f);
-	hold_trigger(&guns, g_guns[GUN_PISTOL].reload + 0.1f, 60);
-	CHECK_EQ(guns.ammo[GUN_PISTOL], g_guns[GUN_PISTOL].magazine);
+	hold_trigger(&guns, g_guns[GUN_PISTOL].info.reload + 0.1f, 60);
+	CHECK_EQ(guns.ammo[GUN_PISTOL], g_guns[GUN_PISTOL].info.magazine);
 }
 
 /* a point of the ground, seen by the camera, is found again from its place on the screen */
@@ -141,7 +141,7 @@ TEST(guns_player_shoots_a_walker)
 		sim.frames(24);
 	}
 	CHECK_EQ(ecs_count(&sim.ecs(), COMP_HEALTH), 0);
-	CHECK_EQ(sim.player().GetGuns().ammo[GUN_PISTOL], g_guns[GUN_PISTOL].magazine - 3);
+	CHECK_EQ(sim.player().GetGuns().ammo[GUN_PISTOL], g_guns[GUN_PISTOL].info.magazine - 3);
 	sim.frames(60);
 	CHECK(!sim.player().IsAiming());
 	CHECK_EQ(sim.entityCount(), 0);
@@ -174,10 +174,43 @@ TEST(guns_wheel_and_reload_keys)
 	sim.frames(20);
 	sim.shootAt(glm::vec2(10, 0));
 	sim.frames(3);
-	CHECK_EQ(sim.entityCount(MODEL_BULLET), g_guns[GUN_SHOTGUN].bullets);
-	CHECK_EQ(sim.player().GetGuns().ammo[GUN_SHOTGUN], g_guns[GUN_SHOTGUN].magazine - 1);
+	CHECK_EQ(sim.entityCount(MODEL_BULLET), g_guns[GUN_SHOTGUN].info.bullets);
+	CHECK_EQ(sim.player().GetGuns().ammo[GUN_SHOTGUN], g_guns[GUN_SHOTGUN].info.magazine - 1);
 	sim.reload();
 	CHECK_GT(sim.player().GetGuns().reload, 0);
 	sim.frames(60 * 3);
-	CHECK_EQ(sim.player().GetGuns().ammo[GUN_SHOTGUN], g_guns[GUN_SHOTGUN].magazine);
+	CHECK_EQ(sim.player().GetGuns().ammo[GUN_SHOTGUN], g_guns[GUN_SHOTGUN].info.magazine);
+}
+
+/* the first image of the bullet is on the muzzle, then it goes down to its own height */
+TEST(guns_bullet_is_drawn_from_the_muzzle)
+{
+	for (int gun = 0; gun < GUN_COUNT; gun++)
+	{
+		Simulation	sim(test_params("open_field.conf"));
+		float		blend;
+
+		REQUIRE(sim.waitForChunks());
+		for (int i = 0; i < gun; i++)
+			sim.nextGun();
+		sim.frames(20);
+		sim.shootAt(sim.playerPosition() + glm::vec2(20, 0));
+		for (int i = 0; i < 6 && sim.entityCount(MODEL_BULLET) == 0; i++)
+			sim.frames(1);				// until the tick that makes it
+		const t_snapshot	*snapshot = ecs_read_snapshot(&sim.ecs(), &blend);
+		const glm::vec3		muzzle = gun_muzzle(gun, glm::vec2(1, 0));
+		int					bullets = 0;
+
+		for (int i = 0; i < snapshot->count; i++)
+		{
+			if (snapshot->model[i] != MODEL_BULLET)
+				continue;
+			bullets++;
+			CHECK_NEAR(snapshot->prev[i].pos.x - sim.playerPosition().x, muzzle.x, 0.01);
+			CHECK_NEAR(snapshot->prev[i].pos.y - sim.playerPosition().y, muzzle.z, 0.01);
+			CHECK_NEAR(snapshot->prev[i].height, muzzle.y, 0.01);
+			CHECK_NEAR(snapshot->curr[i].height, BULLET_HEIGHT, 0.01);
+		}
+		CHECK_EQ(bullets, g_guns[gun].info.bullets);
+	}
 }
