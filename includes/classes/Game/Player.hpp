@@ -6,6 +6,7 @@
 
 #include <glm/glm.hpp>
 
+#include <classes/ECS/Terrain.hpp>
 #include <classes/Game/Camera.hpp>
 #include <interfaces/Interface_Input.hpp>
 
@@ -37,7 +38,7 @@ public:
 
 private:
 	void explodeAtPosition();
-	bool isBlockFilled(int blockX, int blockZ, int blockHeight) const;
+	bool isBlockFilled(int blockX, int blockZ) const;
 	bool findBlockingNormal(
 		const glm::vec3 &center,
 		const glm::vec3 &previousCenter,
@@ -57,8 +58,7 @@ private:
 	bool enableColision = true;
 
 	//THIS IS TEMPORARY AND SHOULD BE PUT IN THE ECS
-	std::vector<std::vector<AChunk*>> *tabChunks = nullptr;
-	std::mutex *tabChunks_mutex = nullptr;
+	t_chunk_map chunks = {};
 	s_ecs *ecs = nullptr;
 };
 

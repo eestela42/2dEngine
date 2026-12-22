@@ -6,8 +6,7 @@
 typedef struct s_system
 {
 	const char	*name;
-	uint32_t	mask;		// components an entity needs
-	void		(*run)(t_ecs *ecs, const int *ids, int count);
+	void		(*run)(t_ecs *ecs);
 }	t_system;
 
 /* in the order they run */

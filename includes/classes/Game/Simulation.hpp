@@ -10,7 +10,6 @@
 
 #include <deque>
 #include <functional>
-#include <memory>
 #include <mutex>
 #include <thread>
 #include <vector>
@@ -109,7 +108,6 @@ private:
 	bool		chunksReady();
 	glm::ivec2	playerChunk();
 	void		dropMeshes();
-	AChunk		*borrowChunk(int x, int z);
 
 	Params								_params;
 
@@ -127,7 +125,6 @@ private:
 	ChunkInstanciator					*_chunks = NULL;
 	t_chunk_map							_chunkMap;
 	t_ecs								*_ecs = NULL;
-	std::unique_ptr<t_snapshot>			_snapshot;
 	std::thread							_chunkThread;
 	std::thread							_ecsThread;
 

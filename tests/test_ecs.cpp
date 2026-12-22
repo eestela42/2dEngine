@@ -14,7 +14,8 @@ The ECS alone, on a small map of its own (no chunks, no Simulation).
 
 typedef struct s_map
 {
-	char	tiles[MAP_HALF * 2][MAP_HALF * 2];
+	char		tiles[MAP_HALF * 2][MAP_HALF * 2];
+	uint32_t	version;
 }	t_map;
 
 static bool	inside(int x, int y)
@@ -29,20 +30,43 @@ static int	map_tile(void *ctx, int x, int y)
 	return ((t_map *)ctx)->tiles[x + MAP_HALF][y + MAP_HALF];
 }
 
-static void	map_break(void *ctx, int x, int y)
-{
-	if (inside(x, y))
-		((t_map *)ctx)->tiles[x + MAP_HALF][y + MAP_HALF] = TILE_EMPTY;
-}
-
 static void	map_set(t_map *map, int x, int y, int tile)
 {
 	map->tiles[x + MAP_HALF][y + MAP_HALF] = (char)tile;
+	map->version++;
+}
+
+static uint32_t	map_version(void *ctx)
+{
+	return ((t_map *)ctx)->version;
+}
+
+/* the sides of the map are on the sides of a chunk */
+static bool	map_load(void *ctx, int chunk_x, int chunk_y, t_tile_rows *solid)
+{
+	if (!inside(chunk_x * TILES_SIZE, chunk_y * TILES_SIZE))
+		return false;
+	for (int x = 0; x < TILES_SIZE; x++)
+	{
+		solid->row[x] = 0;
+		for (int y = 0; y < TILES_SIZE; y++)
+			if (map_tile(ctx, chunk_x * TILES_SIZE + x, chunk_y * TILES_SIZE + y) == TILE_SOLID)
+				solid->row[x] |= 1 << y;
+	}
+	return true;
+}
+
+static void	map_dig(void *ctx, int chunk_x, int chunk_y, const t_tile_rows *tiles)
+{
+	for (int x = 0; x < TILES_SIZE; x++)
+		for (int y = 0; y < TILES_SIZE; y++)
+			if (tiles->row[x] >> y & 1 && inside(chunk_x * TILES_SIZE + x, chunk_y * TILES_SIZE + y))
+				map_set((t_map *)ctx, chunk_x * TILES_SIZE + x, chunk_y * TILES_SIZE + y, TILE_EMPTY);
 }
 
 static t_ecs	*new_ecs(t_map *map)
 {
-	t_terrain	terrain = {map, map_tile, map_break};
+	t_terrain	terrain = {map, map_version, map_load, map_dig};
 
 	memset(map, 0, sizeof(*map));
 	t_ecs *ecs = ecs_create(terrain);
@@ -275,37 +299,76 @@ static void	test_bomb(t_map *map)
 static void	test_commands_and_snapshot(t_map *map)
 {
 	t_ecs		*ecs = new_ecs(map);
-	t_snapshot	*snapshot = new t_snapshot();
+	const t_snapshot	*snapshot = NULL;
+	float		blend;
 	std::thread	thread(ecs_run, ecs);
 
-	t_command walkers = {CMD_WALKERS, 50, glm::vec2(0), glm::vec2(0), 20};
-	CHECK(ecs_send(ecs, walkers));
+	CHECK(ecs_send_walkers(ecs, 50, glm::vec2(0), 20));
 	for (int i = 0; i < 300; i++)
 	{
-		t_command bomb = {CMD_BOMB, 1, glm::vec2(0.5f), glm::vec2(1, 0), 0};
 		if (i % 60 == 0)
-			ecs_send(ecs, bomb);
+			ecs_send_bomb(ecs, glm::vec2(0.5f), glm::vec2(1, 0));
 		ecs_set_player(ecs, glm::vec2(i * 0.01f, 0));
-		float blend = ecs_read_snapshot(ecs, snapshot);
+		snapshot = ecs_read_snapshot(ecs, &blend);
 		CHECK(blend >= 0 && blend <= 1);
 		std::this_thread::sleep_for(std::chrono::milliseconds(1));
 	}
 	CHECK(snapshot->count >= 50);
-	t_command clear = {CMD_CLEAR, 0, glm::vec2(0), glm::vec2(0), 0};
-	ecs_send(ecs, clear);
+	ecs_send_clear(ecs);
 	std::this_thread::sleep_for(std::chrono::milliseconds(150));
-	ecs_read_snapshot(ecs, snapshot);
+	snapshot = ecs_read_snapshot(ecs, &blend);
 	CHECK(snapshot->count == 0);
 	ecs_stop(ecs);
 	thread.join();
 	for (int i = 0; i < ECS_MAX_COMMANDS; i++)
-		CHECK(ecs_send(ecs, walkers));
-	CHECK(!ecs_send(ecs, walkers));
-	delete snapshot;
+		CHECK(ecs_send_walkers(ecs, 1, glm::vec2(0), 1));
+	CHECK(!ecs_send_walkers(ecs, 1, glm::vec2(0), 1));
+	ecs_free(ecs);
+}
+
+/* the ECS keeps a copy of the chunks : it must see what changes after the first ticks */
+static void	test_world_changes(t_map *map)
+{
+	t_ecs *ecs = new_ecs(map);
+	int id = spawn_box(ecs, glm::vec2(0.5f), glm::vec2(2, 0));
+	ticks(ecs, 5);
+	map_set(map, 3, 0, TILE_SOLID);
+	ticks(ecs, 40);
+	CHECK_NEAR(ecs->position[id].x, 3 - 0.35, 0.01);
+	map_set(map, 3, 0, TILE_EMPTY);
+	ecs->velocity[id].v = glm::vec2(2, 0);
+	ticks(ecs, 20);
+	CHECK_NEAR(ecs->position[id].x, 5 - 0.35, 0.01);
+	ecs_free(ecs);
+}
+
+/* a slot must not be given twice */
+static void	test_kill_free_slot(t_map *map)
+{
+	t_ecs *ecs = new_ecs(map);
+	int id = ecs_spawn_walker(ecs, glm::vec2(0.5f));
+	ecs_kill(ecs, id);
+	ticks(ecs, 1);
+	ecs_kill(ecs, id);
+	ticks(ecs, 1);
+	CHECK(ecs_spawn_walker(ecs, glm::vec2(0.5f)) != ecs_spawn_walker(ecs, glm::vec2(5.5f)));
+	CHECK(ecs_count(ecs, COMP_CHASE) == 2);
 	ecs_free(ecs);
 }
 
 /* each test gets a clean map */
+TEST(ecs_world_changes)
+{
+	std::unique_ptr<t_map> map(new t_map());
+	test_world_changes(map.get());
+}
+
+TEST(ecs_kill_free_slot)
+{
+	std::unique_ptr<t_map> map(new t_map());
+	test_kill_free_slot(map.get());
+}
+
 TEST(ecs_spawn_and_kill)
 {
 	std::unique_ptr<t_map> map(new t_map());

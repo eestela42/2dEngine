@@ -5,7 +5,7 @@
 #include <cmath>
 
 Simulation::Simulation(const Params &params)
-	: _params(params), _camera(NULL), _player(NULL, _camera), _snapshot(new t_snapshot())
+	: _params(params), _camera(NULL), _player(NULL, _camera)
 {
 	Chunk2D::stonePercent = params.world_stone_percent;
 	_player.ApplyParams(params);
@@ -137,18 +137,7 @@ void	Simulation::ecsTicks(int count)
 
 bool	Simulation::setBlock(int x, int z, u_char type)
 {
-	AChunk *chunk = borrowChunk(x, z);
-
-	if (!chunk)
-		return false;
-	const glm::ivec2 pos = chunk->getPos();
-	const int localX = x - pos.x * (int)AChunk::sizeX;
-	const int localZ = z - pos.y * (int)AChunk::sizeY;
-	chunk->pubChangeBlock(localX, localZ, 0, type);
-	const bool done = chunk->pubBlockType(localX, localZ, 0) == type;
-	std::lock_guard<std::mutex> lock(_chunks->getTabChunks_mutex());
-	chunk->deleter();
-	return done;
+	return chunk_map_set(&_chunkMap, x, z, type);
 }
 
 /* ---------------------------------------------------------------- waiting */
@@ -201,7 +190,7 @@ bool	Simulation::chunksReady()
 			if (row >= (int)tab[column].size())
 				return false;
 			AChunk *chunk = tab[column][row];
-			if (!chunk || chunk->getPos() != pos || !chunk->getIsGenerated())
+			if (!chunk || chunk->getPos() != pos || !chunk->getIsGeneratedMutex())
 				return false;
 		}
 	}
@@ -230,14 +219,15 @@ std::vector<glm::vec2>	Simulation::entityPositions(int model)
 	/* the ECS thread owns the entities: read what it published */
 	if (_ecsThread.joinable())
 	{
-		ecs_read_snapshot(_ecs, _snapshot.get());
-		for (int i = 0; i < _snapshot->count; i++)
-			if (_snapshot->model[i] == model)
-				positions.push_back(_snapshot->curr[i].pos);
+		float				blend;
+		const t_snapshot	*snapshot = ecs_read_snapshot(_ecs, &blend);
+		for (int i = 0; i < snapshot->count; i++)
+			if (snapshot->model[i] == model)
+				positions.push_back(snapshot->curr[i].pos);
 		return positions;
 	}
-	for (int id = 0; id < _ecs->end; id++)
-		if (ecs_has(_ecs, id, COMP_POSITION | COMP_RENDER) && _ecs->render[id].model == model)
+	ECS_EACH(_ecs, id, COMP_POSITION | COMP_RENDER)
+		if (_ecs->render[id].model == model)
 			positions.push_back(_ecs->position[id]);
 	return positions;
 }
@@ -249,15 +239,7 @@ int	Simulation::entityCount(int model)
 
 bool	Simulation::isBlock(int x, int z)
 {
-	AChunk *chunk = borrowChunk(x, z);
-
-	if (!chunk)
-		return false;
-	const glm::ivec2 pos = chunk->getPos();
-	const bool filled = chunk->pubIsFilled(x - pos.x * (int)AChunk::sizeX, z - pos.y * (int)AChunk::sizeY, 0);
-	std::lock_guard<std::mutex> lock(_chunks->getTabChunks_mutex());
-	chunk->deleter();
-	return filled;
+	return chunk_map_get(&_chunkMap, x, z) != AIR;
 }
 
 int	Simulation::loadedChunks()
@@ -284,13 +266,6 @@ int	Simulation::frameCount() const
 const Params	&Simulation::params() const
 {
 	return _params;
-}
-
-/* the chunk holding the block x z, borrowed: give it back with deleter() */
-AChunk	*Simulation::borrowChunk(int x, int z)
-{
-	/* getChunk takes x, z of the world, then the height */
-	return getChunk(_chunks->getTabChunks(), _chunks->getTabChunks_mutex(), glm::vec3(x, z, 0));
 }
 
 /* ---------------------------------------------------------------- meshes */

@@ -4,6 +4,9 @@
 
 #include <cmath>
 #include <thread>
+#include <utility>
+
+static t_pose	get_pose(const t_ecs *ecs, int id);
 
 /*** Life of the ECS ***/
 
@@ -11,9 +14,11 @@ t_ecs	*ecs_create(t_terrain terrain)
 {
 	t_ecs *ecs = new t_ecs();	// () : everything starts at 0
 
-	ecs->terrain = terrain;
+	tiles_init(&ecs->tiles, terrain);
 	ecs->random = 2463534242u;
-	ecs->snapshot.time = std::chrono::steady_clock::now();
+	ecs->write_slot = 0;
+	ecs->ready_slot = 1;
+	ecs->read_slot = 2;
 	return ecs;
 }
 
@@ -37,7 +42,6 @@ int	ecs_spawn(t_ecs *ecs, uint32_t mask, glm::vec2 pos)
 
 	/* the slot may come from a removed entity : reset every component */
 	ecs->mask[id] = mask;
-	ecs->dead[id] = false;
 	ecs->position[id] = pos;
 	ecs->velocity[id] = t_velocity();
 	ecs->rotation[id] = t_rotation();
@@ -48,7 +52,7 @@ int	ecs_spawn(t_ecs *ecs, uint32_t mask, glm::vec2 pos)
 	ecs->lifetime[id] = t_lifetime();
 	ecs->render[id] = t_render();
 	ecs->render[id].scale = 1;
-	ecs->prev_pose[id] = ecs_pose(ecs, id);
+	ecs->last_pose[id] = get_pose(ecs, id);
 	return id;
 }
 
@@ -78,7 +82,7 @@ int	ecs_spawn_walker(t_ecs *ecs, glm::vec2 pos)
 	ecs->health[id].hp = 100;
 	ecs->render[id].model = MODEL_WALKER;
 	ecs->render[id].phase = ecs_random(ecs, 0, 6);
-	ecs->prev_pose[id] = ecs_pose(ecs, id);
+	ecs->last_pose[id] = get_pose(ecs, id);
 	return id;
 }
 
@@ -95,7 +99,7 @@ int	ecs_spawn_bomb(t_ecs *ecs, glm::vec2 pos, glm::vec2 velocity)
 	ecs->bomb[id].fuse = 2;
 	ecs->bomb[id].radius = 3.5f;
 	ecs->render[id].model = MODEL_BOMB;
-	ecs->prev_pose[id] = ecs_pose(ecs, id);
+	ecs->last_pose[id] = get_pose(ecs, id);
 	return id;
 }
 
@@ -110,27 +114,23 @@ int	ecs_spawn_blast(t_ecs *ecs, glm::vec2 pos, float radius)
 	ecs->rotation[id].yaw = ecs_random(ecs, 0, 6);
 	ecs->render[id].model = MODEL_BLAST;
 	ecs->render[id].scale = radius;
-	ecs->prev_pose[id] = ecs_pose(ecs, id);
+	ecs->last_pose[id] = get_pose(ecs, id);
 	return id;
 }
 
 /* The slot is freed at the end of the tick, so ids stay valid inside a system. */
 void	ecs_kill(t_ecs *ecs, int id)
 {
-	ecs->dead[id] = true;
-}
-
-bool	ecs_has(const t_ecs *ecs, int id, uint32_t mask)
-{
-	return !ecs->dead[id] && (ecs->mask[id] & mask) == mask;
+	if (ecs->mask[id])
+		ecs->mask[id] |= COMP_DEAD;
 }
 
 int	ecs_count(const t_ecs *ecs, uint32_t mask)
 {
 	int count = 0;
 
-	for (int id = 0; id < ecs->end; id++)
-		count += ecs_has(ecs, id, mask);
+	ECS_EACH(ecs, id, mask)
+		count++;
 	return count;
 }
 
@@ -144,7 +144,7 @@ float	ecs_random(t_ecs *ecs, float min, float max)
 }
 
 /* Everything the renderer needs to draw an entity right now */
-t_pose	ecs_pose(const t_ecs *ecs, int id)
+static t_pose	get_pose(const t_ecs *ecs, int id)
 {
 	const t_render		*render = &ecs->render[id];
 	const t_lifetime	*lifetime = &ecs->lifetime[id];
@@ -193,8 +193,7 @@ static void	run_command(t_ecs *ecs, const t_command *command)
 		break;
 	case CMD_CLEAR:
 		for (int id = 0; id < ecs->end; id++)
-			if (ecs->mask[id])
-				ecs_kill(ecs, id);
+			ecs_kill(ecs, id);
 		break;
 	}
 }
@@ -216,23 +215,12 @@ static void	read_input(t_ecs *ecs)
 		run_command(ecs, &commands[i]);
 }
 
-static void	run_system(t_ecs *ecs, const t_system *system)
-{
-	int count = 0;
-
-	for (int id = 0; id < ecs->end; id++)
-		if (ecs_has(ecs, id, system->mask))
-			ecs->ids[count++] = id;
-	system->run(ecs, ecs->ids, count);
-}
-
 static void	remove_dead(t_ecs *ecs)
 {
 	for (int id = 0; id < ecs->end; id++)
 	{
-		if (!ecs->dead[id])
+		if (!(ecs->mask[id] & COMP_DEAD))
 			continue;
-		ecs->dead[id] = false;
 		ecs->mask[id] = 0;
 		ecs->free_ids[ecs->free_count++] = id;
 	}
@@ -240,36 +228,36 @@ static void	remove_dead(t_ecs *ecs)
 
 static void	write_snapshot(t_ecs *ecs)
 {
-	t_snapshot *snapshot = &ecs->snapshot;
+	t_snapshot	*snapshot = &ecs->snapshots[ecs->write_slot];
+	int			count = 0;
 
-	ecs->mutex.lock();
-	snapshot->count = 0;
-	for (int id = 0; id < ecs->end; id++)
+	ECS_EACH(ecs, id, COMP_POSITION | COMP_RENDER)
 	{
-		if (!ecs_has(ecs, id, COMP_POSITION | COMP_RENDER))
-			continue;
-		const int i = snapshot->count++;
-		snapshot->model[i] = ecs->render[id].model;
-		snapshot->prev[i] = ecs->prev_pose[id];
-		snapshot->curr[i] = ecs_pose(ecs, id);
+		const t_pose pose = get_pose(ecs, id);
+		snapshot->model[count] = ecs->render[id].model;
+		snapshot->prev[count] = ecs->last_pose[id];
+		snapshot->curr[count] = pose;
+		ecs->last_pose[id] = pose;
+		count++;
 	}
+	snapshot->count = count;
 	snapshot->time = std::chrono::steady_clock::now();
-	ecs->mutex.unlock();
+
+	std::lock_guard<std::mutex> lock(ecs->mutex);
+	std::swap(ecs->write_slot, ecs->ready_slot);
+	ecs->ready_is_new = true;
 }
 
 void	ecs_tick(t_ecs *ecs)
 {
-	for (int id = 0; id < ecs->end; id++)
-		if (ecs->mask[id])
-			ecs->prev_pose[id] = ecs_pose(ecs, id);
-
 	read_input(ecs);
+	tiles_refresh(&ecs->tiles);
 	for (int i = 0; i < g_system_count; i++)
 	{
 #if PROFILER_ON
 		Profiler::StartTracking(g_systems[i].name);
 #endif
-		run_system(ecs, &g_systems[i]);
+		g_systems[i].run(ecs);
 #if PROFILER_ON
 		Profiler::StopTracking(g_systems[i].name);
 #endif
@@ -309,30 +297,43 @@ void	ecs_set_player(t_ecs *ecs, glm::vec2 pos)
 	ecs->mutex.unlock();
 }
 
-bool	ecs_send(t_ecs *ecs, t_command command)
+static bool	send_command(t_ecs *ecs, t_command command)
 {
-	bool ok;
+	std::lock_guard<std::mutex> lock(ecs->mutex);
 
-	ecs->mutex.lock();
-	ok = ecs->command_count < ECS_MAX_COMMANDS;
-	if (ok)
-		ecs->commands[ecs->command_count++] = command;
-	ecs->mutex.unlock();
-	return ok;
+	if (ecs->command_count == ECS_MAX_COMMANDS)
+		return false;
+	ecs->commands[ecs->command_count++] = command;
+	return true;
 }
 
-float	ecs_read_snapshot(t_ecs *ecs, t_snapshot *out)
+bool	ecs_send_walkers(t_ecs *ecs, int count, glm::vec2 pos, float radius)
 {
-	const t_snapshot *in = &ecs->snapshot;
+	return send_command(ecs, {CMD_WALKERS, count, pos, glm::vec2(0), radius});
+}
 
+bool	ecs_send_bomb(t_ecs *ecs, glm::vec2 pos, glm::vec2 velocity)
+{
+	return send_command(ecs, {CMD_BOMB, 1, pos, velocity, 0});
+}
+
+bool	ecs_send_clear(t_ecs *ecs)
+{
+	return send_command(ecs, {CMD_CLEAR, 0, glm::vec2(0), glm::vec2(0), 0});
+}
+
+const t_snapshot	*ecs_read_snapshot(t_ecs *ecs, float *blend)
+{
 	ecs->mutex.lock();
-	out->count = in->count;
-	out->time = in->time;
-	std::copy(in->model, in->model + in->count, out->model);
-	std::copy(in->prev, in->prev + in->count, out->prev);
-	std::copy(in->curr, in->curr + in->count, out->curr);
+	if (ecs->ready_is_new)
+	{
+		std::swap(ecs->read_slot, ecs->ready_slot);
+		ecs->ready_is_new = false;
+	}
 	ecs->mutex.unlock();
 
-	const std::chrono::duration<float> age = std::chrono::steady_clock::now() - out->time;
-	return glm::clamp(age.count() / ECS_DT, 0.0f, 1.0f);
+	const t_snapshot					*snapshot = &ecs->snapshots[ecs->read_slot];
+	const std::chrono::duration<float>	age = std::chrono::steady_clock::now() - snapshot->time;
+	*blend = glm::clamp(age.count() / ECS_DT, 0.0f, 1.0f);
+	return snapshot;
 }

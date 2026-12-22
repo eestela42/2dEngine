@@ -2,112 +2,46 @@
 
 #include <cmath>
 
-/* Tolerance when a box touches a block, above the float precision at 10 000 blocks */
-#define EPS				0.002f
-#define MAX_STEP		0.4f	// a move is cut in steps smaller than a block
 #define PLAYER_RADIUS	0.3f
 #define UNSTICK_RANGE	8
 #define PUSH_PASSES		4
 
-/*** Terrain helpers ***/
-
-static int	floor_int(float value)
-{
-	return (int)floorf(value);
-}
-
-/* Is one of the blocks under the box of this kind ? */
-static bool	box_touches(const t_terrain *terrain, glm::vec2 pos, float radius, int tile)
-{
-	for (int x = floor_int(pos.x - radius + EPS); x <= floor_int(pos.x + radius - EPS); x++)
-		for (int y = floor_int(pos.y - radius + EPS); y <= floor_int(pos.y + radius - EPS); y++)
-			if (terrain->tile(terrain->ctx, x, y) == tile)
-				return true;
-	return false;
-}
-
-/* An unloaded chunk is a wall : we don't know what is inside. */
-static bool	box_blocked(const t_terrain *terrain, glm::vec2 pos, float radius)
-{
-	return box_touches(terrain, pos, radius, TILE_SOLID)
-		|| box_touches(terrain, pos, radius, TILE_UNLOADED);
-}
-
-/* Move on one axis, stop against the block in front. Returns 1 when blocked. */
-static int	move_axis(const t_terrain *terrain, glm::vec2 *pos, int axis, float delta, float radius)
-{
-	glm::vec2 next = *pos;
-
-	if (delta == 0)
-		return 0;
-	next[axis] += delta;
-	if (!box_blocked(terrain, next, radius))
-	{
-		*pos = next;
-		return 0;
-	}
-	if (delta > 0)
-		(*pos)[axis] = floorf(next[axis] + radius - EPS) - radius;
-	else
-		(*pos)[axis] = floorf(next[axis] - radius + EPS) + 1 + radius;
-	return 1;
-}
-
-/* Axis by axis, so a blocked entity slides along the wall */
-static void	move_box(t_ecs *ecs, int id, glm::vec2 delta, int *hit_x, int *hit_y)
-{
-	const float	radius = ecs->collider[id].radius;
-	glm::vec2	*pos = &ecs->position[id];
-
-	*hit_x = 0;
-	*hit_y = 0;
-	if (box_blocked(&ecs->terrain, *pos, radius))	// its chunk is not loaded
-	{
-		*hit_x = *hit_y = 1;
-		return;
-	}
-	const float	longest = glm::max(fabsf(delta.x), fabsf(delta.y));
-	const int	steps = glm::max(1, (int)ceilf(longest / MAX_STEP));
-	const glm::vec2 step = delta / (float)steps;
-	for (int i = 0; i < steps; i++)
-	{
-		if (!*hit_x)
-			*hit_x = move_axis(&ecs->terrain, pos, 0, step.x, radius);
-		if (!*hit_y)
-			*hit_y = move_axis(&ecs->terrain, pos, 1, step.y, radius);
-	}
-}
-
+/* To [-PI, PI]. The angles are nearly always less than one turn away : no libm call. */
 static float	wrap_angle(float angle)
 {
-	return remainderf(angle, 2 * (float)M_PI);
+	const float turn = 2 * (float)M_PI;
+
+	if (fabsf(angle) > 1.4f * turn)
+		return remainderf(angle, turn);
+	if (angle > turn / 2)
+		return angle - turn;
+	if (angle < -turn / 2)
+		return angle + turn;
+	return angle;
 }
 
-/*** Systems ***/
-
 /* Entities placed in a wall (the chunk was generated after them) go to the nearest hole. */
-static void	sys_unstick(t_ecs *ecs, const int *ids, int count)
+static void	sys_unstick(t_ecs *ecs)
 {
-	for (int i = 0; i < count; i++)
+	ECS_EACH(ecs, id, COMP_POSITION | COMP_COLLIDER)
 	{
-		const int		id = ids[i];
 		const float		radius = ecs->collider[id].radius;
 		const glm::vec2	pos = ecs->position[id];
 		float			best = INFINITY;
 
-		if (!box_touches(&ecs->terrain, pos, radius, TILE_SOLID))
+		if (!(tiles_under_box(&ecs->tiles, pos, radius) & TILE_SOLID))
 			continue;
 		for (int x = -UNSTICK_RANGE; x <= UNSTICK_RANGE; x++)
 		for (int y = -UNSTICK_RANGE; y <= UNSTICK_RANGE; y++)
 		{
-			const glm::vec2 hole = glm::floor(pos) + glm::vec2(x + 0.5f, y + 0.5f);
-			const float dist = glm::length(hole - pos);
-			if (dist >= best || box_blocked(&ecs->terrain, hole, radius))
+			const glm::vec2	hole = glm::floor(pos) + glm::vec2(x + 0.5f, y + 0.5f);
+			const float		dist = glm::length(hole - pos);
+			if (dist >= best || tiles_under_box(&ecs->tiles, hole, radius))
 				continue;
 			best = dist;
 			ecs->position[id] = hole;
 		}
-		ecs->prev_pose[id].pos = ecs->position[id];		// a jump, not a move
+		ecs->last_pose[id].pos = ecs->position[id];		// a jump, not a move
 	}
 }
 
@@ -117,7 +51,7 @@ static void	start_detour(t_ecs *ecs, int id, glm::vec2 dir)
 	t_chase				*chase = &ecs->chase[id];
 	const t_collider	*collider = &ecs->collider[id];
 
-	if (collider->hit_x && collider->hit_y)
+	if (collider->hit.x && collider->hit.y)
 	{
 		/* in a corner : walk back on one axis, random so it can't loop forever */
 		const int axis = ecs_random(ecs, 0, 1) < 0.5f ? 0 : 1;
@@ -126,7 +60,7 @@ static void	start_detour(t_ecs *ecs, int id, glm::vec2 dir)
 		chase->detour_time = ecs_random(ecs, 0.4f, 1.2f);
 		return;
 	}
-	const int side = collider->hit_x ? 1 : 0;	// the free axis
+	const int side = collider->hit.x ? 1 : 0;	// the free axis
 	if (chase->detour_time > 0 || fabsf(dir[side]) >= 0.5f)
 		return;
 	float sign = id % 2 ? 1 : -1;
@@ -137,21 +71,19 @@ static void	start_detour(t_ecs *ecs, int id, glm::vec2 dir)
 	chase->detour_time = 0.4f;
 }
 
-static void	sys_chase(t_ecs *ecs, const int *ids, int count)
+static void	sys_chase(t_ecs *ecs)
 {
-	for (int i = 0; i < count; i++)
+	ECS_EACH(ecs, id, COMP_POSITION | COMP_VELOCITY | COMP_ROTATION | COMP_CHASE)
 	{
-		const int			id = ids[i];
-		t_chase				*chase = &ecs->chase[id];
-		const t_collider	*collider = &ecs->collider[id];
-		const glm::vec2		to_player = ecs->player - ecs->position[id];
-		const float			dist = glm::length(to_player);
-		glm::vec2			dir(0);
+		t_chase			*chase = &ecs->chase[id];
+		const glm::vec2	to_player = ecs->player - ecs->position[id];
+		const float		dist = glm::length(to_player);
+		glm::vec2		dir(0);
 
 		if (dist > 0.001f)
 			dir = to_player / dist;
 
-		if (collider->hit_x || collider->hit_y)
+		if (ecs->collider[id].hit.x || ecs->collider[id].hit.y)
 			start_detour(ecs, id, dir);
 		if (chase->detour_time > 0)
 		{
@@ -167,50 +99,42 @@ static void	sys_chase(t_ecs *ecs, const int *ids, int count)
 	}
 }
 
-static void	sys_move(t_ecs *ecs, const int *ids, int count)
+static void	sys_move(t_ecs *ecs)
 {
-	for (int i = 0; i < count; i++)
+	ECS_EACH(ecs, id, COMP_POSITION | COMP_VELOCITY | COMP_COLLIDER)
 	{
-		const int	id = ids[i];
 		t_velocity	*velocity = &ecs->velocity[id];
 		t_collider	*collider = &ecs->collider[id];
 
 		velocity->v *= glm::max(0.0f, 1 - velocity->drag * ECS_DT);
-		move_box(ecs, id, velocity->v * ECS_DT, &collider->hit_x, &collider->hit_y);
-		if (collider->hit_x)
+		tiles_move_box(&ecs->tiles, &ecs->position[id], velocity->v * ECS_DT, collider->radius, &collider->hit);
+		if (collider->hit.x)
 			velocity->v.x = 0;
-		if (collider->hit_y)
+		if (collider->hit.y)
 			velocity->v.y = 0;
 	}
 }
 
-/*
-Entities are circles between each other.
-A grid of 1 block cells (a hash table of linked lists) avoids testing every pair.
-*/
-#define GRID_SIZE 8192
+/*** Push : entities are circles between each other, the grid avoids testing every pair ***/
 
-typedef struct s_grid
-{
-	int			head[GRID_SIZE];
-	int			next[ECS_MAX_ENTITIES];
-	glm::ivec2	cell[ECS_MAX_ENTITIES];
-}	t_grid;
+#define PUSHED	(COMP_POSITION | COMP_COLLIDER | COMP_PUSH)
 
-static int	grid_slot(glm::ivec2 cell)
+/* Neighbour cells are neighbours in memory. Far cells can share a slot : grid->cell tells. */
+static int	grid_slot(int x, int y)
 {
-	return ((uint32_t)cell.x * 73856093u ^ (uint32_t)cell.y * 19349663u) % GRID_SIZE;
+	return (x & (GRID_SIDE - 1)) * GRID_SIDE + (y & (GRID_SIDE - 1));
 }
 
-static void	grid_fill(t_grid *grid, const t_ecs *ecs, const int *ids, int count)
+static void	grid_fill(t_ecs *ecs)
 {
-	for (int i = 0; i < GRID_SIZE; i++)
+	t_grid *grid = &ecs->grid;
+
+	for (int i = 0; i < GRID_SIDE * GRID_SIDE; i++)
 		grid->head[i] = -1;
-	for (int i = 0; i < count; i++)
+	ECS_EACH(ecs, id, PUSHED)
 	{
-		const int id = ids[i];
-		grid->cell[id] = glm::ivec2(glm::floor(ecs->position[id]));
-		const int slot = grid_slot(grid->cell[id]);
+		grid->cell[id] = glm::ivec2(floor_int(ecs->position[id].x), floor_int(ecs->position[id].y));
+		const int slot = grid_slot(grid->cell[id].x, grid->cell[id].y);
 		grid->next[id] = grid->head[slot];
 		grid->head[slot] = id;
 	}
@@ -239,67 +163,76 @@ static void	stop_toward(t_ecs *ecs, int id, glm::vec2 dir)
 		*v -= dir * speed;
 }
 
-static void	push_pair(t_ecs *ecs, int a, int b)
+/* Moves an entity out of what it touches, as far as the walls let it */
+static void	push_out(t_ecs *ecs, int id, glm::vec2 push)
 {
-	int	hit_x, hit_y;
+	glm::bvec2 hit;
+
+	tiles_move_box(&ecs->tiles, &ecs->position[id], push, ecs->collider[id].radius, &hit);
+}
+
+/* The push functions return true when somebody was pushed */
+static bool	push_pair(t_ecs *ecs, int a, int b)
+{
 	const glm::vec2 push = overlap(ecs->position[a], ecs->position[b],
 		ecs->collider[a].radius + ecs->collider[b].radius, a + b);
 
 	if (push == glm::vec2(0))
-		return;
-	move_box(ecs, a, push * -0.5f, &hit_x, &hit_y);
-	move_box(ecs, b, push * 0.5f, &hit_x, &hit_y);
-	stop_toward(ecs, a, -glm::normalize(push));
-	stop_toward(ecs, b, glm::normalize(push));
+		return false;
+	push_out(ecs, a, push * -0.5f);
+	push_out(ecs, b, push * 0.5f);
+	const glm::vec2 dir = glm::normalize(push);
+	stop_toward(ecs, a, -dir);
+	stop_toward(ecs, b, dir);
+	return true;
 }
 
-static void	sys_push(t_ecs *ecs, const int *ids, int count)
+static bool	push_neighbours(t_ecs *ecs, int a)
 {
-	static t_grid	grid;		// only the ECS thread comes here
-	int				hit_x, hit_y;
+	const t_grid	*grid = &ecs->grid;
+	bool			pushed = false;
 
-	for (int pass = 0; pass < PUSH_PASSES; pass++)
+	for (int y = grid->cell[a].y - 1; y <= grid->cell[a].y + 1; y++)
+	for (int x = grid->cell[a].x - 1; x <= grid->cell[a].x + 1; x++)
 	{
-		grid_fill(&grid, ecs, ids, count);
-		for (int i = 0; i < count; i++)
-		{
-			const int a = ids[i];
-			for (int n = 0; n < 9; n++)
-			{
-				const glm::ivec2 cell = grid.cell[a] + glm::ivec2(n % 3 - 1, n / 3 - 1);
-				for (int b = grid.head[grid_slot(cell)]; b != -1; b = grid.next[b])
-					if (b > a && grid.cell[b] == cell)
-						push_pair(ecs, a, b);
-			}
-		}
+		/* the last ids come first in a slot : after b < a there is nobody left */
+		for (int b = grid->head[grid_slot(x, y)]; b > a; b = grid->next[b])
+			if (grid->cell[b].x == x && grid->cell[b].y == y)
+				pushed |= push_pair(ecs, a, b);
+	}
+	return pushed;
+}
+
+static bool	push_from_player(t_ecs *ecs, int id)
+{
+	const glm::vec2 push = overlap(ecs->player, ecs->position[id],
+		PLAYER_RADIUS + ecs->collider[id].radius, id);
+
+	if (push == glm::vec2(0))
+		return false;
+	push_out(ecs, id, push);
+	stop_toward(ecs, id, glm::normalize(push));
+	return true;
+}
+
+static void	sys_push(t_ecs *ecs)
+{
+	bool pushed = true;
+
+	for (int pass = 0; pushed && pass < PUSH_PASSES; pass++)
+	{
+		pushed = false;
+		grid_fill(ecs);
+		ECS_EACH(ecs, id, PUSHED)
+			pushed |= push_neighbours(ecs, id);
 		/* the player is never pushed, a bomb can be dropped at its feet */
-		for (int i = 0; i < count; i++)
-		{
-			const int id = ids[i];
-			if (ecs_has(ecs, id, COMP_BOMB))
-				continue;
-			const glm::vec2 push = overlap(ecs->player, ecs->position[id],
-				PLAYER_RADIUS + ecs->collider[id].radius, id);
-			if (push == glm::vec2(0))
-				continue;
-			move_box(ecs, id, push, &hit_x, &hit_y);
-			stop_toward(ecs, id, glm::normalize(push));
-		}
+		ECS_EACH(ecs, id, PUSHED)
+			if (!ecs_has(ecs, id, COMP_BOMB))
+				pushed |= push_from_player(ecs, id);
 	}
 }
 
-/* Turn toward the target by the shortest way */
-static void	sys_rotate(t_ecs *ecs, const int *ids, int count)
-{
-	for (int i = 0; i < count; i++)
-	{
-		t_rotation	*rotation = &ecs->rotation[ids[i]];
-		const float	max = rotation->turn_speed * ECS_DT;
-		const float	diff = wrap_angle(rotation->target - rotation->yaw);
-
-		rotation->yaw = wrap_angle(rotation->yaw + glm::clamp(diff, -max, max));
-	}
-}
+/*** Bombs and life ***/
 
 static void	explode(t_ecs *ecs, int bomb)
 {
@@ -308,16 +241,10 @@ static void	explode(t_ecs *ecs, int bomb)
 
 	ecs_kill(ecs, bomb);
 	ecs_spawn_blast(ecs, center, radius);
+	tiles_dig_disc(&ecs->tiles, center, radius);
 
-	for (int x = floor_int(center.x - radius); x <= floor_int(center.x + radius); x++)
-		for (int y = floor_int(center.y - radius); y <= floor_int(center.y + radius); y++)
-			if (glm::length(glm::vec2(x + 0.5f, y + 0.5f) - center) <= radius)
-				ecs->terrain.break_tile(ecs->terrain.ctx, x, y);
-
-	for (int id = 0; id < ecs->end; id++)
+	ECS_EACH(ecs, id, COMP_POSITION | COMP_VELOCITY)
 	{
-		if (!ecs_has(ecs, id, COMP_POSITION | COMP_VELOCITY))
-			continue;
 		const glm::vec2	diff = ecs->position[id] - center;
 		const float		dist = glm::length(diff);
 		if (dist >= radius)
@@ -335,12 +262,10 @@ static void	explode(t_ecs *ecs, int bomb)
 	}
 }
 
-static void	sys_bomb(t_ecs *ecs, const int *ids, int count)
+static void	sys_bomb(t_ecs *ecs)
 {
-	for (int i = 0; i < count; i++)
+	ECS_EACH(ecs, id, COMP_POSITION | COMP_BOMB)
 	{
-		const int id = ids[i];
-
 		ecs->rotation[id].target = ecs->rotation[id].yaw + glm::length(ecs->velocity[id].v) * ECS_DT;
 		ecs->rotation[id].turn_speed = 20;
 		ecs->bomb[id].fuse -= ECS_DT;
@@ -349,13 +274,24 @@ static void	sys_bomb(t_ecs *ecs, const int *ids, int count)
 	}
 }
 
-/* Without hp, an entity loses its brain, falls and disappears */
-static void	sys_health(t_ecs *ecs, const int *ids, int count)
+/* Turn toward the target by the shortest way */
+static void	sys_rotate(t_ecs *ecs)
 {
-	for (int i = 0; i < count; i++)
+	ECS_EACH(ecs, id, COMP_ROTATION)
 	{
-		const int id = ids[i];
+		t_rotation	*rotation = &ecs->rotation[id];
+		const float	max = rotation->turn_speed * ECS_DT;
+		const float	diff = wrap_angle(rotation->target - rotation->yaw);
 
+		rotation->yaw = wrap_angle(rotation->yaw + glm::clamp(diff, -max, max));
+	}
+}
+
+/* Without hp, an entity loses its brain, falls and disappears */
+static void	sys_health(t_ecs *ecs)
+{
+	ECS_EACH(ecs, id, COMP_HEALTH)
+	{
 		if (ecs->health[id].hurt_time > 0)
 			ecs->health[id].hurt_time -= ECS_DT;
 		if (ecs->health[id].hp > 0)
@@ -369,12 +305,12 @@ static void	sys_health(t_ecs *ecs, const int *ids, int count)
 }
 
 /* The legs follow the real speed : a blocked entity does not walk */
-static void	sys_animate(t_ecs *ecs, const int *ids, int count)
+static void	sys_animate(t_ecs *ecs)
 {
-	for (int i = 0; i < count; i++)
+	ECS_EACH(ecs, id, COMP_VELOCITY | COMP_RENDER)
 	{
-		t_render	*render = &ecs->render[ids[i]];
-		const float	speed = glm::length(ecs->velocity[ids[i]].v);
+		t_render	*render = &ecs->render[id];
+		const float	speed = glm::length(ecs->velocity[id].v);
 		const float	swing = glm::min(1.0f, speed / 2.5f);
 
 		render->swing += (swing - render->swing) * glm::min(1.0f, 8 * ECS_DT);
@@ -382,25 +318,25 @@ static void	sys_animate(t_ecs *ecs, const int *ids, int count)
 	}
 }
 
-static void	sys_lifetime(t_ecs *ecs, const int *ids, int count)
+static void	sys_lifetime(t_ecs *ecs)
 {
-	for (int i = 0; i < count; i++)
+	ECS_EACH(ecs, id, COMP_LIFETIME)
 	{
-		ecs->lifetime[ids[i]].left -= ECS_DT;
-		if (ecs->lifetime[ids[i]].left <= 0)
-			ecs_kill(ecs, ids[i]);
+		ecs->lifetime[id].left -= ECS_DT;
+		if (ecs->lifetime[id].left <= 0)
+			ecs_kill(ecs, id);
 	}
 }
 
 const t_system	g_systems[] = {
-	{"unstick",		COMP_POSITION | COMP_COLLIDER,								sys_unstick},
-	{"chase",		COMP_POSITION | COMP_VELOCITY | COMP_ROTATION | COMP_CHASE,	sys_chase},
-	{"move",		COMP_POSITION | COMP_VELOCITY | COMP_COLLIDER,				sys_move},
-	{"push",		COMP_POSITION | COMP_COLLIDER | COMP_PUSH,					sys_push},
-	{"bomb",		COMP_POSITION | COMP_BOMB,									sys_bomb},
-	{"rotate",		COMP_ROTATION,												sys_rotate},
-	{"health",		COMP_HEALTH,												sys_health},
-	{"animate",		COMP_VELOCITY | COMP_RENDER,								sys_animate},
-	{"lifetime",	COMP_LIFETIME,												sys_lifetime},
+	{"unstick",		sys_unstick},
+	{"chase",		sys_chase},
+	{"move",		sys_move},
+	{"push",		sys_push},
+	{"bomb",		sys_bomb},
+	{"rotate",		sys_rotate},
+	{"health",		sys_health},
+	{"animate",		sys_animate},
+	{"lifetime",	sys_lifetime},
 };
 const int		g_system_count = sizeof(g_systems) / sizeof(g_systems[0]);
