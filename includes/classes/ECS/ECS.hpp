@@ -98,11 +98,16 @@ typedef struct s_bomb
 	float	radius;
 }	t_bomb;
 
+#define BULLET_HITS	8			// a bullet is never inside of more entities than this at once
+
 typedef struct s_bullet
 {
 	glm::vec2	v;			// blocks per second. No COMP_VELOCITY : nothing pushes or slows a bullet
 	float		range;		// blocks left
 	float		damage;
+	int			pierce;		// how many entities it can still go through
+	int			hit_count;
+	int			hits[BULLET_HITS];	// the last entities it hit : one is hurt once, even over several ticks
 }	t_bullet;
 
 typedef struct s_lifetime
@@ -186,6 +191,7 @@ typedef struct s_shot
 	float		range;			// blocks
 	float		damage;			// of each bullet
 	glm::vec2	muzzle;			// from pos, where the bullets are first drawn
+	int			pierce;			// entities a bullet goes through, 0 : it stops in the first one
 }	t_shot;
 
 typedef struct s_command

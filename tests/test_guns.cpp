@@ -175,9 +175,9 @@ TEST(guns_wheel_and_reload_keys)
 	sim.shootAt(glm::vec2(10, 0));
 	sim.frames(3);
 	CHECK_EQ(sim.entityCount(MODEL_BULLET), g_guns[GUN_SHOTGUN].bullets);
-	CHECK_EQ(sim.player().GetGuns().ammo[GUN_SHOTGUN], 5);
+	CHECK_EQ(sim.player().GetGuns().ammo[GUN_SHOTGUN], g_guns[GUN_SHOTGUN].magazine - 1);
 	sim.reload();
 	CHECK_GT(sim.player().GetGuns().reload, 0);
 	sim.frames(60 * 3);
-	CHECK_EQ(sim.player().GetGuns().ammo[GUN_SHOTGUN], 6);
+	CHECK_EQ(sim.player().GetGuns().ammo[GUN_SHOTGUN], g_guns[GUN_SHOTGUN].magazine);
 }

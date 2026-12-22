@@ -359,7 +359,7 @@ static void	test_kill_free_slot(t_map *map)
 /* each test gets a clean map */
 static t_shot	shot_to(glm::vec2 pos, glm::vec2 dir)
 {
-	return {pos, dir, 1, 0, 100, 40, 30, glm::vec2(0)};
+	return {pos, dir, 1, 0, 100, 40, 30, glm::vec2(0), 0};
 }
 
 /* 5 blocks per tick : the wall and the walker are both between two ticks */
@@ -390,6 +390,39 @@ static void	test_bullet_hits(t_map *map)
 	ecs_free(ecs);
 }
 
+/* a line of walkers, so close that a bullet is inside of two at once, and over several ticks */
+static void	test_bullet_pierces(t_map *map)
+{
+	const int count = 12;
+
+	for (int pierce : {100, 3})
+		for (float speed : {8.0f, 45.0f, 300.0f})
+		{
+			t_ecs	*ecs = new_ecs(map);
+			t_shot	shot = shot_to(glm::vec2(0.5f), glm::vec2(1, 0));
+			int		walkers[count];
+
+			shot.pierce = pierce;
+			shot.speed = speed;
+			for (int i = 0; i < count; i++)
+			{
+				walkers[i] = ecs_spawn(ecs, COMP_POSITION | COMP_COLLIDER | COMP_HEALTH, glm::vec2(2 + i * 0.5f, 0.6f));
+				ecs->collider[walkers[i]].radius = 0.35f;
+				ecs->health[walkers[i]].hp = 100;
+			}
+			map_set(map, 9, 0, TILE_SOLID);
+			const int hidden = ecs_spawn_walker(ecs, glm::vec2(11, 0.5f));
+			ecs_spawn_bullets(ecs, &shot);
+			ticks(ecs, 30);
+			for (int i = 0; i < count; i++)
+				CHECK_EQ(ecs->health[walkers[i]].hp, i <= pierce ? 70 : 100);	// once each
+			CHECK_EQ(ecs->health[hidden].hp, 100);			// never through a wall
+			CHECK_EQ(ecs->impact_count, pierce > count ? count + 1 : pierce + 1);
+			CHECK_EQ(ecs_count(ecs, COMP_BULLET), 0);
+			ecs_free(ecs);
+		}
+}
+
 static void	test_bullet_stops(t_map *map)
 {
 	const glm::vec2	ways[] = {{1, 0}, {-1, 0}, {0, 1}, {0, -1}, {0.6f, 0.8f}, {-0.8f, -0.6f}};
@@ -415,7 +448,7 @@ static void	test_bullet_stops(t_map *map)
 
 	/* nothing on the way : it ends at its range */
 	t_ecs			*ecs = new_ecs(map);
-	const t_shot	shot = {glm::vec2(0.5f), glm::vec2(1, 0), 8, 0.1f, 100, 12, 30, glm::vec2(0)};
+	const t_shot	shot = {glm::vec2(0.5f), glm::vec2(1, 0), 8, 0.1f, 100, 12, 30, glm::vec2(0), 0};
 	ecs_spawn_bullets(ecs, &shot);
 	ticks(ecs, 3);
 	CHECK_EQ(ecs_count(ecs, COMP_BULLET), 8);
@@ -513,4 +546,10 @@ TEST(ecs_bullet_stops_at_walls_and_range)
 {
 	std::unique_ptr<t_map> map(new t_map());
 	test_bullet_stops(map.get());
+}
+
+TEST(ecs_bullet_goes_through_walkers)
+{
+	std::unique_ptr<t_map> map(new t_map());
+	test_bullet_pierces(map.get());
 }

@@ -114,6 +114,7 @@ void	ecs_spawn_bullets(t_ecs *ecs, const t_shot *shot)
 		ecs->bullet[id].v = shot->speed * glm::vec2(sinf(yaw), cosf(yaw));
 		ecs->bullet[id].range = shot->range;
 		ecs->bullet[id].damage = shot->damage;
+		ecs->bullet[id].pierce = shot->pierce;
 		ecs->rotation[id].yaw = yaw;
 		ecs->render[id].model = MODEL_BULLET;
 		ecs->last_pose[id] = get_pose(ecs, id);

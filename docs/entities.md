@@ -25,8 +25,9 @@ Put under the player by `ecs_send_bomb`. A bomb has no velocity and no collider,
 ## Bullets
 
 A bullet crosses several blocks in one tick, so its whole way is checked, not only where it ends:
-`tiles_ray` finds the first wall, `first_target` the first entity before it. A bullet that hit something
-stays one more tick, so it is drawn up to the point where it hit.
+`tiles_ray` finds the first wall, then `first_target` finds the entities before it, one after the other.
+A bullet goes through `pierce` entities, and hurts each of them once. A wall always stops it.
+A bullet that stopped stays one more tick, so it is drawn up to the point where it hit.
 
 ## From the ECS to the screen
 

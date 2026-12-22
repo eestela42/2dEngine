@@ -3,11 +3,11 @@
 #include <algorithm>
 
 const t_gun_info	g_guns[GUN_COUNT] = {
-	/*			magazine	reload	delay	automatic	2 hands	length	bullets	spread	damage	speed	range */
-	{"Pistol",	12,			1.1f,	0.22f,	false,		false,	0.8f,	1,		0.02f,	34,		45,		35},
-	{"Rifle",	30,			1.8f,	0.09f,	true,		true,	1.1f,	1,		0.05f,	20,		60,		45},
-	{"Shotgun",	6,			2.2f,	0.75f,	false,		true,	1.05f,	8,		0.16f,	16,		45,		16},
-	{"Sniper",	5,			2.6f,	1.1f,	false,		true,	1.3f,	1,		0,		150,	120,	100},
+	/*			magazine	reload	delay	automatic	2 hands	length	bullets	spread	damage	speed	range	pierce */
+	{"Pistol",	15,			0.9f,	0.12f,	false,		false,	0.8f,	1,		0.02f,	34,		60,		35,		100},
+	{"Rifle",	45,			1.5f,	0.05f,	true,		true,	1.1f,	1,		0.05f,	20,		80,		45,		100},
+	{"Shotgun",	8,			1.8f,	0.35f,	false,		true,	1.05f,	8,		0.16f,	16,		60,		16,		100},
+	{"Sniper",	6,			2.0f,	0.5f,	false,		true,	1.3f,	1,		0,		150,	150,	100,	100},
 };
 
 void	guns_init(t_guns *guns)
@@ -77,7 +77,7 @@ t_shot	guns_shot(const t_guns *guns, glm::vec2 position, glm::vec2 direction)
 	const glm::vec3		muzzle = guns_muzzle(guns, direction);
 
 	return {position, direction, gun->bullets, gun->spread, gun->speed, gun->range, gun->damage,
-		glm::vec2(muzzle.x, muzzle.z)};
+		glm::vec2(muzzle.x, muzzle.z), gun->pierce};
 }
 
 bool	aim_point(const glm::mat4 &camera_matrix, glm::vec2 mouse, float height, glm::vec3 *point)

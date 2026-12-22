@@ -37,6 +37,7 @@ typedef struct s_gun_info
 	float		damage;			// of each bullet. A walker has 100 hp
 	float		speed;			// blocks per second
 	float		range;			// blocks
+	int			pierce;			// enemies a bullet goes through, 0: it stops in the first one
 }	t_gun_info;
 
 extern const t_gun_info	g_guns[GUN_COUNT];

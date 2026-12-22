@@ -276,15 +276,27 @@ static void	sys_bomb(t_ecs *ecs)
 #define BULLET_RADIUS	0.1f
 #define TARGET			(COMP_POSITION | COMP_COLLIDER | COMP_HEALTH)
 
-/* The first entity on the way, -1 if there is none. distance becomes how far it is. */
-static int	first_target(const t_ecs *ecs, glm::vec2 from, glm::vec2 dir, float *distance)
+static bool	was_hit(const t_bullet *bullet, int id)
+{
+	for (int i = 0; i < BULLET_HITS && i < bullet->hit_count; i++)
+		if (bullet->hits[i] == id)
+			return true;
+	return false;
+}
+
+/*
+The first entity on the way that this bullet did not hit yet, -1 if there is none.
+It is searched from after to distance, and distance becomes how far it is.
+*/
+static int	first_target(const t_ecs *ecs, const t_bullet *bullet, glm::vec2 from, glm::vec2 dir,
+				float after, float *distance)
 {
 	int target = -1;
 
 	ECS_EACH(ecs, id, TARGET)
 	{
-		const glm::vec2	to = ecs->position[id] - from;
 		/* the center of the entity, seen from the bullet: how far forward, and how far on the side */
+		const glm::vec2	to = ecs->position[id] - from;
 		const float		along = glm::dot(to, dir);
 		const float		side = to.x * dir.y - to.y * dir.x;
 		const float		radius = ecs->collider[id].radius + BULLET_RADIUS;
@@ -293,12 +305,23 @@ static int	first_target(const t_ecs *ecs, glm::vec2 from, glm::vec2 dir, float *
 			continue;
 		/* where the line enters the circle */
 		const float entry = glm::max(0.0f, along - sqrtf(radius * radius - side * side));
-		if (entry >= *distance || (along < 0 && glm::length(to) >= radius))
+		if (entry < after || entry >= *distance || (along < 0 && glm::length(to) >= radius) || was_hit(bullet, id))
 			continue;
 		*distance = entry;
 		target = id;
 	}
 	return target;
+}
+
+static void	hit_target(t_ecs *ecs, t_bullet *bullet, int target, glm::vec2 pos, glm::vec2 dir)
+{
+	bullet->hits[bullet->hit_count++ % BULLET_HITS] = target;
+	ecs->impacts[ecs->impact_count++ % ECS_MAX_IMPACTS] = {pos, false};
+	ecs->health[target].hp -= bullet->damage;
+	ecs->health[target].hurt_time = 0.15f;
+	/* a small push, stronger with a bigger gun */
+	if (ecs_has(ecs, target, COMP_VELOCITY))
+		ecs->velocity[target].v += dir * bullet->damage * 0.08f;
 }
 
 /* All the way of the tick is checked : a fast bullet does not jump over anything */
@@ -315,25 +338,32 @@ static void	sys_bullet(t_ecs *ecs)
 		}
 		const float		speed = glm::length(bullet->v);
 		const glm::vec2	dir = bullet->v / speed;
+		const glm::vec2	from = ecs->position[id];
 		const float		way = glm::min(speed * ECS_DT, bullet->range);
-		float			distance = tiles_ray(&ecs->tiles, ecs->position[id], dir, way);
-		/* the wall first: only an entity in front of it can still be hit */
-		const bool		wall = distance < way;
-		const int		target = first_target(ecs, ecs->position[id], dir, &distance);
+		/* the wall first: only the entities in front of it can still be hit */
+		float			end = tiles_ray(&ecs->tiles, from, dir, way);
+		const bool		wall = end < way;
+		float			last = 0;			// where the last hit was: hits only remembers a few of them
+		bool			stopped = false;
 
-		ecs->position[id] += dir * distance;
-		bullet->range -= way;
-		if (!wall && target < 0)
-			continue;
-		bullet->range = 0;
-		ecs->impacts[ecs->impact_count++ % ECS_MAX_IMPACTS] = {ecs->position[id], target < 0};
-		if (target < 0)
-			continue;
-		ecs->health[target].hp -= bullet->damage;
-		ecs->health[target].hurt_time = 0.15f;
-		if (ecs_has(ecs, target, COMP_VELOCITY))
-			/* a small push, stronger with a bigger gun */
-			ecs->velocity[target].v += dir * bullet->damage * 0.08f;
+		/* from the closest to the furthest, until one stops it */
+		while (!stopped)
+		{
+			float		distance = end;
+			const int	target = first_target(ecs, bullet, from, dir, last, &distance);
+
+			if (target < 0)
+				break;
+			hit_target(ecs, bullet, target, from + dir * distance, dir);
+			last = distance;
+			stopped = bullet->pierce-- <= 0;
+			if (stopped)
+				end = distance;
+		}
+		ecs->position[id] = from + dir * end;
+		bullet->range = wall || stopped ? 0 : bullet->range - way;
+		if (wall && !stopped)
+			ecs->impacts[ecs->impact_count++ % ECS_MAX_IMPACTS] = {ecs->position[id], true};
 	}
 }
 
