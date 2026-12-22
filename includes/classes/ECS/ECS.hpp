@@ -46,7 +46,6 @@ enum e_component
 	COMP_CHASE		= 1 << 5,
 	COMP_HEALTH		= 1 << 6,
 	COMP_BOMB		= 1 << 7,
-	COMP_LIFETIME	= 1 << 8,	// removed when the timer ends
 	COMP_RENDER		= 1 << 9,
 	COMP_BULLET		= 1 << 11,
 	COMP_DEAD		= 1 << 10	// set by ecs_kill, removed at the end of the tick
@@ -92,6 +91,9 @@ typedef struct s_health
 {
 	float	hp;
 	float	hurt_time;		// > 0 : flashes red
+	/* what the last hit does to the body if it kills, see t_death */
+	float	up;
+	float	hit;
 }	t_health;
 
 typedef struct s_bomb
@@ -113,12 +115,6 @@ typedef struct s_bullet
 	int			hit_count;
 	int			hits[BULLET_HITS];	// the last entities it hit : one is hurt once, even over several ticks
 }	t_bullet;
-
-typedef struct s_lifetime
-{
-	float	left;
-	float	total;
-}	t_lifetime;
 
 typedef struct s_render
 {
@@ -150,9 +146,7 @@ typedef struct s_pose
 	float		phase;
 	float		swing;
 	float		scale;
-	float		tilt;		// falling body, radians
 	float		flash;		// 0..1
-	float		fade;		// 0 = visible, 1 = dissolved
 }	t_pose;
 
 /* A bomb that blew up, for the smoke and the sounds */
@@ -162,7 +156,22 @@ typedef struct s_explosion
 {
 	glm::vec2	pos;
 	t_blast		blast;
+	float		push;			// blocks per second, at its center
 }	t_explosion;
+
+/* A walker that just died: its body is not an entity any more, see Ragdoll.hpp */
+#define ECS_MAX_DEATHS		512
+
+typedef struct s_death
+{
+	glm::vec2	pos;
+	float		yaw;
+	float		phase;			// of its walk
+	float		swing;
+	float		scale;
+	glm::vec3	velocity;		// blocks per second, y up
+	float		hit;			// height of the bullet, 0: its whole body was thrown
+}	t_death;
 
 /* A bullet that touched something, for the dust and the sounds */
 #define ECS_MAX_IMPACTS		128
@@ -185,6 +194,8 @@ typedef struct s_snapshot
 	t_explosion								explosions[ECS_MAX_EXPLOSIONS];
 	int										impact_count;		// the same
 	t_impact								impacts[ECS_MAX_IMPACTS];
+	int										death_count;
+	t_death									deaths[ECS_MAX_DEATHS];
 }	t_snapshot;
 
 /*** Orders sent by the main thread ***/
@@ -249,7 +260,6 @@ typedef struct s_ecs
 	t_health	health[ECS_MAX_ENTITIES];
 	t_bomb		bomb[ECS_MAX_ENTITIES];
 	t_bullet	bullet[ECS_MAX_ENTITIES];
-	t_lifetime	lifetime[ECS_MAX_ENTITIES];
 	t_render	render[ECS_MAX_ENTITIES];
 	t_pose		last_pose[ECS_MAX_ENTITIES];	// in the last snapshot
 
@@ -261,6 +271,8 @@ typedef struct s_ecs
 	t_explosion	explosions[ECS_MAX_EXPLOSIONS];
 	int			impact_count;
 	t_impact	impacts[ECS_MAX_IMPACTS];
+	int			death_count;
+	t_death		deaths[ECS_MAX_DEATHS];
 
 	/*** shared with the main thread, behind the mutex ***/
 

@@ -85,6 +85,11 @@ std::vector<Params::Field>	Params::fields()
 		{"bomb.push",				FLOAT,		&ecs.bomb_push,
 			"how strongly it throws the enemies away",							0, 1000},
 
+		{"ragdolls.max",			INT,		&ragdolls.max,
+			"bodies of dead enemies at once, 0: none",							0, RAGDOLL_MAX},
+		{"ragdolls.seconds",		FLOAT,		&ragdolls.seconds,
+			"before a body disappears",											0, 3600},
+
 		{"sun.direction",			FLOAT,		&sun.azimuth,
 			"where it is around us, in degrees",								-360, 360},
 		{"sun.height",				FLOAT,		&sun.elevation,

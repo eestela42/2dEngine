@@ -176,6 +176,7 @@ HEADLESS_SRCS		:= $(shell find $(SRCS_DIR)/classes/World $(SRCS_DIR)/classes/ECS
 						$(SRCS_DIR)/classes/Game/Guns.cpp \
 						$(SRCS_DIR)/classes/Game/Surface.cpp \
 						$(SRCS_DIR)/classes/Game/EntityModels.cpp \
+						$(SRCS_DIR)/classes/Game/Ragdoll.cpp \
 						$(SRCS_DIR)/classes/Game/Parts.cpp \
 						$(SRCS_DIR)/classes/Game/Skeleton.cpp \
 						$(SRCS_DIR)/classes/Game/PlayerModel.cpp \

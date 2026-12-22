@@ -60,6 +60,8 @@ typedef struct s_stance
 	glm::mat4	gun;					// places the gun
 }	t_stance;
 
+/* A bone drawn going down from rest, moved between two points. front: where its +z looks */
+glm::mat4	bone_between(glm::vec3 rest, glm::vec3 start, glm::vec3 end, glm::vec3 front);
 /* Where the shoulder is, once the chest is turned */
 glm::vec3	skeleton_shoulder(const t_stance *stance, int side);
 /* bones: BONE_COUNT. From a point of a part (pixels) to the world (blocks) */

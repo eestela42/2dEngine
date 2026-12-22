@@ -298,8 +298,11 @@ static void	test_bomb(t_map *map)
 	CHECK(map_tile(map, 2, 0) == TILE_EMPTY);
 	CHECK(map_tile(map, 12, 0) == TILE_SOLID);
 	CHECK(!ecs_has(ecs, bomb, COMP_BOMB));
-	CHECK(!ecs_has(ecs, near_id, COMP_HEALTH));			// dying
-	CHECK(ecs_has(ecs, near_id, COMP_LIFETIME));
+	CHECK_EQ(ecs->mask[near_id], 0u);					// gone, only its body is left (Ragdoll.hpp)
+	CHECK_EQ(ecs->death_count, 1);
+	CHECK_EQ(ecs->deaths[0].hit, 0);
+	CHECK_GT(ecs->deaths[0].velocity.x, 1);				// thrown away from the bomb, and up
+	CHECK_GT(ecs->deaths[0].velocity.y, 1);
 	CHECK(ecs_has(ecs, far_id, COMP_HEALTH) && ecs->health[far_id].hp == 100);
 	ticks(ecs, 2 * ECS_TICK_RATE);
 	CHECK(ecs_count(ecs, COMP_BOMB) == 0);				// chain reaction

@@ -233,6 +233,8 @@ static void	sys_push(t_ecs *ecs)
 
 /*** Bombs and life ***/
 
+#define THROW_MAX	9.0f		// blocks per second: how fast a hit can throw a body
+
 static void	dig_blast(t_ecs *ecs, const t_blast *blast, glm::vec2 bomb)
 {
 	const glm::vec2	middle = blast_middle(bomb);
@@ -252,7 +254,7 @@ static void	explode(t_ecs *ecs, int bomb)
 	const float		push = ecs->settings.bomb_push;
 
 	ecs_kill(ecs, bomb);
-	ecs->explosions[ecs->explosion_count++ % ECS_MAX_EXPLOSIONS] = {center, blast};
+	ecs->explosions[ecs->explosion_count++ % ECS_MAX_EXPLOSIONS] = {center, blast, push};
 	dig_blast(ecs, &blast, center);
 
 	ECS_EACH(ecs, id, COMP_POSITION)
@@ -270,6 +272,8 @@ static void	explode(t_ecs *ecs, int bomb)
 			continue;
 		ecs->health[id].hp -= ecs->settings.bomb_damage * power;
 		ecs->health[id].hurt_time = 0.3f;
+		ecs->health[id].up = push * (0.2f + 0.4f * power);
+		ecs->health[id].hit = 0;
 	}
 }
 
@@ -334,9 +338,15 @@ static void	hit_target(t_ecs *ecs, t_bullet *bullet, int target, glm::vec2 pos, 
 	ecs->impacts[ecs->impact_count++ % ECS_MAX_IMPACTS] = {pos, false};
 	ecs->health[target].hp -= bullet->damage;
 	ecs->health[target].hurt_time = 0.15f;
-	/* a small push, stronger with a bigger gun */
-	if (ecs_has(ecs, target, COMP_VELOCITY))
+	ecs->health[target].up = 1.5f;
+	ecs->health[target].hit = BULLET_HEIGHT;
+	if (!ecs_has(ecs, target, COMP_VELOCITY))
+		return;
+	/* a small push, stronger with a bigger gun. The last one throws the body away */
+	if (ecs->health[target].hp > 0)
 		ecs->velocity[target].v += dir * bullet->damage * 0.08f;
+	else
+		ecs->velocity[target].v = dir * (4 + bullet->damage * 0.03f);
 }
 
 /* All the way of the tick is checked : a fast bullet does not jump over anything */
@@ -395,20 +405,24 @@ static void	sys_rotate(t_ecs *ecs)
 	}
 }
 
-/* Without hp, an entity loses its brain, falls and disappears */
+/* Without hp, an entity leaves the ECS. Its body goes on in the main thread (Ragdoll.hpp) */
 static void	sys_health(t_ecs *ecs)
 {
 	ECS_EACH(ecs, id, COMP_HEALTH)
 	{
-		if (ecs->health[id].hurt_time > 0)
+		const t_health	*health = &ecs->health[id];
+		const t_render	*render = &ecs->render[id];
+
+		if (health->hurt_time > 0)
 			ecs->health[id].hurt_time -= ECS_DT;
-		if (ecs->health[id].hp > 0)
+		if (health->hp > 0)
 			continue;
-		ecs->mask[id] &= ~(COMP_HEALTH | COMP_CHASE | COMP_PUSH | COMP_ROTATION);
-		ecs->mask[id] |= COMP_LIFETIME;
-		ecs->health[id].hurt_time = 0;
-		ecs->lifetime[id].left = ecs->lifetime[id].total = 1;
-		ecs->velocity[id].drag = 4;
+		glm::vec2 v = ecs->velocity[id].v;
+		if (glm::length(v) > THROW_MAX)
+			v *= THROW_MAX / glm::length(v);
+		ecs->deaths[ecs->death_count++ % ECS_MAX_DEATHS] = {ecs->position[id], ecs->rotation[id].yaw,
+			render->phase, render->swing, render->scale, glm::vec3(v.x, health->up, v.y), health->hit};
+		ecs_kill(ecs, id);
 	}
 }
 
@@ -426,16 +440,6 @@ static void	sys_animate(t_ecs *ecs)
 	}
 }
 
-static void	sys_lifetime(t_ecs *ecs)
-{
-	ECS_EACH(ecs, id, COMP_LIFETIME)
-	{
-		ecs->lifetime[id].left -= ECS_DT;
-		if (ecs->lifetime[id].left <= 0)
-			ecs_kill(ecs, id);
-	}
-}
-
 const t_system	g_systems[] = {
 	{"unstick",		sys_unstick},
 	{"chase",		sys_chase},
@@ -446,6 +450,5 @@ const t_system	g_systems[] = {
 	{"rotate",		sys_rotate},
 	{"health",		sys_health},
 	{"animate",		sys_animate},
-	{"lifetime",	sys_lifetime},
 };
 const int		g_system_count = sizeof(g_systems) / sizeof(g_systems[0]);

@@ -51,7 +51,6 @@ int	ecs_spawn(t_ecs *ecs, uint32_t mask, glm::vec2 pos)
 	ecs->health[id] = t_health();
 	ecs->bomb[id] = t_bomb();
 	ecs->bullet[id] = t_bullet();
-	ecs->lifetime[id] = t_lifetime();
 	ecs->render[id] = t_render();
 	ecs->render[id].scale = 1;
 	ecs->last_pose[id] = get_pose(ecs, id);
@@ -156,7 +155,6 @@ float	ecs_random(t_ecs *ecs, float min, float max)
 static t_pose	get_pose(const t_ecs *ecs, int id)
 {
 	const t_render		*render = &ecs->render[id];
-	const t_lifetime	*lifetime = &ecs->lifetime[id];
 	t_pose				pose = t_pose();
 
 	pose.pos = ecs->position[id];
@@ -164,14 +162,9 @@ static t_pose	get_pose(const t_ecs *ecs, int id)
 	pose.phase = render->phase;
 	pose.swing = render->swing;
 	pose.scale = render->scale;
-	const float age = lifetime->total > 0 ? 1 - lifetime->left / lifetime->total : 0;
 
 	if (render->model == MODEL_WALKER)
-	{
 		pose.flash = ecs->health[id].hurt_time > 0 ? 1 : 0;
-		pose.tilt = glm::min(age * 2, 1.0f) * (float)M_PI_2;	// falls, then dissolves
-		pose.fade = glm::max(age * 2 - 1, 0.0f);
-	}
 	else if (render->model == MODEL_BOMB)
 	{
 		/* swells and blinks, faster and faster */
@@ -257,6 +250,8 @@ static void	write_snapshot(t_ecs *ecs)
 	std::copy(ecs->explosions, ecs->explosions + ECS_MAX_EXPLOSIONS, snapshot->explosions);
 	snapshot->impact_count = ecs->impact_count;
 	std::copy(ecs->impacts, ecs->impacts + ECS_MAX_IMPACTS, snapshot->impacts);
+	snapshot->death_count = ecs->death_count;
+	std::copy(ecs->deaths, ecs->deaths + ECS_MAX_DEATHS, snapshot->deaths);
 	snapshot->time = std::chrono::steady_clock::now();
 
 	std::lock_guard<std::mutex> lock(ecs->mutex);

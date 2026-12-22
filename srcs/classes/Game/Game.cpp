@@ -167,6 +167,7 @@ Game::~Game() {
 	glDeleteTextures(1, &outTexture);
 
 	entity_renderer_free(entityRenderer);
+	ragdolls_free(ragdolls);
 	shadow_maps_free(&shadows);
 	gas_renderer_free(gasRenderer);
 	gas_free(gas);
@@ -258,6 +259,7 @@ void Game::Loop() {
 	
 	
 	animatePlayer(playerPosition);
+	updateRagdolls();
 
 	manageVAO();
 	drawShadows(playerPosition, proj);
@@ -297,6 +299,9 @@ void Game::Loop() {
 	sun_send(&shadows, &sun, entityRenderer->shader);
 	look_send(&look, entityRenderer->shader, cameraPosition, playerPosition);
 	entity_renderer_draw(entityRenderer, ecs, view, proj, &frustum);
+	sun_send(&shadows, &sun, entityRenderer->ragdoll_shader);
+	look_send(&look, entityRenderer->ragdoll_shader, cameraPosition, playerPosition);
+	entity_renderer_draw_ragdolls(entityRenderer, ragdolls, matrix, &frustum);
 	if (model_mesh)
 		drawPlayerObject(playerPosition, view, proj);
 	else
@@ -416,6 +421,20 @@ void Game::animatePlayer(const glm::vec3 &playerPosition)
 }
 
 /*
+The bodies of the dead walkers fall, with the time since the last frame.
+*/
+void Game::updateRagdolls()
+{
+	const auto	now = std::chrono::steady_clock::now();
+	const float	dt = std::min(0.1f, std::chrono::duration<float>(now - ragdollTime).count());
+	float		blend;
+
+	ragdollTime = now;
+	ragdolls_follow_ecs(ragdolls, ecs_read_snapshot(ecs, &blend));
+	ragdolls_update(ragdolls, dt);
+}
+
+/*
 Turned towards where the player goes, with its lowest point on the ground.
 */
 glm::mat4 Game::playerModelMatrix(const glm::vec3 &playerPosition)
@@ -502,6 +521,7 @@ void Game::drawShadows(const glm::vec3 &playerPosition, const glm::mat4 &proj)
 			entity_renderer_draw_player_shadow(entityRenderer, &playerBody, map.matrix);
 
 		entity_renderer_draw_shadows(entityRenderer, ecs, map.matrix, &map.frustum);
+		entity_renderer_draw_ragdoll_shadows(entityRenderer, ragdolls, map.matrix, &map.frustum);
 	}
 	shadow_map_end();
 }
@@ -545,7 +565,9 @@ void Game::setupECS()
 	ecs = ecs_create(terrain_from_chunks(&chunkMap));
 	entityRenderer = entity_renderer_create(shaderHandler->GetShader("entity"),
 		shaderHandler->GetShader("entity_shadow"),
-		shaderHandler->GetShader("player"), shaderHandler->GetShader("player_shadow"));
+		shaderHandler->GetShader("player"), shaderHandler->GetShader("player_shadow"),
+		shaderHandler->GetShader("ragdoll"), shaderHandler->GetShader("ragdoll_shadow"));
+	ragdolls = ragdolls_create(terrain_from_chunks(&chunkMap), &params.ragdolls);
 	player->SetupECS(ecs);
 	/* the ECS thread is not running yet: the entities can be placed directly */
 	spawnCount = std::max(1, params.entities_count);
@@ -775,6 +797,7 @@ void Game::manageUI()
 	ImGui::Text("Camera Position: (%.2f, %.2f, %.2f)", cameraPosition.x, cameraPosition.y, cameraPosition.z);
 	ImGui::Text("Seed: %ld", chunkInstanciator->getCurrentSeed());
 	ImGui::Text("Entities drawn: %d / %d", entityRenderer->drawn, entityRenderer->total);
+	ImGui::Text("Bodies on the ground: %d", ragdolls->count);
 	ImGui::Text("VAOs drawn: %d / %d", vao_drawn, vao_counter);
 	/* keep drawing what was seen at that moment: move the camera to look at what is culled */
 	ImGui::Checkbox("Freeze culling", &freezeFrustum);

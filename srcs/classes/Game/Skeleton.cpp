@@ -62,14 +62,13 @@ static glm::vec3	middle_joint(glm::vec3 start, glm::vec3 *end, float length, glm
 	return start + direction * distance / 2.0f + across(bend, direction) * out;
 }
 
-/* A bone drawn going down from its joint, now between two points. front: where its +z looks */
-static glm::mat4	bone_between(int bone, glm::vec3 start, glm::vec3 end, glm::vec3 front)
+glm::mat4	bone_between(glm::vec3 rest, glm::vec3 start, glm::vec3 end, glm::vec3 front)
 {
 	const glm::vec3	y = glm::normalize(start - end);
 	const glm::vec3	z = across(front, y);
 	const glm::mat4	rotation(glm::vec4(glm::cross(y, z), 0), glm::vec4(y, 0), glm::vec4(z, 0), glm::vec4(0, 0, 0, 1));
 
-	return move(start) * rotation * move(-g_joints[bone]);
+	return move(start) * rotation * move(-rest);
 }
 
 static glm::mat4	chest_matrix(const t_stance *stance)
@@ -93,8 +92,8 @@ static void	pose_arm(const t_stance *stance, int side, glm::mat4 *bones)
 	glm::vec3		hand = stance->hand[side];
 	const glm::vec3	elbow = middle_joint(shoulder, &hand, ARM_LENGTH, bend);
 
-	bones[arm] = bone_between(arm, shoulder, elbow, -bend);
-	bones[arm + 1] = bone_between(arm + 1, elbow, hand, -bend);
+	bones[arm] = bone_between(g_joints[arm], shoulder, elbow, -bend);
+	bones[arm + 1] = bone_between(g_joints[arm + 1], elbow, hand, -bend);
 }
 
 /* the knee goes to the front */
@@ -105,8 +104,8 @@ static void	pose_leg(const t_stance *stance, int side, glm::mat4 *bones)
 	glm::vec3		ankle = stance->foot[side];
 	const glm::vec3	knee = middle_joint(hip, &ankle, LEG_LENGTH, g_z);
 
-	bones[leg] = bone_between(leg, hip, knee, g_z);
-	bones[leg + 1] = bone_between(leg + 1, knee, ankle, g_z);
+	bones[leg] = bone_between(g_joints[leg], hip, knee, g_z);
+	bones[leg + 1] = bone_between(g_joints[leg + 1], knee, ankle, g_z);
 	bones[leg + 2] = move(ankle) * turn(stance->heel[side], g_x) * move(-g_joints[leg + 2]);
 }
 

@@ -4,6 +4,7 @@
 #include <classes/ECS/ECS.hpp>
 #include <classes/Game/Guns.hpp>
 #include <classes/Game/Look.hpp>
+#include <classes/Game/Ragdoll.hpp>
 #include <classes/Game/Sun.hpp>
 #include <glm/glm.hpp>
 #include <ostream>
@@ -53,6 +54,7 @@ struct Params
 	/* the defaults of these are written where they are used: GunList.cpp, ECS.hpp, Sun.hpp, Look.hpp */
 	t_gun_info				guns[GUN_COUNT];
 	t_ecs_settings			ecs;
+	t_ragdoll_settings		ragdolls;
 	t_sun					sun;
 	int						shadow_map_size = 4096;
 	t_look					look;

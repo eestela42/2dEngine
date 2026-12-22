@@ -6,6 +6,7 @@
 #include <classes/ECS/ECS.hpp>
 #include <classes/Game/Frustum.hpp>
 #include <classes/Game/PlayerAnimation.hpp>
+#include <classes/Game/Ragdoll.hpp>
 #include <classes/Shader.hpp>
 
 /*
@@ -17,8 +18,8 @@ The player is alone and has a real skeleton: shaders/player puts each part on it
 typedef struct s_instance
 {
 	glm::vec4	place;		// world x, y, z, yaw
-	glm::vec4	anim;		// walk phase, swing, scale, tilt
-	glm::vec4	effect;		// flash color (rgb) * strength, fade
+	glm::vec4	anim;		// walk phase, swing, scale
+	glm::vec4	effect;		// flash color (rgb) * strength, how much is gone
 }	t_instance;
 
 typedef struct s_entity_model
@@ -36,17 +37,23 @@ typedef struct s_entity_renderer
 	Shader			*shadow_shader;
 	Shader			*player_shader;
 	Shader			*player_shadow_shader;
+	Shader			*ragdoll_shader;
+	Shader			*ragdoll_shadow_shader;
 	t_entity_model	models[MODEL_COUNT];
 	t_entity_model	player;
 	t_entity_model	guns[GUN_COUNT];
+	t_entity_model	ragdoll;	// a walker, without instances
+	GLuint			ragdoll_buffer;
 	GLuint			atlas;		// their materials
 	int				total;		// entities in the last frame
 	int				drawn;		// the ones the camera saw, in the last frame
 	t_instance		instances[ECS_MAX_ENTITIES];
+	t_ragdoll_look	ragdoll_looks[RAGDOLL_MAX];
 }	t_entity_renderer;
 
 t_entity_renderer	*entity_renderer_create(Shader *shader, Shader *shadow_shader,
-						Shader *player_shader, Shader *player_shadow_shader);
+						Shader *player_shader, Shader *player_shadow_shader,
+						Shader *ragdoll_shader, Shader *ragdoll_shadow_shader);
 void				entity_renderer_free(t_entity_renderer *renderer);
 void				entity_renderer_draw(t_entity_renderer *renderer, t_ecs *ecs,
 						const glm::mat4 &view, const glm::mat4 &proj, const t_frustum *frustum);
@@ -59,5 +66,11 @@ void				entity_renderer_draw_player(t_entity_renderer *renderer, const t_body *b
 						const glm::mat4 &view, const glm::mat4 &proj);
 void				entity_renderer_draw_player_shadow(t_entity_renderer *renderer, const t_body *body,
 						const glm::mat4 &sun_matrix);
+
+/* The bodies of the dead walkers. They come from the main thread too */
+void				entity_renderer_draw_ragdolls(t_entity_renderer *renderer, const t_ragdolls *ragdolls,
+						const glm::mat4 &matrix, const t_frustum *frustum);
+void				entity_renderer_draw_ragdoll_shadows(t_entity_renderer *renderer, const t_ragdolls *ragdolls,
+						const glm::mat4 &sun_matrix, const t_frustum *frustum);
 
 #endif

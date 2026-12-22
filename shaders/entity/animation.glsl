@@ -15,8 +15,8 @@ layout (location = 6) in vec4 iEffect;
 /*
 aLimb   : swing direction, height of the joint (the third one is for the player)
 iPlace  : world position, yaw
-iAnim   : walk phase, swing, scale, tilt
-iEffect : flash color, fade
+iAnim   : walk phase, swing, scale
+iEffect : flash color, how much is gone
 */
 
 const float SWING_ANGLE = 0.8f;
@@ -46,7 +46,6 @@ vec3 animate(vec3 v, float point)
 	float limbAngle = aLimb.x * sin(phase) * swing * SWING_ANGLE;
 	v = rotateX(v - joint, limbAngle) + joint;
 
-	// 2) the whole body : falls on its back, turns, goes to its place
-	v = rotateX(v * iAnim.z, -iAnim.w);
-	return rotateY(v, iPlace.w) + vec3(iPlace) * point;
+	// 2) the whole body turns, and goes to its place
+	return rotateY(v * iAnim.z, iPlace.w) + vec3(iPlace) * point;
 }

@@ -87,6 +87,7 @@ private :
 	t_chunk_map chunkMap;
 	t_ecs *ecs;
 	t_entity_renderer *entityRenderer;
+	t_ragdolls *ragdolls;		// the bodies of the dead walkers
 	int spawnCount = 100;
 
 	bool casse_block = false;
@@ -140,6 +141,7 @@ private :
 	void draw();
 	void updateGas();
 	void animatePlayer(const glm::vec3 &playerPosition);
+	void updateRagdolls();
 	glm::mat4 projectionMatrix() const;
 	void aimWithMouse();
 	/* the gun and its ammo, at the bottom of the window */
@@ -179,6 +181,7 @@ private :
 	t_gas *gas;
 	t_gas_renderer *gasRenderer;
 	std::chrono::steady_clock::time_point gasTime = std::chrono::steady_clock::now();
+	std::chrono::steady_clock::time_point ragdollTime = std::chrono::steady_clock::now();
 	/* the Gas menu */
 	int gasType = GAS_SMOKE;
 	float gasSize = 1;
