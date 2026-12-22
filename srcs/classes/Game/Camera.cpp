@@ -2,7 +2,10 @@
 
 #include <algorithm>
 #include <cmath>
-#include "../../../imgui/imgui.h"
+#ifndef HEADLESS
+# include <classes/Window.hpp>
+# include "../../../imgui/imgui.h"
+#endif
 
 Camera::Camera(Window *window)
 	: window(window)
@@ -15,7 +18,11 @@ void Camera::SendInput(const InputFrame &input)
 	const unsigned char *keyState = input.keyState;
 	double mouseMoveX = input.mouseMoveX;
 	double mouseMoveY = input.mouseMoveY;
-	const bool cursorDisabled = window->getCursorMode() == GLFW_CURSOR_DISABLED;
+#ifdef HEADLESS
+	const bool cursorDisabled = false;
+#else
+	const bool cursorDisabled = window && window->getCursorMode() == GLFW_CURSOR_DISABLED;
+#endif
 	const bool modeChanged = cursorDisabled != freeCamera;
 	if (modeChanged)
 	{
@@ -73,8 +80,11 @@ void Camera::SendInput(const InputFrame &input)
 			zoomDistance -= speed * speedMultiplier;
 	}
 
-	double xpos, ypos;
-	glfwGetCursorPos(window->GetWindow(), &xpos, &ypos);
+	double xpos = lastX, ypos = lastY;
+#ifndef HEADLESS
+	if (window)
+		glfwGetCursorPos(window->GetWindow(), &xpos, &ypos);
+#endif
 
 	if (freeCamera)
 	{
@@ -169,6 +179,7 @@ void Camera::Zoom(float distance)
 
 void Camera::DrawUI()
 {
+#ifndef HEADLESS
 	if (freeCamera || !ImGui::CollapsingHeader("Camera lock"))
 		return;
 
@@ -185,6 +196,7 @@ void Camera::DrawUI()
 	}
 	if (ImGui::SliderFloat("Distance", &lockedDistance, 0.5f, 200.0f))
 		focusDistance = std::max(0.5f, lockedDistance);
+#endif
 }
 
 void Camera::UpdateDirection()

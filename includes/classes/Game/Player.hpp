@@ -7,10 +7,10 @@
 #include <glm/glm.hpp>
 
 #include <classes/Game/Camera.hpp>
-#include <classes/Window.hpp>
 #include <interfaces/Interface_Input.hpp>
 
 class AChunk;
+class Window; /* only a pointer here: the headless build has no Window */
 
 class Player : public I_Input
 {

@@ -5,7 +5,10 @@
 
 #include <classes/World/AChunk.hpp>
 #include <classes/ECS/Systems/SystemUtils.hpp>
-#include "../../../imgui/imgui.h"
+#ifndef HEADLESS
+# include <classes/Window.hpp>
+# include "../../../imgui/imgui.h"
+#endif
 
 Player::Player(Window *window, Camera &camera)
 	: window(window), camera(camera)
@@ -21,6 +24,7 @@ bool Player::SetupChunks(std::vector<std::vector<AChunk*>> &tabChunks, std::mute
 
 void Player::DrawUI()
 {
+#ifndef HEADLESS
 	if (!ImGui::CollapsingHeader("Player"))
 		return;
 
@@ -33,6 +37,7 @@ void Player::DrawUI()
 		autoMove = !autoMove;
 	if (ImGui::Button("Toggle Collision"))
 		enableColision = !enableColision;
+#endif
 }
 
 
@@ -40,7 +45,11 @@ void Player::SendInput(const InputFrame &input)
 {
 	const unsigned char *keyState = input.keyState;
 
-	const bool freeCamera = window && window->getCursorMode() == GLFW_CURSOR_DISABLED; // no window in headless
+#ifdef HEADLESS
+	const bool freeCamera = false;
+#else
+	const bool freeCamera = window && window->getCursorMode() == GLFW_CURSOR_DISABLED;
+#endif
 	const float speedMultiplier = (keyState[KEY_SPRINT] & KEY_HOLD) ? 20.0f : 1.0f;
 	if (keyState[KEY_DELETE_MORE_BLOCK] & KEY_PRESS)
 		TriggerExplosion();
@@ -91,8 +100,10 @@ void Player::SendInput(const InputFrame &input)
 	position.y = 0.0f;
 	camera.SetFollowPosition(position);
 
-	if (keyState[KEY_SWITCH_CURSOR_MODE] & KEY_PRESS)
+#ifndef HEADLESS
+	if (window && (keyState[KEY_SWITCH_CURSOR_MODE] & KEY_PRESS))
 		window->switchCursorMode();
+#endif
 }
 
 void Player::TriggerExplosion()
