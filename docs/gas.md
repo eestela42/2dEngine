@@ -9,7 +9,7 @@ A gas is made of puffs: soft balls that move, grow and vanish. For each pixel, t
 gas_puff(gas, GAS_STEAM, position, 1);              // one puff, 1 block wide
 gas_burst(gas, GAS_DUST, position, 2, 20);          // 20 puffs in all directions
 gas_source(gas, GAS_SMOKE, position, 1, 15, dt);    // a chimney: each frame, 15 puffs per second
-gas_explosion(gas, position, 3);                    // fire, smoke and dust
+gas_explosion(gas, position, &blast);               // fire, smoke and dust, in the disc and in the cross
 gas_gunshot(gas, muzzle, direction);                // the flash of a gun
 ```
 

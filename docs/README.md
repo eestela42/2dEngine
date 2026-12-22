@@ -3,7 +3,7 @@
 | page | what is in it |
 |---|---|
 | this page | commands, controls, threads, what happens in a frame |
-| [entities.md](entities.md) | the ECS: walkers, bombs, bullets |
+| [entities.md](entities.md) | the ECS: walkers, bombs, bullets, bodies of the dead |
 | [player.md](player.md) | the character, its animations, the guns |
 | [light.md](light.md) | culling, the sun and its shadows |
 | [look.md](look.md) | the ground, the stones, the fog, the colors |
@@ -69,10 +69,10 @@ The main thread never touches the entities: it sends orders (`ecs_send_...`) and
 1. the menu (ImGui)
 2. aim under the cursor, then the keys: the player moves and shoots
 3. the camera, and what it sees (the frustum)
-4. the body of the character
+4. the body of the character, the bodies of the dead
 5. new chunk meshes go to the GPU
 6. the 4 shadow maps, seen from the sun
-7. the sky, the chunks, the entities, the player
+7. the sky, the chunks, the entities, the bodies, the player
 8. the gas, last because we see through it
 9. the final image: exposure, contrast, grain... then the menu over it
 
@@ -90,7 +90,7 @@ The main thread never touches the entities: it sends orders (`ecs_send_...`) and
 |---|---|
 | `Sun` | `ShadowMap` |
 | `Gas` | `GasRenderer` |
-| `PlayerAnimation`, `Skeleton`, `Guns`, `GunList`, `Parts`, the models | `EntityRenderer` |
+| `PlayerAnimation`, `Skeleton`, `Ragdoll`, `Guns`, `GunList`, `Parts`, the models | `EntityRenderer` |
 | `Surface`, `Look` | `LookRenderer` |
 
 A new `Game/*.cpp` without OpenGL has to be added to `HEADLESS_SRCS` in the `Makefile`.

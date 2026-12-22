@@ -15,12 +15,40 @@ through the entities that have some components. The systems run 20 times per sec
 | bomb | the fuse, then the explosion: digs, hurts, pushes, lights the other bombs |
 | bullet | goes forward until it hits something |
 | rotate, animate | what we see: direction, legs |
-| health | dead: it falls and vanishes |
-| lifetime | removes what is finished |
+| health | dead: it leaves the ECS, its body becomes a ragdoll |
 
 ## Bombs
 
 Put under the player by `ecs_send_bomb`. A bomb has no velocity and no collider, so nothing can move it.
+
+The explosion has two shapes together (`Blast.hpp`): a disc, and a cross like in Bomberman.
+
+```
+bomb.radius       = 3.5     the disc
+bomb.cross_length = 8       each arm, in blocks from the bomb. 0: no cross
+bomb.cross_width  = 3       of the arms: 1, 3, 5...
+```
+
+The blocks do not stop the arms: they are dug. `blast_power` says how strong it is at a place, and everything uses it:
+walkers, other bombs, bodies on the ground.
+
+**An upgrade of the bomb:** each bomb has its own `t_blast`, copied from the settings in `ecs_spawn_bomb`. Change it there.
+
+## The dead: ragdolls
+
+Code: `Ragdoll.hpp/.cpp`. A dead walker is not an entity any more. The ECS only writes a `t_death` in the snapshot: where,
+in which pose, how fast it is thrown. The main thread makes a body from it, which starts in the same pose.
+
+A body is 13 points (head, shoulders, elbows...) that fall freely, and links that keep their distances. The knees and
+the elbows bend on one side only. It lies on the ground and on the blocks, and the bombs throw it again.
+A body that does not move any more costs nothing.
+
+- how many, how long: `ragdolls.max`, `ragdolls.seconds`
+- heavier, more slippery, stiffer: the numbers at the top of `Ragdoll.cpp`
+- how far a bullet or a bomb throws it: `hit_target` and `explode` (`Systems.cpp`)
+- its shape: `g_body` (the points) and `g_links`. The parts of the model say which bone they follow (`EntityModels.cpp`)
+
+The bodies go through each other and through the player.
 
 ## Bullets
 
@@ -39,9 +67,9 @@ A bullet that stopped stays one more tick, so it is drawn up to the point where 
 At the end of a tick, `write_snapshot` copies what is needed to draw. The game is faster than 20 frames per
 second, so `EntityRenderer` draws each entity between its last two ticks.
 
-What happens once (an explosion, a bullet on a wall) would be missed if a snapshot is not read. So these
+What happens once (an explosion, a death, a bullet on a wall) would be missed if a snapshot is not read. So these
 events are numbered, the last ones stay in the snapshot, and the reader remembers the last number it saw
-(`gas_follow_ecs`).
+(`gas_follow_ecs`, `ragdolls_follow_ecs`).
 
 ## Add something
 
