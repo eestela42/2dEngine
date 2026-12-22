@@ -90,9 +90,9 @@ The main thread never touches the entities: it sends orders (`ecs_send_...`) and
 |---|---|
 | `Sun` | `ShadowMap` |
 | `Gas` | `GasRenderer` |
-| `PlayerAnimation`, `Guns`, `EntityModels` | `EntityRenderer` |
+| `PlayerAnimation`, `Skeleton`, `Guns`, `GunList`, `Parts`, the models | `EntityRenderer` |
 | `Surface`, `Look` | `LookRenderer` |
 
 A new `Game/*.cpp` without OpenGL has to be added to `HEADLESS_SRCS` in the `Makefile`.
-Some shader files (`gas/ball`, `entity/animation`, `look`, `sun`, `block`, `post/grade`) are also compiled in C++ by the
+Some shader files (`gas/ball`, `entity/animation`, `player/bones`, `look`, `sun`, `block`, `post/grade`) are also compiled in C++ by the
 tests: they only use what exists in glm, and their numbers end with `f`.

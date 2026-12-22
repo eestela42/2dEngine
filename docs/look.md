@@ -26,7 +26,8 @@ The fog counts the distance to the camera or to the player, the smaller one: zoo
 
 ## Characters, guns
 
-Code: `EntityModels.hpp/.cpp` (shapes, no OpenGL), `EntityRenderer.cpp` (draws them).
+Code: `Parts.hpp/.cpp` (makes a shape from its parts), `EntityRenderer.cpp` (draws them).
+The parts are in `EntityModels.cpp` (enemies, bomb, bullet), `PlayerModel.cpp` and `GunList.cpp`.
 
 A model is a list of parts: a box, how round it is, its material. The materials are squares of one image, made by
 `surface_atlas`.
