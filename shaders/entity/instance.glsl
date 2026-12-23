@@ -30,6 +30,7 @@ void load_instance()
 
 	iRaise = split_raise(placed.place, attacks);
 	iLean = split_lean(placed.place, placed.anim, iRaise, lying);
+	split_rise(placed.place, iRaise, placed.anim.z);
 	iClothes = float((now[iEntity].angles >> 16 & 1u) | (now[iEntity].angles & 1u) << 1) * attacks;
 	iPlace = placed.place;
 	iAnim = placed.anim;

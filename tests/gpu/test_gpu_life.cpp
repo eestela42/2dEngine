@@ -696,3 +696,75 @@ TEST(gpu_bodies_near_and_too_many)
 		CHECK_EQ((int)scene.crowd->events.body_count, scene.ecs->death_count - 80);
 	}
 }
+
+/*** They climb out of the ground ***/
+
+static std::vector<int>	gpu_raises(const t_scene *scene, int count)
+{
+	std::vector<int> raises;
+
+	for (const t_gpu_pose &pose : gpu_crowd_read<t_gpu_pose>(scene->crowd, BUF_POSE, count))
+		raises.push_back(pose.looks >> 24);
+	return raises;
+}
+
+/* The walkers of the ECS go on with their climb on the card, and hit the player in the same tick after it */
+TEST(gpu_rise_as_the_cpu)
+{
+	t_scene	cpu, gpu;
+	int		wrong = 0;
+
+	for (t_scene *scene : {&cpu, &gpu})
+	{
+		scene_make(scene, glm::vec2(0), 60);
+		scene->ecs->settings.walker_speed = glm::vec2(0);
+		scene->ecs->settings.walker_damage = 1;
+		scene->ecs->settings.rise_time = 1;
+		for (int i = 0; i < 100; i++)
+			ecs_spawn_walker(scene->ecs, glm::vec2(i / 10, i % 10) * 1.5f);
+	}
+	scene_start(&gpu);
+	uint32_t blows = 0;
+	for (int tick = 0; tick < 70; tick++)
+	{
+		tick_at(cpu.ecs, glm::vec2(5.25f, 4.5f));
+		tick_at(gpu.ecs, glm::vec2(5.25f, 4.5f));
+		const std::vector<int>	raises = gpu_raises(&gpu, 100);
+		const t_snapshot		*snapshot = snapshot_of(cpu.ecs);
+		for (int i = 0; i < 100; i++)
+			wrong += std::abs(raises[i] - snapshot->curr[i].raise * 127.5f) > 1.01f;
+		wrong += gpu.ecs->blows != blows;				// one tick late
+		blows = cpu.ecs->blows;
+	}
+	CHECK_EQ(wrong, 0);
+	CHECK_GT(blows, 0u);
+}
+
+/* The ones that the card makes: in the ground, all out after twice the time, and they walk only then */
+TEST(gpu_rise_of_the_new_ones)
+{
+	t_scene	scene;
+
+	scene_make(&scene, glm::vec2(0), 60);
+	scene.ecs->settings.rise_time = 1;
+	scene_start(&scene);
+	ecs_send_walkers(scene.ecs, 200, glm::vec2(0), 40);
+	tick_at(scene.ecs, glm::vec2(50));
+	tick_at(scene.ecs, glm::vec2(50));
+	for (int raise : gpu_raises(&scene, 200))
+		CHECK_GT(raise, 225);
+	for (int tick = 0; tick < 20; tick++)
+		tick_at(scene.ecs, glm::vec2(50));
+	int climb = 0;
+	for (int raise : gpu_raises(&scene, 200))
+		climb += raise > 128;
+	CHECK(climb > 50 && climb < 200);
+	for (int tick = 0; tick < 21; tick++)
+		tick_at(scene.ecs, glm::vec2(50));
+	for (int raise : gpu_raises(&scene, 200))
+		CHECK_EQ(raise, 0);
+	for (int tick = 0; tick < 10; tick++)
+		tick_at(scene.ecs, glm::vec2(50));
+	for (const t_walker &walker : gpu_walkers(scene.crowd))
+		CHECK_GT(glm::length(walker.v), 0.1f);
+}

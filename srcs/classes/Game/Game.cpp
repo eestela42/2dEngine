@@ -1043,6 +1043,7 @@ void Game::manageUI()
 		changed |= ImGui::SliderInt("Flow radius", &params.ecs.flow_radius, FLOW_MIN_RADIUS, FLOW_MAX_RADIUS);
 		changed |= ImGui::SliderInt("Spitters, %", &params.ecs.spitters, 0, 100, "%d");
 		changed |= ImGui::SliderFloat("Puddles, seconds", &params.ecs.puddle_time, 0, 20);
+		changed |= ImGui::SliderFloat("Climb out, seconds", &params.ecs.rise_time, 0, 10);
 		changed |= ImGui::SliderInt("Rivals, %", &params.ecs.rivals, 0, 100, "%d");
 		changed |= ImGui::SliderInt("Healers, %", &params.ecs.healers, 0, 100, "%d");
 		changed |= ImGui::SliderInt("Exploders, %", &params.ecs.exploders, 0, 100, "%d");

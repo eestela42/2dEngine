@@ -22,6 +22,8 @@ float	attack_player(uint id)
 
 	const bool	fights = rivals > 0 && (state & FIGHTS) != 0u;		// push.glsl has hurt the other one
 
+	if (chase[id].stuck_time < 0.0)
+		return rise_raise(-chase[id].stuck_time);
 	if ((attacks == 0 && rivals == 0) || (attack == 0 && !near && !fights))
 		return 0.0;
 	attack = (attack + 1) % ATTACK_END;

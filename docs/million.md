@@ -187,6 +187,15 @@ they touch, up to the full life of their kind. Never to themselves.
 - The full life is not stored: the radius of a walker says its kind.
 - For the display it is the last bit of the yaw, next to the one of the camp (`clothes_of`, `shaders/entity/clothes.glsl`).
 
+The climb (`walkers.rise_time`, seconds, `--rise`: 2): the walkers come out of the ground when they appear, the arms first. Each one
+waits up to the same time before it starts, so they do not all come together.
+- Until it is out it does not walk, attack or spit. But it is there: it can be pushed, hurt, healed and killed, and its rivals fight it.
+- Nothing more is stored: the time that is left is `stuck_time` under 0 (who does not walk is never stuck). In a pose it is in the byte of
+  the arms: 0 to 1 the arms go up, 1 to 2 they are up and the walker is in the ground (`rise_raise`, `split_rise` in `pose.glsl`). So
+  the arms of an attack have 7 bits now, and the mix of two ticks never jumps.
+- A million that climb at the start: 368 ticks/s, 358 without. With everything on: 380 ticks/s, because who climbs has no way to look for.
+- The healers were all spitters too: the same number chose both. It is another one now, so the places with `--all` are not the same as before.
+
 The bodies (`walkers.bodies_time`, seconds, `--bodies`; only with the walkers on the GPU): the ragdolls of the CPU are 512 at most, and a chain
 kills thousands of walkers in a tick. The others disappeared.
 - Closer than 24 blocks from the player it is still a ragdoll. Further, or when the list of the deaths is full, the GPU keeps a body

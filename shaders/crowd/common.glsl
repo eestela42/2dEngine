@@ -97,6 +97,11 @@ layout (std140, binding = 0) uniform Tick
 	int		healers;				// %
 	int		heal_power;				// of each one in a tick, HP_UNIT
 
+	float	rise_time;				// seconds
+	int		unused_1;
+	int		unused_2;
+	int		unused_3;
+
 	Blast	blasts[MAX_BLASTS];
 	Batch	batches[MAX_BATCHES];
 };
@@ -275,7 +280,7 @@ struct Chase
 	float	speed;
 	float	detour_time;
 	vec2	detour_dir;
-	float	stuck_time;
+	float	stuck_time;				// under 0: it climbs out of the ground
 	float	squeeze;
 	float	radius;
 	uint	hit;					// blocked axes in the last move: 1 x, 2 y. Then the ticks of its attack, then the ones before its fire goes out
@@ -335,7 +340,7 @@ uint	camp_of(uint id)
 
 bool	heals(uint id)
 {
-	return int(id * 37u % 100u) < healers;
+	return int(id * 83u % 100u) < healers;
 }
 
 /* The camp takes the last bit of the phase, and the healers the one of the yaw */
@@ -344,9 +349,20 @@ uint	pack_angles(vec4 anim, uint id)
 	return (packSnorm2x16(anim.xz / PI) & ~(1u << 16 | 1u)) | camp_of(id) << 16 | uint(heals(id));
 }
 
+#define RISE_ARMS		0.3
+
+/* As in ECS.hpp */
+float	rise_raise(float left)
+{
+	if (left <= RISE_ARMS)
+		return left / RISE_ARMS;
+	return min(2.0, 1.0 + (left - RISE_ARMS) / max(rise_time - RISE_ARMS, 0.1));
+}
+
+/* raise: see t_pose */
 Pose	make_pose(uint id, vec2 pos, vec4 anim, float flash, float scale, float raise)
 {
-	return Pose(pos, pack_angles(anim, id), packUnorm4x8(vec4(anim.w, flash, scale / 4.0, raise)));
+	return Pose(pos, pack_angles(anim, id), packUnorm4x8(vec4(anim.w, flash, scale / 4.0, raise * 0.5)));
 }
 
 /*

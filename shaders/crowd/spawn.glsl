@@ -34,10 +34,12 @@ void main()
 		k++;
 	const vec4	kind = kinds[k];			// radius, speed, health
 
+	const float	climb = rise_time > 0.0 ? rise_time * random(id, 10u, 1.0, 2.0) : 0.0;		// not all together
+
 	position[id] = pos;
 	velocity[id] = vec2(0);
 	anim[id] = a;
-	chase[id] = Chase(kind.y * random(id, 7u, walker_speed.x, walker_speed.y), 0.0, vec2(0), 0.0, 0.0, kind.x, 0u);
+	chase[id] = Chase(kind.y * random(id, 7u, walker_speed.x, walker_speed.y), 0.0, vec2(0), -climb, 0.0, kind.x, 0u);
 	health[id] = Health(max(1, hp_units(kind.z * float(walker_hp))), 0.0, 0u, uint(spawn_first) + n);
-	pose_last[id] = make_pose(id, pos, a, 0.0, kind.x / WALKER_RADIUS, 0.0);
+	pose_last[id] = make_pose(id, pos, a, 0.0, kind.x / WALKER_RADIUS, climb > 0.0 ? rise_raise(climb) : 0.0);
 }

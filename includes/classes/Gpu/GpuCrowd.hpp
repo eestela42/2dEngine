@@ -128,6 +128,8 @@ typedef struct s_gpu_tick
 	int			rival_damage;
 	int			healers;
 	int			heal_power;
+	float		rise_time;
+	int			unused[3];
 	t_gpu_blast	blasts[GPU_CROWD_MAX_BLASTS];
 	t_gpu_batch	batches[GPU_CROWD_MAX_BATCHES];
 }	t_gpu_tick;

@@ -98,7 +98,7 @@ typedef struct s_chase
 	float		speed;
 	float		detour_time;	// > 0 : walking around an obstacle
 	glm::vec2	detour_dir;
-	float		stuck_time;		// how long it has been against a wall without moving (CHASE_FLOW)
+	float		stuck_time;		// how long it has been against a wall without moving (CHASE_FLOW). Under 0: it climbs out of the ground
 	int			attack;			// ticks since it started one, 0: it does not attack
 	bool		fights;			// it touches somebody of the other camp
 	uint8_t		healers;		// of its camp, that it touches
@@ -231,6 +231,7 @@ typedef struct s_ecs_settings
 	/* some of them explode when they die, and kill others that explode too */
 	int			exploders = 0;						// %
 	float		burst_damage = 50;					// at its center, less further. To the player too
+	float		rise_time = 0;						// seconds to climb out of the ground when they appear, 0: they are just there
 	/* two camps: they all want the player, and hurt each other when they meet */
 	int			rivals = 0;							// % in the second camp
 	float		rival_damage = 10;					// per second, to each enemy that it touches. More for the brutes
@@ -311,6 +312,16 @@ inline float	burst_power(float dist)
 
 #define FIGHT_REACH		0.08f		// blocks between two bodies: less than PAIR_MARGIN in Crowd.cpp
 
+#define RISE_ARMS		0.3f		// seconds, at the end: it is out, and its arms go down
+
+/* t_pose.raise of who still climbs for this time: the arms come first */
+inline float	rise_raise(const t_ecs_settings *settings, float left)
+{
+	if (left <= RISE_ARMS)
+		return left / RISE_ARMS;
+	return glm::min(2.0f, 1 + (left - RISE_ARMS) / glm::max(settings->rise_time - RISE_ARMS, 0.1f));
+}
+
 /* 1: in the second camp */
 inline int		camp_of(const t_ecs_settings *settings, uint32_t id)
 {
@@ -319,7 +330,7 @@ inline int		camp_of(const t_ecs_settings *settings, uint32_t id)
 
 inline bool		heals(const t_ecs_settings *settings, uint32_t id)
 {
-	return (int)(id * 37 % 100) < settings->healers;
+	return (int)(id * 83 % 100) < settings->healers;
 }
 
 /* For the display. 1: the second camp, 2: a healer */
@@ -362,7 +373,7 @@ typedef struct s_pose
 	float		swing;
 	float		scale;
 	float		flash;		// 0..1
-	float		raise;		// of the arms of a walker that attacks, 0..1
+	float		raise;		// of the arms of a walker that attacks, 0..1. To 2: it is in the ground, the arms up
 	int			clothes;	// see clothes_of
 }	t_pose;
 

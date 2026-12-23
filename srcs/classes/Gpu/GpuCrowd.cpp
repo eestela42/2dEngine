@@ -115,7 +115,7 @@ static void	take_walkers(t_gpu_crowd *crowd, const t_ecs *ecs)
 		positions[count] = ecs->position[id];
 		velocities[count] = ecs->velocity[id].v;
 		anims[count] = glm::vec4(ecs->rotation[id].yaw, ecs->rotation[id].target, ecs->render[id].phase, ecs->render[id].swing);
-		chases[count] = {ecs->chase[id].speed, 0, glm::vec2(0), 0, 0, ecs->collider[id].radius, 0};
+		chases[count] = {ecs->chase[id].speed, 0, glm::vec2(0), glm::min(ecs->chase[id].stuck_time, 0.0f), 0, ecs->collider[id].radius, 0};
 		healths[count] = {hp_units(ecs->health[id].hp), 0, 0, (uint32_t)count};
 		count++;
 	}
@@ -591,6 +591,7 @@ static void	send_tick(t_gpu_crowd *crowd, const t_ecs *ecs)
 	tick->rival_damage = (int)glm::min(ecs->settings.rival_damage * ECS_DT * HP_UNIT + 0.5f, (float)HP_MOST);
 	tick->healers = ecs->settings.healers;
 	tick->heal_power = (int)glm::min(ecs->settings.heal_power * ECS_DT * HP_UNIT + 0.5f, (float)HP_MOST / 256);
+	tick->rise_time = ecs->settings.rise_time;
 	tick->body_ticks = (int)(ecs->settings.bodies_time * ECS_TICK_RATE + 0.5f);
 	tick->walker_speed = ecs->settings.walker_speed;
 	tick->walker_hp = hp_units(ecs->settings.walker_health);

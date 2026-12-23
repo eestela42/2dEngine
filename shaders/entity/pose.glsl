@@ -44,10 +44,11 @@ Placed pose_between(Pose before, Pose now, float blend)
 	return placed;
 }
 
-// attacks: 1 for a model that stands on the ground and can raise its arms: this is what its height was. Returns the raise
+// attacks: 1 for a model that stands on the ground and can raise its arms: this is what its height was.
+// Returns the raise, 0 to 2: see t_pose in ECS.hpp
 float split_raise(INOUT_VEC4 place, float attacks)
 {
-	float raise = place.y / POSE_MAX * attacks;
+	float raise = place.y / POSE_MAX * 2.0f * attacks;
 
 	place.y *= 1.0f - attacks;
 	return raise;
@@ -61,10 +62,19 @@ const float BODY_LOWEST = -1.0f;	// shaders/crowd/common.glsl
 
 float split_lean(INOUT_VEC4 place, INOUT_VEC4 anim, INOUT_FLOAT raise, float lying)
 {
-	float lean = (raise * 2.0f - 1.0f) * HALF_TURN * 0.5f * lying;
+	float lean = (raise - 1.0f) * HALF_TURN * 0.5f * lying;
 
 	place.y += (anim.w * POSE_MAX + BODY_LOWEST) * lying;
 	anim.w *= 1.0f - lying;
 	raise *= 1.0f - lying;
 	return lean;
+}
+
+// After split_lean. More than 1: the arms are up, and the rest is how deep it still is in the ground
+const float WALKER_HEIGHT = 2.0f;
+
+void split_rise(INOUT_VEC4 place, INOUT_FLOAT raise, float scale)
+{
+	place.y -= max(raise - 1.0f, 0.0f) * WALKER_HEIGHT * scale;
+	raise = min(raise, 1.0f);
 }

@@ -155,6 +155,12 @@ static void	sys_flow(t_ecs *ecs)
 static void	sys_chase(t_ecs *ecs)
 {
 	ecs_each_parallel(ecs, COMP_POSITION | COMP_VELOCITY | COMP_ROTATION | COMP_CHASE, [=](int id) {
+		if (ecs->chase[id].stuck_time < 0)			// it climbs: only the others can move it
+		{
+			ecs->chase[id].stuck_time = glm::min(0.0f, ecs->chase[id].stuck_time + ECS_DT);
+			ecs->velocity[id].v -= ecs->velocity[id].v * glm::min(1.0f, 6 * ECS_DT);
+			return;
+		}
 		const glm::vec2	to_player = ecs->player - ecs->position[id];
 		const float		dist = glm::length(to_player);
 		const glm::vec2	dir = g_chases[ecs->settings.chase](ecs, id,
@@ -487,7 +493,7 @@ static void	sys_attack(t_ecs *ecs)
 		const bool	fights = ecs->chase[id].fights;		// its arms move, crowd_fight has hurt the other one
 
 		ecs->chase[id].fights = false;
-		if (*attack == 0 && !close && !fights)
+		if (ecs->chase[id].stuck_time < 0 || (*attack == 0 && !close && !fights))
 			return;
 		*attack = (*attack + 1) % ATTACK_END;
 		if (*attack == ATTACK_BLOW && close)
@@ -537,7 +543,8 @@ static void	sys_spit(t_ecs *ecs)
 		return;
 	for (int id = 0, end = ecs->end; id < end; id++)		// not the ones that are added here
 	{
-		if (!spits_now(&ecs->settings, ecs->tick, id) || !ecs_has(ecs, id, COMP_POSITION | COMP_CHASE))
+		if (!spits_now(&ecs->settings, ecs->tick, id) || !ecs_has(ecs, id, COMP_POSITION | COMP_CHASE)
+			|| ecs->chase[id].stuck_time < 0)
 			continue;
 		const glm::vec2	to_player = ecs->player - ecs->position[id];
 		const float		dist = glm::length(to_player);

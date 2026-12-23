@@ -147,6 +147,17 @@ vec2	choose_direction(inout Chase c, uint id, vec2 pos, vec2 v, vec2 to_player)
 	return c.detour_dir;
 }
 
+void	walk(inout Chase c, uint id, vec2 pos, inout vec2 v)
+{
+	const vec2	to_player = player - pos;
+	const float	dist = length(to_player);
+	const vec2	dir = choose_direction(c, id, pos, v, dist > 0.001 ? to_player / dist : vec2(0));
+
+	v += (dir * c.speed - v) * min(1.0, 6.0 * DT);
+	if (dist > 0.001)			// in C atan2(0, 0) is 0, here it is anything
+		anim[id].y = dir == vec2(0) ? 0.0 : atan(dir.x, dir.y);
+}
+
 void main()
 {
 	const uint id = gl_GlobalInvocationID.x;
@@ -167,12 +178,13 @@ void main()
 		pose_last[id].pos = pos;				// a jump, not a move
 	}
 
-	const vec2	to_player = player - pos;
-	const float	dist = length(to_player);
-	const vec2	dir = choose_direction(c, id, pos, v, dist > 0.001 ? to_player / dist : vec2(0));
-	v += (dir * c.speed - v) * min(1.0, 6.0 * DT);
-	if (dist > 0.001)			// in C atan2(0, 0) is 0, here it is anything
-		anim[id].y = dir == vec2(0) ? 0.0 : atan(dir.x, dir.y);
+	if (c.stuck_time < 0.0)			// it climbs: only the others can move it
+	{
+		c.stuck_time = min(0.0, c.stuck_time + DT);
+		v -= v * min(1.0, 6.0 * DT);
+	}
+	else
+		walk(c, id, pos, v);
 
 	const bvec2 hit = move_box(pos, v * DT, wall_radius(c.radius));
 	c.hit = others | uint(hit.x) | uint(hit.y) << 1;

@@ -46,6 +46,7 @@ void main()
 	Placed placed = pose_between(before[entity], now[entity], blend);
 	float raise = split_raise(placed.place, attacks);
 	split_lean(placed.place, placed.anim, raise, lying);
+	split_rise(placed.place, raise, placed.anim.z);
 	float scale = placed.anim.z;
 	if (scale <= 0.0)
 		return;

@@ -103,6 +103,8 @@ std::vector<Params::Field>	Params::fields()
 			"% of enemies that explode when they die. Their bodies swell and shrink", 0, 100},
 		{"walkers.burst_damage",	FLOAT,		&ecs.burst_damage,
 			"of this explosion at its center, to the enemies and to the player", 0, NO_LIMIT},
+		{"walkers.rise_time",		FLOAT,		&ecs.rise_time,
+			"seconds to climb out of the ground when they appear, 0: they are just there",	0, 60},
 		{"walkers.rivals",			INT,		&ecs.rivals,
 			"% of enemies in a second camp, in other colors: the two camps fight when they meet", 0, 100},
 		{"walkers.rival_damage",	FLOAT,		&ecs.rival_damage,

@@ -22,6 +22,7 @@ struct Spit
 };
 
 layout (std430, binding = 0) readonly buffer Positions { vec2 position[]; };
+layout (std430, binding = 3) readonly buffer Chases { Chase chase[]; };
 layout (std430, binding = 4) readonly buffer Healths { Health health[]; };
 layout (std430, binding = 5) writeonly buffer Poses { Pose pose[]; };
 layout (std430, binding = 6) writeonly buffer PosesLast { Pose pose_last[]; };
@@ -96,7 +97,7 @@ void main()
 	const vec2	to_player = player - position[id];
 	const float	dist = length(to_player);
 
-	if (dist < SPIT_CLOSE || dist > spit_range || health[id].hp == NOBODY
+	if (dist < SPIT_CLOSE || dist > spit_range || health[id].hp == NOBODY || chase[id].stuck_time < 0.0
 		|| tiles_ray(position[id], to_player / dist, dist) < dist)
 		return;
 	const Spit	spit = Spit(position[id], to_player / dist, dist, dist);

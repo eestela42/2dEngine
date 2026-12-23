@@ -159,6 +159,8 @@ int	ecs_spawn_walker(t_ecs *ecs, glm::vec2 pos)
 	ecs->render[id].model = MODEL_WALKER;
 	ecs->render[id].scale = kind->radius / WALKER_RADIUS;
 	ecs->render[id].phase = ecs_random(ecs, 0, 6);
+	if (ecs->settings.rise_time > 0)			// not all together
+		ecs->chase[id].stuck_time = -ecs->settings.rise_time * ecs_random(ecs, 1, 2);
 	ecs->last_pose[id] = get_pose(ecs, id);
 	return id;
 }
@@ -268,7 +270,8 @@ static t_pose	get_pose(const t_ecs *ecs, int id)
 	if (render->model == MODEL_WALKER)
 	{
 		pose.flash = ecs->health[id].hurt_time > 0 ? 1 : ecs->health[id].burn > 0 ? burn_light(ecs->tick, id) : 0;
-		pose.raise = attack_raise(ecs->chase[id].attack);
+		pose.raise = ecs->chase[id].stuck_time < 0 ? rise_raise(&ecs->settings, -ecs->chase[id].stuck_time)
+			: attack_raise(ecs->chase[id].attack);
 		pose.clothes = clothes_of(&ecs->settings, id);
 		if (explodes(&ecs->settings, id))
 			pose.scale *= exploder_swell(ecs->tick, id);
