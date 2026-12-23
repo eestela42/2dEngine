@@ -636,3 +636,50 @@ TEST(gpu_no_blow_without_damage)
 	for (const t_gpu_pose &pose : gpu_crowd_read<t_gpu_pose>(twins.gpu.crowd, BUF_POSE, 400))
 		CHECK((pose.looks >> 24) == 0);			// the arms
 }
+
+/*** Puddles ***/
+
+static int	flat_poses(const t_gpu_crowd *crowd)
+{
+	const int	first = crowd->tick.first_spit;
+	const auto	poses = gpu_crowd_read<t_gpu_pose>(crowd, BUF_POSE, first + GPU_CROWD_MAX_SPITS);
+	int			count = 0;
+
+	for (int i = first; i < (int)poses.size(); i++)
+		count += (poses[i].looks & 255) == 255;			// the swing of a puddle is 1
+	return count;
+}
+
+/* The player walks, so most of the spits miss: the same puddles, that hurt in the same ticks */
+TEST(gpu_puddles_as_the_cpu)
+{
+	t_twins		twins;
+	uint32_t	before = 0;
+	int			most = 0, wrong = 0;
+
+	twins_make(&twins, 20, 1.5f, 100);
+	for (t_scene *scene : {&twins.cpu, &twins.gpu})
+	{
+		scene->ecs->settings.spitters = 100;
+		scene->ecs->settings.spit_every = 2;
+		scene->ecs->settings.puddle_time = 3;
+	}
+	for (int tick = 0; tick < 200; tick++)
+	{
+		int puddles = 0;
+
+		/* it comes back on its way, into the puddles */
+		const float turn = std::sin(tick * 0.06f);
+		twins_tick(&twins, 5.0f * glm::vec2(std::cos(turn), std::sin(turn)));
+		ECS_EACH(twins.cpu.ecs, id, COMP_SPIT)
+			puddles += twins.cpu.ecs->bullet[id].range < 0;
+		wrong += puddles != flat_poses(twins.gpu.crowd);
+		wrong += twins.gpu.ecs->puddle_hits != before;		// it is one tick late
+		before = twins.cpu.ecs->puddle_hits;
+		most = std::max(most, puddles);
+	}
+	test_log("%d puddles at most, %u ticks in one", most, before);
+	CHECK_GT(most, 200);
+	CHECK_GT(before, 20u);
+	CHECK_EQ(wrong, 0);
+}

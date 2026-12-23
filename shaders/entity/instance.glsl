@@ -30,3 +30,11 @@ void load_instance()
 	iAnim = placed.anim;
 	iFlash = (attacks > 0.0f && placed.anim.w < FLASH_FIRE ? FIRE_COLOR : flashColor.rgb) * placed.anim.w;
 }
+
+/* A spit on the ground: its swing is 1, and it is wide and flat. The walkers use their swing for their legs */
+vec3 splat(vec3 pos)
+{
+	float flat_part = (1.0f - attacks) * iAnim.y;
+
+	return pos * mix(vec3(1.0f), vec3(2.0f, 0.12f, 2.0f), flat_part);
+}

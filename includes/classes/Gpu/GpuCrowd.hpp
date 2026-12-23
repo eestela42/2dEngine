@@ -23,7 +23,7 @@ To draw them: the two last poses are in buffers[BUF_POSE_LAST] and buffers[BUF_P
 #define GPU_CROWD_MAX_BATCHES	16		// groups of new walkers in one tick, the others wait
 #define GPU_CROWD_MAX_BLASTS	8		// in one tick
 #define GPU_CROWD_MAX_BULLETS	1024
-#define GPU_CROWD_MAX_SPITS		65536		// a ring: a spit disappears if this many others start while it flies
+#define GPU_CROWD_MAX_SPITS		262144		// a ring: a spit disappears if this many others start while it flies, or lies
 #define GPU_CROWD_MAX_DEATHS	512
 #define GPU_CROWD_MAX_IMPACTS	128
 
@@ -113,6 +113,8 @@ typedef struct s_gpu_tick
 	int			first_spit;
 	int			max_spits;
 	int			reach;
+	int			puddle_ticks;
+	int			unused[3];
 	t_gpu_blast	blasts[GPU_CROWD_MAX_BLASTS];
 	t_gpu_batch	batches[GPU_CROWD_MAX_BATCHES];
 }	t_gpu_tick;
@@ -160,7 +162,8 @@ typedef struct s_gpu_events
 	uint32_t		blows;
 	uint32_t		spit_hits;
 	uint32_t		deaths_before;
-	uint32_t		unused[2];
+	uint32_t		puddle_hits;
+	uint32_t		puddle_last;
 	t_gpu_death		deaths[GPU_CROWD_MAX_DEATHS];
 	t_gpu_impact	impacts[GPU_CROWD_MAX_IMPACTS];
 }	t_gpu_events;
@@ -228,6 +231,7 @@ typedef struct s_gpu_crowd
 	uint32_t			impacts_seen;
 	uint32_t			blows_seen;
 	uint32_t			spit_hits_seen;
+	uint32_t			puddle_hits_seen;
 	bool				spits_on;			// somebody could spit since the start
 	GLuint				spits;				// not in buffers: only its shader knows it
 	GLuint				buffers[BUF_COUNT];

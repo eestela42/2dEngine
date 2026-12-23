@@ -140,6 +140,7 @@ private :
 	void createGpuCrowd();
 	void tickEntities();
 	void fight();
+	void walk();
 	int fightTicks = 0;
 	const t_snapshot *readEntities(float *blend);
 	/* run.seconds: how long each frame and each tick took */

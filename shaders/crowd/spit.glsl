@@ -8,12 +8,16 @@ layout (local_size_x = 128) in;
 #define SPIT_SPEED		12.0
 #define SPIT_RADIUS		0.15
 #define SPIT_CLOSE		2.0
+#define PUDDLE_RADIUS	0.5
+#define PUDDLE_SCALE	4.0
+#define PUDDLE_FLASH	0.1
+#define TICK_RATE		20.0
 
 struct Spit
 {
 	vec2	pos;
 	vec2	dir;
-	float	left;					// blocks. 0: it stopped, and is drawn once there
+	float	left;					// blocks. 0: it stopped, and is drawn once there. Under 0: a puddle, minus its ticks
 	float	way;					// all of it. 0: a free place
 };
 
@@ -28,9 +32,12 @@ layout (std430, binding = 12) buffer Spits
 	Spit	spits[];
 };
 
-/* It goes up, then falls on the ground */
+/* It goes up, then falls on the ground, and stays there */
 Pose	spit_pose(Spit spit)
 {
+	if (spit.left < 0.0)
+		return Pose(spit.pos, packSnorm2x16(vec2(atan(spit.dir.x, spit.dir.y) / PI, 0.0)),
+			packUnorm4x8(vec4(1.0, PUDDLE_FLASH, PUDDLE_SCALE / 4.0 * min(1.0, -spit.left / TICK_RATE), 0.0)));
 	const float	done = 1.0 - spit.left / spit.way;
 	const float	height = 1.3 * (1.0 - done) + 4.0 * done * (1.0 - done) * min(1.5, spit.way * 0.08);
 
@@ -44,9 +51,23 @@ void main()
 	const uint i = gl_GlobalInvocationID.x;
 	Spit spit = spits[i];
 
+	if (spit.left < 0.0)
+	{
+		if (distance(spit.pos, player) < PLAYER_RADIUS + PUDDLE_RADIUS
+			&& atomicExchange(puddle_last, uint(tick) + 1u) != uint(tick) + 1u)
+			atomicAdd(puddle_hits, 1u);
+		spit.left += 1.0;
+		if (spit.left < 0.0)
+		{
+			spits[i].left = spit.left;
+			pose[first_spit + i] = spit_pose(spit);
+			return;
+		}
+	}
 	if (spit.way == 0.0 || spit.left <= 0.0)
 	{
 		spits[i].way = 0.0;
+		spits[i].left = 0.0;			// or a puddle that is gone would still hurt
 		pose[first_spit + i] = Pose(vec2(0), 0u, 0u);
 		return;
 	}
@@ -58,6 +79,8 @@ void main()
 	if (hit)
 		atomicAdd(spit_hits, 1u);
 	spit.left = hit || end < way ? 0.0 : spit.left - way;
+	if (!hit && spit.left <= 0.0)
+		spit.left = -float(puddle_ticks);
 	spit.pos += spit.dir * (hit ? closest : end);
 	spits[i] = spit;
 	pose[first_spit + i] = spit_pose(spit);

@@ -498,6 +498,7 @@ static void	send_tick(t_gpu_crowd *crowd, const t_ecs *ecs)
 	tick->spitters = ecs->settings.spitters;
 	tick->spit_period = spit_period(&ecs->settings);
 	tick->spit_range = ecs->settings.spit_range;
+	tick->puddle_ticks = puddle_ticks(&ecs->settings);
 	tick->ecs_tick = ecs->tick;
 	tick->first_spit = tick->capacity + GPU_CROWD_MAX_BULLETS;
 	tick->max_spits = GPU_CROWD_MAX_SPITS;
@@ -546,6 +547,8 @@ static void	give_events(t_gpu_crowd *crowd, t_ecs *ecs)
 	crowd->blows_seen = events->blows;
 	ecs->spit_hits += events->spit_hits - crowd->spit_hits_seen;
 	crowd->spit_hits_seen = events->spit_hits;
+	ecs->puddle_hits += events->puddle_hits - crowd->puddle_hits_seen;
+	crowd->puddle_hits_seen = events->puddle_hits;
 	/* the deaths of one tick: in the order of the slots as on the CPU, the GPU writes them in any order */
 	const uint32_t			dead = events->death_count - crowd->deaths_seen;
 	const uint32_t			told = std::min(dead, (uint32_t)GPU_CROWD_MAX_DEATHS);

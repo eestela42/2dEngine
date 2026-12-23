@@ -89,6 +89,7 @@ private:
 	float unhurtTime = 0.0f;	// seconds since the last blow
 	unsigned int blowsSeen = 0;	// see FollowECS
 	unsigned int spitHitsSeen = 0;
+	unsigned int puddleHitsSeen = 0;
 	int deaths = 0;
 	t_guns guns;
 	bool hasAim = false;		// there is something to aim at: aimTarget

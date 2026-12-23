@@ -222,6 +222,8 @@ typedef struct s_ecs_settings
 	float		spit_damage = 5;
 	float		spit_range = 20;					// blocks
 	float		spit_every = 3;						// seconds
+	float		puddle_time = 0;					// seconds that a spit stays on the ground, 0: it does not
+	float		puddle_damage = 10;					// per second to a player that stands in one, or in many
 	int			threads = 0;						// that share a tick. 0: as many as the CPU has. Changes nothing else
 }	t_ecs_settings;
 
@@ -236,6 +238,22 @@ inline float	burn_light(int tick, int id)
 #define SPIT_SPEED		12.0f		// blocks per second
 #define SPIT_RADIUS		0.15f
 #define SPIT_CLOSE		2.0f		// blocks: closer than this it uses its arms
+
+#define PUDDLE_RADIUS	0.5f
+#define PUDDLE_SCALE	4.0f		// of the pose of a spit, for this radius: see splat in shaders/entity/instance.glsl
+#define PUDDLE_FLASH	0.1f
+
+/* A spit on the ground has a way left under 0: minus the ticks before it is gone */
+inline int		puddle_ticks(const t_ecs_settings *settings)
+{
+	return (int)(settings->puddle_time * ECS_TICK_RATE + 0.5f);
+}
+
+/* It gets smaller in its last second */
+inline float	puddle_scale(float ticks)
+{
+	return PUDDLE_SCALE * glm::min(1.0f, ticks / ECS_TICK_RATE);
+}
 
 inline int		spit_period(const t_ecs_settings *settings)
 {
@@ -329,6 +347,7 @@ typedef struct s_snapshot
 	t_impact								impacts[ECS_MAX_IMPACTS];
 	uint32_t								blows;				// that the player received, in BLOW_UNIT
 	uint32_t								spit_hits;
+	uint32_t								puddle_hits;
 	int										death_count;
 	t_death									deaths[ECS_MAX_DEATHS];
 }	t_snapshot;
@@ -423,6 +442,7 @@ typedef struct s_ecs
 	t_impact	impacts[ECS_MAX_IMPACTS];
 	uint32_t	blows;							// that the player received since the start, in BLOW_UNIT
 	uint32_t	spit_hits;						// the same, one for each
+	uint32_t	puddle_hits;					// ticks when the player stood in a puddle
 	int			death_count;
 	t_death		deaths[ECS_MAX_DEATHS];
 	float		system_us[ECS_MAX_SYSTEMS + 1];		// how long each one took in the last tick, then the snapshot

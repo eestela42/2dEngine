@@ -42,10 +42,12 @@ void Player::SetupECS(t_ecs *ecs)
 void Player::FollowECS(const t_snapshot *snapshot, const t_ecs_settings &walkers, float dt)
 {
 	const float damage = (float)(snapshot->blows - blowsSeen) / BLOW_UNIT * walkers.walker_damage
-		+ (float)(snapshot->spit_hits - spitHitsSeen) * walkers.spit_damage;
+		+ (float)(snapshot->spit_hits - spitHitsSeen) * walkers.spit_damage
+		+ (float)(snapshot->puddle_hits - puddleHitsSeen) * ECS_DT * walkers.puddle_damage;
 
 	blowsSeen = snapshot->blows;
 	spitHitsSeen = snapshot->spit_hits;
+	puddleHitsSeen = snapshot->puddle_hits;
 	unhurtTime = damage > 0 ? 0 : unhurtTime + dt;
 	health -= damage;
 	if (unhurtTime > HEAL_WAIT)

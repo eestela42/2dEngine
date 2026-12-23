@@ -5,7 +5,7 @@ What can the GPU do for the crowd ? The scenario of bench/stress_bench.cpp, in c
 	make bench-gpu ARGS=check							compares it with the ECS of the CPU
 	make bench-gpu ARGS="sweep --ticks 600 16384"		the same, then other ways to push. 600 ticks: the crowd is around the player
 	make bench-gpu ARGS="driver --gpu AMD"				the problems of the driver, see Driver.hpp
-Options: --kinds (runners and brutes too), --giants (1%), --ticks N, --passes N, --relax X, --average X, --resort, --parallel-bullets, --no-timers, --sync
+Options: --kinds (runners and brutes too), --giants (1%), --puddles (--spit, and they stay 5 s), --ticks N, --passes N, --relax X, --average X, --resort, --parallel-bullets, --no-timers, --sync
 What the numbers say: docs/gpu.md
 */
 #include "Context.hpp"
@@ -89,6 +89,7 @@ static uint32_t	version(void *ctx)
 /* --spit: everybody spits, from further than in the game. One walker out of five is around the player, on a land without
    a stone: from far away there is always one that hides the player */
 static bool	g_spit = false;
+static int	g_puddles = 0;			// --puddles, seconds
 
 static t_land	make_land(float radius)
 {
@@ -204,6 +205,7 @@ static t_ecs	*make_ecs(t_land *land, int count, float radius)
 	ecs->settings.burn_time = g_fire ? 4 : 0;
 	if (g_spit)
 		ecs->settings.spitters = 100, ecs->settings.spit_range = 60;
+	ecs->settings.puddle_time = g_puddles;
 	ecs->settings.burn_damage = 0.1f;			// they burn for a long time: more fires at once
 	ecs->settings.walker_giants = g_giants;
 	if (g_kinds)
@@ -490,7 +492,8 @@ static void	bench(const t_options *options, int count)
 		orders.mean(), orders.slow(), flow.mean(), flow.slow(), bombs.mean(), bombs.slow(), send.mean(), send.slow(),
 		wait.mean(), wait.slow());
 	if (g_spit)
-		printf("  %d spits in the air at the end, %u hits\n", count_spits(crowd), crowd->events.spit_hits);
+		printf("  %d spits in the air or on the ground at the end, %u hits, %u ticks in a puddle\n", count_spits(crowd),
+			crowd->events.spit_hits, crowd->events.puddle_hits);
 	if (g_fire)
 		printf("  %d burn at the end\n", count_fires(crowd, count));
 	printf("  first tick %.1f ms  deaths %u  impacts %u  card before: %s, after: %s\n", first_us / 1000,
@@ -541,7 +544,7 @@ static void	check_rules(int count, int ticks, int window, bool attacked)
 	if (g_far)						// or nobody would be far enough to use it
 		ecs->settings.flow_radius = ecs_gpu->settings.flow_radius = FLOW_MIN_RADIUS;
 	for (t_ecs *one : {ecs, ecs_gpu})
-		one->settings.spitters = 60, one->settings.spit_range = 30;
+		one->settings.spitters = 60, one->settings.spit_range = 30, one->settings.puddle_time = g_puddles;
 	t_gpu_crowd	*crowd = make_crowd(ecs_gpu, &land, count, settings);
 	printf("The same rules, without the pushes: %d walkers%s\n", count, window ? ", the player walks to other chunks" : "");
 	std::vector<char> corner(count), random(count);		// random: it chose its way at random once
@@ -598,9 +601,9 @@ static void	check_rules(int count, int ticks, int window, bool attacked)
 		int								spits = 0;
 		ECS_EACH(ecs, id, COMP_SPIT)
 			spits++;
-		printf("                   blows to the player: CPU %.2f, GPU %.2f. Spits: in the air CPU %d, GPU %d, hits CPU %u, GPU %u\n",
+		printf("                   blows to the player: CPU %.2f, GPU %.2f. Spits: in the air CPU %d, GPU %d, hits CPU %u, GPU %u, ticks in a puddle CPU %u, GPU %u\n",
 			(double)ecs->blows / BLOW_UNIT, (double)events.blows / BLOW_UNIT, spits, count_spits(crowd), ecs->spit_hits,
-			events.spit_hits);
+			events.spit_hits, ecs->puddle_hits, events.puddle_hits);
 	}
 	gpu_crowd_free(crowd, ecs_gpu);
 	ecs_free(ecs_gpu);
@@ -755,6 +758,8 @@ static t_options	read_options(int argc, char **argv)
 			g_giants = 1;
 		else if (name == "--kinds")
 			g_kinds = true;
+		else if (name == "--puddles")
+			g_spit = true, g_puddles = 5;
 		else if (name == "--spit")
 			g_spit = true;
 		else if (name == "--fire")

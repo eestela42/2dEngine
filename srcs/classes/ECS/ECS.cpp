@@ -261,6 +261,12 @@ static t_pose	get_pose(const t_ecs *ecs, int id)
 		pose.scale = render->scale * (1 + 0.06f * pulse);
 		pose.flash = pulse * 0.8f;
 	}
+	else if (render->model == MODEL_SPIT && ecs->bullet[id].range < 0)
+	{
+		pose.flash = PUDDLE_FLASH;
+		pose.scale = puddle_scale(-ecs->bullet[id].range);
+		pose.swing = 1;				// flat
+	}
 	else if (render->model == MODEL_SPIT)
 	{
 		pose.flash = 0.5f;
@@ -379,6 +385,7 @@ static void	write_snapshot(t_ecs *ecs)
 	std::copy(ecs->impacts, ecs->impacts + ECS_MAX_IMPACTS, snapshot->impacts);
 	snapshot->blows = ecs->blows;
 	snapshot->spit_hits = ecs->spit_hits;
+	snapshot->puddle_hits = ecs->puddle_hits;
 	snapshot->death_count = ecs->death_count;
 	std::copy(ecs->deaths, ecs->deaths + ECS_MAX_DEATHS, snapshot->deaths);
 	snapshot->time = std::chrono::steady_clock::now();

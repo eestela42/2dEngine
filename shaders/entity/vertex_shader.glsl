@@ -13,7 +13,7 @@ uniform mat4 matrix;
 void main()
 {
 	load_instance();
-	position = animate(aPos, 1.0);
+	position = animate(splat(aPos), 1.0);
 	normal = animate(aNormal, 0.0);
 	TexCoord = aTexCoord;
 	flash = iFlash;

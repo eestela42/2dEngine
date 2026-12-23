@@ -146,3 +146,85 @@ TEST(spit_hurts_the_player)
 	CHECK(sim.player().GetHealth() < 100);
 	CHECK(sim.player().GetHealth() == 100 - 5 * (float)sim.ecs().spit_hits);
 }
+
+/*** Puddles ***/
+
+static bool	is_puddle(const t_ecs *ecs, int id)
+{
+	return ecs_has(ecs, id, COMP_SPIT) && ecs->bullet[id].range < 0;
+}
+
+/* A spit of 5 blocks, and the player further. Returns its id, on the ground */
+static int	make_puddle(t_ecs *ecs)
+{
+	ecs->settings.puddle_time = 2;
+	ecs_set_player(ecs, glm::vec2(30.5f));
+	ecs_spawn_spit(ecs, glm::vec2(10.5f, 0.5f), glm::vec2(-1, 0), 5);
+	const int id = ecs->end - 1;
+	for (int tick = 0; tick < 20 && !is_puddle(ecs, id); tick++)
+		ecs_tick(ecs);
+	return id;
+}
+
+TEST(puddle_none_by_default)
+{
+	t_ecs *ecs = new_ecs(false);
+
+	ecs_set_player(ecs, glm::vec2(30.5f));
+	ecs_spawn_spit(ecs, glm::vec2(10.5f, 0.5f), glm::vec2(-1, 0), 5);
+	for (int tick = 0; tick < 20; tick++)
+	{
+		ecs_tick(ecs);
+		CHECK(!is_puddle(ecs, ecs->end - 1));
+	}
+	CHECK_EQ(count_spits(ecs), 0);
+	ecs_free(ecs);
+}
+
+TEST(puddle_where_it_lands_and_for_its_time)
+{
+	t_ecs		*ecs = new_ecs(false);
+	const int	id = make_puddle(ecs);
+	int			ticks = 0;
+
+	REQUIRE(is_puddle(ecs, id));
+	CHECK_NEAR(ecs->position[id].x, 5.5, 0.01);
+	for (; is_puddle(ecs, id) && ticks < 1000; ticks++)
+		ecs_tick(ecs);
+	CHECK_EQ(ticks, 2 * ECS_TICK_RATE);
+	CHECK_EQ(count_spits(ecs), 0);
+	ecs_free(ecs);
+}
+
+/* Only inside, and two puddles hurt as one */
+TEST(puddle_hurts_who_stands_in_it)
+{
+	t_ecs *ecs = new_ecs(false);
+
+	make_puddle(ecs);
+	make_puddle(ecs);
+	CHECK(ecs->puddle_hits == 0);
+	ecs_set_player(ecs, glm::vec2(5.5f, 1.4f));
+	ecs_tick(ecs);
+	CHECK(ecs->puddle_hits == 0);
+	ecs_set_player(ecs, glm::vec2(5.5f, 1.2f));
+	for (int tick = 0; tick < 5; tick++)
+		ecs_tick(ecs);
+	CHECK(ecs->puddle_hits == 5);
+	ecs_free(ecs);
+}
+
+/* It already gave what it had */
+TEST(puddle_not_from_a_spit_that_hits)
+{
+	t_ecs *ecs = new_ecs(false);
+
+	ecs->settings.puddle_time = 2;
+	ecs_spawn_spit(ecs, glm::vec2(5.5f, 0.5f), glm::vec2(-1, 0), 5);
+	for (int tick = 0; tick < 20; tick++)
+		ecs_tick(ecs);
+	CHECK(ecs->spit_hits == 1);
+	CHECK(ecs->puddle_hits == 0);
+	CHECK_EQ(count_spits(ecs), 0);
+	ecs_free(ecs);
+}

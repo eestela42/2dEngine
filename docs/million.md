@@ -125,6 +125,14 @@ A million walkers, `make bench-gpu ARGS="1000000"`, RTX 4070 SUPER. 100 ticks pe
 | **fire** (`walkers.burn_time`, `burn_damage`, `burn_spread`) | 2.7 to 3.3 ms, 302 to 369 ticks/s, 622,000 burning (2.9 to 3.1 ms without fire, the same minute: the machine was busy) | a state that goes from one neighbour to another, `ARGS="--fire 1000000"` |
 | **spitters** (`walkers.spitters`, `spit_damage`, `spit_range`, `spit_every`) | 2.4 to 3.3 ms, 307 to 416 ticks/s (busy machine), 28,000 to 61,000 spits in the air. Its own pass: 0.05 ms | the walkers create entities on the GPU, `ARGS="--spit 1000000"` |
 | **giants** (`walkers.giants`, in %) | 3.3 ms, 302 ticks/s with 1% (376 without, the same minute) | bodies wider than a cell of the grid, `ARGS="--kinds --giants 1000000"` |
+| **puddles** (`walkers.puddle_time`, `puddle_damage`) | 2.8 to 3.1 ms, 326 to 356 ticks/s, the same without them. 53,000 spits in the air or on the ground, 28,000 without | tens of thousands of objects that stay, `ARGS="--puddles 1000000"` |
+
+The puddles: a spit that misses stays on the ground, and hurts a player that stands in it.
+- It is the same object as the spit: the way that is left goes under 0, and counts the ticks. No new list, no new pass.
+- Many puddles hurt as one. On the GPU the first one that touches the player in a tick writes the number of the tick
+  (`atomicExchange`), and the others see that it is done.
+- `make test-gpu T=puddles` compares 200 ticks with a player that comes back on its way. It found that the puddles that were gone
+  still hurt, without being seen: a player that never comes back would not have shown it.
 
 All of them again, one after the other on a quiet machine: nothing 368 ticks/s, kinds 373, kinds and giants 320, fire 362,
 spitters 404, far flow field 379. One run each: less than 5% between two lines means nothing.

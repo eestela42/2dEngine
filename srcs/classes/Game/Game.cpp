@@ -245,6 +245,8 @@ void Game::Loop() {
 	ecs_set_player(ecs, glm::vec2(playerPosition.x, playerPosition.z));
 	if (params.run_fight)
 		fight();
+	if (params.run_walk > 0)
+		walk();
 	tickEntities();
 
 	const glm::vec3 cameraPosition = camera->GetPosition(playerPosition);
@@ -613,6 +615,16 @@ void Game::tickEntities()
 		gpu += pass / 1000;
 	tickTimes.push_back(std::chrono::duration<float, std::milli>(std::chrono::steady_clock::now() - start).count());
 	gpuTickTimes.push_back(gpu);
+}
+
+/* run.walk: so that what aims at the player can miss */
+void Game::walk()
+{
+	const std::chrono::duration<float> age = std::chrono::steady_clock::now() - runStart;
+	const float	turn = age.count() * 3 / params.run_walk;
+
+	player->SetPosition(glm::vec3(params.player.start.x + params.run_walk * std::sin(turn), 0,
+		params.player.start.y + params.run_walk * (std::cos(turn) - 1)));
 }
 
 /*
@@ -1028,6 +1040,7 @@ void Game::manageUI()
 		bool changed = ImGui::Combo("Chase", &params.ecs.chase, "straight\0flow field\0");
 		changed |= ImGui::SliderInt("Flow radius", &params.ecs.flow_radius, FLOW_MIN_RADIUS, FLOW_MAX_RADIUS);
 		changed |= ImGui::SliderInt("Spitters, %", &params.ecs.spitters, 0, 100, "%d");
+		changed |= ImGui::SliderFloat("Puddles, seconds", &params.ecs.puddle_time, 0, 20);
 		changed |= ImGui::SliderFloat("Fire, seconds", &params.ecs.burn_time, 0, 20);
 		changed |= ImGui::SliderFloat("Fire, spread", &params.ecs.burn_spread, 0, 20);
 		changed |= ImGui::SliderInt("Far flow radius", &params.ecs.flow_far, 0, FLOW_FAR_RADIUS);

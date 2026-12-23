@@ -428,12 +428,19 @@ static void	sys_attack(t_ecs *ecs)
 	ecs->blows += blows;
 }
 
-static void	fly_spit(t_ecs *ecs, int id)
+static void	fly_spit(t_ecs *ecs, int id, bool *in_puddle)
 {
 	t_bullet		*spit = &ecs->bullet[id];
 	const glm::vec2	from = ecs->position[id], dir = spit->v / SPIT_SPEED;
 	const float		way = glm::min(SPIT_SPEED * ECS_DT, spit->range);
 
+	if (spit->range < 0)			// a puddle
+	{
+		*in_puddle |= glm::distance(from, ecs->player) < PLAYER_RADIUS + PUDDLE_RADIUS;
+		if (++spit->range >= 0)
+			ecs_kill(ecs, id);
+		return;
+	}
 	if (spit->range <= 0)			// it stopped in the last tick, and was drawn there
 	{
 		ecs_kill(ecs, id);
@@ -445,14 +452,19 @@ static void	fly_spit(t_ecs *ecs, int id)
 
 	ecs->spit_hits += hit;
 	spit->range = hit || end < way ? 0 : spit->range - way;
+	if (!hit && spit->range <= 0)
+		spit->range = -puddle_ticks(&ecs->settings);
 	ecs->position[id] = from + dir * (hit ? closest : end);
 }
 
 /* Not through the walls: they only spit when they see the player */
 static void	sys_spit(t_ecs *ecs)
 {
+	bool in_puddle = false;
+
 	ECS_EACH(ecs, id, COMP_POSITION | COMP_SPIT)
-		fly_spit(ecs, id);
+		fly_spit(ecs, id, &in_puddle);
+	ecs->puddle_hits += in_puddle;
 	if (ecs->settings.spitters <= 0)
 		return;
 	for (int id = 0, end = ecs->end; id < end; id++)		// not the ones that are added here

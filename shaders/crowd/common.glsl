@@ -81,6 +81,11 @@ layout (std140, binding = 0) uniform Tick
 	int		max_spits;
 	int		reach;					// blocks around it where a body looks for others: 2 with giants
 
+	int		puddle_ticks;			// that a spit stays on the ground
+	int		unused_1;
+	int		unused_2;
+	int		unused_3;
+
 	Blast	blasts[MAX_BLASTS];
 	Batch	batches[MAX_BATCHES];
 };
@@ -388,7 +393,8 @@ layout (std430, binding = 14) buffer Events
 	uint	blows;					// that the player received, BLOW_UNIT for a walker
 	uint	spit_hits;				// the same, one for each
 	uint	deaths_before;			// death_count at the start of the tick
-	uint	unused_event[2];
+	uint	puddle_hits;			// ticks when the player stood in a puddle
+	uint	puddle_last;			// the last one of them, + 1: many puddles count for one
 	Death	deaths[MAX_DEATHS];
 	Impact	impacts[MAX_IMPACTS];
 };

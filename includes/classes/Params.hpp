@@ -64,6 +64,7 @@ struct Params
 	bool					run_vsync = true;
 	float					run_seconds = 0;	// then the window closes and prints its times, 0: never
 	int						run_fight = 0;		// see Game::fight
+	float	run_walk = 0;
 	std::string				run_picture = "";	// file (.ppm) of the last image, when run_seconds is over
 
 	/* 3D objects */
