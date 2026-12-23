@@ -669,6 +669,8 @@ void Game::printTimes()
 	print_times("frame", frameTimes);
 	print_times("tick, CPU", tickTimes);
 	print_times("tick, GPU", gpuTickTimes);
+	for (int i = 0; i < PASS_COUNT && gpuCrowd; i++)
+		printf("%s %.2f%s", g_pass_names[i], gpuCrowd->pass_us[i] / 1000, i < PASS_COUNT - 1 ? ", " : " (last tick)\n");
 	if (gpuCrowd)
 		printf("walkers    %d alive, %u dead\n", gpu_crowd_alive(gpuCrowd), gpuCrowd->events.death_count);
 	printf("drawn      %d entities, %d chunks of %d\n", entityRenderer->crowd.drawn, vao_drawn, vao_counter);

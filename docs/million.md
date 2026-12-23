@@ -67,6 +67,25 @@ The same war in compute shaders ([gpu.md](gpu.md)), with a million walkers, on a
 So the simulation goes to the GPU. The ECS of the CPU stays: it is what the GPU is compared with in the tests,
 and it is for the computers without a good GPU (on the integrated GPU of the Ryzen, the GPU version only does 16 ticks/s).
 
+### In the real window
+
+RTX 4070 SUPER, 1440x900, no vsync, a million walkers alive, the second half of a 20 s run:
+
+| camera | frame | drawn |
+|---|---|---|
+| of the game (the crowd has not arrived yet) | 7.9 ms, 95% 12.1 | 0 |
+| 250 blocks away, almost no fog, 43 chunks around | 30 ms, 95% 33 | 173,000 walkers, 1,194 chunks |
+| the same without any walker | 39 ms, 95% 54 | 1,194 chunks |
+| the same as the second one, 16 chunks around | 12 ms, 95% 14 | 151,000 walkers, 620 chunks |
+
+- **The walkers are not what is slow: the chunks are.** Each one is a draw call, for the camera then for the 4 shadow maps.
+- A tick takes 8 ms of the GPU here and 2.6 ms in the benchmark: the card is at 38% and lowers its clocks (450 to 810 MHz
+  instead of 2,800). It is still under 10 ms.
+
+To do it again, in a parameters file: `entities.count = 1000000`, `entities.radius = 675`, `world.render_distance = 43`,
+`run.vsync = 0`, `run.seconds = 20`, `run.picture = image.ppm`.
+WSL takes the AMD card by default: `MESA_D3D12_DEFAULT_ADAPTER_NAME=NVIDIA ./ft_miencraft --params file.conf`.
+
 ### A bug that made the measures wrong
 
 Further than the flow field, a walker that touched a stone stayed there for ever. With a million, nearly all of them are
