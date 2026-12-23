@@ -3,18 +3,16 @@
 in vec2 TexCoord;
 in vec3 position;
 in vec3 normal;
-flat in vec4 effect;
+flat in vec3 flash;
 
 out vec4 FragColor;
 
 uniform sampler2D entityTexture;
 
-#include "dissolve.glsl"
 #include "shade.glsl"
 
+// No discard: it would slow everything down, and only the dead dissolve (shaders/ragdoll)
 void main()
 {
-	if (is_gone(entityTexture, TexCoord, effect.a))
-		discard;
-	FragColor = vec4(shade(texture(entityTexture, TexCoord).rgb, position, normal, effect.rgb), 1.0);
+	FragColor = vec4(shade(texture(entityTexture, TexCoord).rgb, position, normal, flash), 1.0);
 }

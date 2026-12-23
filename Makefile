@@ -256,7 +256,8 @@ DRAW_BENCH_SRCS		:= $(wildcard bench/draw/*.cpp) $(addprefix $(SRCS_DIR)/, stb_i
 						classes/ShaderHandler.cpp classes/Frustum.cpp classes/ECS/Workers.cpp classes/ECS/Tiles.cpp \
 						classes/ECS/Blast.cpp \
 						$(addprefix classes/Game/, Camera.cpp EntityRenderer.cpp CrowdRenderer.cpp CrowdPoses.cpp Impostors.cpp LookRenderer.cpp ShadowMap.cpp Sun.cpp \
-						Surface.cpp Parts.cpp EntityModels.cpp PlayerModel.cpp GunList.cpp Ragdoll.cpp Skeleton.cpp))
+						Surface.cpp Parts.cpp EntityModels.cpp PlayerModel.cpp GunList.cpp Ragdoll.cpp Skeleton.cpp \
+						PlayerAnimation.cpp Guns.cpp))
 DRAW_BENCH_OBJS		:= $(patsubst %.cpp,$(DRAW_BENCH_DIR)/%.o,$(DRAW_BENCH_SRCS)) $(DRAW_BENCH_DIR)/glad.o
 ARGS				= --gpu NVIDIA
 

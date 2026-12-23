@@ -1,7 +1,8 @@
 #include <classes/Game/CrowdPoses.hpp>
 
-#include <glm/gtc/packing.hpp>
+#include <algorithm>
 #include <cmath>
+#include <cstring>
 #include <vector>
 
 #define GRAIN			8192		// poses in a task
@@ -12,18 +13,51 @@ The edge of a shadow is blurred, it needs less.
 */
 #define CAMERA_FULL		40.0f
 #define CAMERA_SIMPLE	14.0f
-#define SUN_FULL		60.0f
-#define SUN_SIMPLE		24.0f
+#define SUN_FULL		120.0f
+#define SUN_SIMPLE		40.0f
 
 #define NO_LIMIT		1e30f
 #define FOG_LEFT		(1 / 4096.0f)	// what still goes through the fog where nothing is drawn any more
 
 /*** The poses ***/
 
-/* An angle, 1 for half a turn, always between -1 and 1 */
-static float	half_turns(float angle)
+/*
+A million poses are packed at each tick: no function of the standard library, no branch on the numbers.
+round_to_int: the closest integer, for what is far from the limits of an int.
+*/
+static inline int	round_to_int(float value)
 {
-	return remainderf(angle, 2 * (float)M_PI) / (float)M_PI;
+	return (int)(value + (value < 0 ? -0.5f : 0.5f));
+}
+
+/* An angle, 32768 for half a turn. The turns that are too many disappear with the high bits */
+static inline uint32_t	pack_angle(float angle)
+{
+	return (uint32_t)round_to_int(angle * (32768 / (float)M_PI)) & 0xFFFF;
+}
+
+/* 0..1 in 8 bits */
+static inline uint32_t	pack_part(float value)
+{
+	return (uint32_t)(std::min(std::max(value, 0.0f), 1.0f) * 255 + 0.5f);
+}
+
+/*
+A half float: 1 bit of sign, 5 of exponent, 10 of fraction. Multiplying by 2^-112 moves the exponent of the float
+where the one of the half has to be, the tiny numbers too. 65504 at most.
+*/
+static inline uint32_t	pack_half(float value)
+{
+	uint32_t	bits;
+	float		size = std::min(std::abs(value), 65504.0f) * 0x1p-112f;
+
+	memcpy(&bits, &size, sizeof(bits));
+	return (bits + 0x1000) >> 13 | (value < 0 ? 0x8000 : 0);
+}
+
+static inline uint32_t	pack_halves(float x, float y)
+{
+	return pack_half(x) | pack_half(y) << 16;
 }
 
 t_crowd_pose	crowd_pose(const t_pose *prev, const t_pose *curr)
@@ -31,12 +65,13 @@ t_crowd_pose	crowd_pose(const t_pose *prev, const t_pose *curr)
 	t_crowd_pose pose;
 
 	pose.pos = prev->pos;
-	pose.move = glm::packHalf2x16(curr->pos - prev->pos);
-	pose.height = glm::packHalf2x16(glm::vec2(prev->height, curr->height));
-	pose.yaw = glm::packSnorm2x16(glm::vec2(half_turns(prev->yaw), half_turns(curr->yaw)));
-	pose.phase = glm::packSnorm2x16(glm::vec2(half_turns(prev->phase), half_turns(curr->phase)));
-	pose.motion = glm::packUnorm4x8(glm::vec4(prev->swing, curr->swing, prev->flash, curr->flash));
-	pose.scale = glm::packHalf2x16(glm::vec2(prev->scale, curr->scale));
+	pose.move = pack_halves(curr->pos.x - prev->pos.x, curr->pos.y - prev->pos.y);
+	pose.height = pack_halves(prev->height, curr->height);
+	pose.yaw = pack_angle(prev->yaw) | pack_angle(curr->yaw) << 16;
+	pose.phase = pack_angle(prev->phase) | pack_angle(curr->phase) << 16;
+	pose.motion = pack_part(prev->swing) | pack_part(curr->swing) << 8
+		| pack_part(prev->flash) << 16 | pack_part(curr->flash) << 24;
+	pose.scale = pack_halves(prev->scale, curr->scale);
 	return pose;
 }
 

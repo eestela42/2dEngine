@@ -2,7 +2,8 @@
 
 /*
 Who is drawn: each entity is compared with each view, and its number goes in the list of what this view draws
-with this detail. The lists are then drawn without asking the CPU how long they are (glMultiDrawElementsIndirect).
+with this detail. The view 0 is the camera, the others are the shadow maps, from the sharpest.
+The lists are then drawn without asking the CPU how long they are (glMultiDrawElementsIndirect).
 */
 layout (local_size_x = 64) in;
 
@@ -43,11 +44,20 @@ void main()
 	float scale = placed.anim.z;
 	vec3 center = placed.place.xyz + vec3(0.0, shape.x * scale, 0.0);
 
+	float radius = shape.y * scale;
+	bool shadow = true;		// it still has to be in a shadow map
+
 	for (int v = 0; v < viewCount; v++)
 	{
-		int detail = view_detail(views[v], center, shape.y * scale, shape.z * scale);
+		if (v == 1)
+			shadow = shadow_seen(views[0], center, radius, views[1].eye.xyz);
+		if (!shadow)
+			break;
+		int detail = view_detail(views[v], center, radius, shape.z * scale);
 		if (detail == NOT_SEEN)
 			continue;
+		if (v > 0)
+			shadow = !shadow_inside(views[v], center, radius, views[v].eye.xyz);
 		int command = v * commandsPerView + firstCommand + min(detail, details - 1);
 		uint place = atomicAdd(commands[command].instances, 1u);
 		lists[commands[command].firstInstance + place] = entity;

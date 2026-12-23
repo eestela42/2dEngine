@@ -20,7 +20,7 @@ typedef struct s_crowd_pose
 	glm::vec2	pos;		// in the tick before
 	uint32_t	move;		// 2 half floats: how far it went during the tick
 	uint32_t	height;		// 2 half floats: before, now. The same for each one below
-	uint32_t	yaw;		// 2 x 16 bits, 1: half a turn
+	uint32_t	yaw;		// 2 x 16 bits, 32768: half a turn
 	uint32_t	phase;		// the same
 	uint32_t	motion;		// 4 x 8 bits, 0..1: swing before, now, flash before, now
 	uint32_t	scale;		// 2 half floats
@@ -42,6 +42,12 @@ enum e_detail
 	DETAIL_IMPOSTOR,	// one square with a picture of the model (Impostors.hpp)
 	DETAIL_COUNT
 };
+
+/* The pictures of DETAIL_IMPOSTOR. The same in shaders/impostor/size.glsl */
+#define IMPOSTOR_CELL		32		// pixels on the side of a picture
+#define IMPOSTOR_TURNS		16
+#define IMPOSTOR_HEIGHTS	7
+#define IMPOSTOR_SWINGS		9
 
 /* The camera or a shadow map */
 typedef struct s_entity_view

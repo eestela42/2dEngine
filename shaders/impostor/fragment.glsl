@@ -5,7 +5,7 @@ in vec2 texel;
 in vec3 position;
 flat in vec4 cell;
 flat in vec4 towards;
-flat in vec4 effect;
+flat in vec3 flash;
 
 // the real depth: the models go through each other and into the ground like the full ones
 layout (depth_greater) out float gl_FragDepth;
@@ -14,7 +14,6 @@ uniform sampler2D pictureColor;		// a: 0 where there is nothing
 uniform sampler2D pictureShape;		// normal, then how far in front of the square
 uniform mat4 matrix;
 
-#include "../entity/dissolve.glsl"
 #include "size.glsl"
 
 // false when there is nothing to draw. color, normal: of the material. at: the point in the world
@@ -24,7 +23,7 @@ bool read_picture(out vec3 color, out vec3 normal, out vec3 at)
 	ivec2 place = ivec2(cell.xy) + inside;
 	vec4 read = texelFetch(pictureColor, place, 0);
 
-	if (read.a < 0.5 || noise(vec2(inside)) < effect.a)
+	if (read.a < 0.5)
 		return false;
 	vec4 surface = texelFetch(pictureShape, place, 0) * 2.0 - 1.0;
 	color = read.rgb;

@@ -6,7 +6,7 @@
 out vec2 TexCoord;
 out vec3 position;
 out vec3 normal;
-flat out vec4 effect;
+flat out vec3 flash;
 
 uniform mat4 matrix;
 
@@ -16,6 +16,6 @@ void main()
 	position = animate(aPos, 1.0);
 	normal = animate(aNormal, 0.0);
 	TexCoord = aTexCoord;
-	effect = iEffect;
+	flash = iFlash;
 	gl_Position = matrix * vec4(position, 1.0);
 }

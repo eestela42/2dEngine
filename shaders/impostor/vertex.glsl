@@ -9,8 +9,9 @@ out vec2 texel;					// in the pictures
 out vec3 position;				// on the square, which goes through the middle of the model
 flat out vec4 cell;				// first texel, then cosinus and sinus of what turns a normal of the picture
 flat out vec4 towards;			// the view, as long as the radius
-flat out vec4 effect;
+flat out vec3 flash;
 
+uniform usampler2D pictureEdges;	// the part of each picture that is not empty
 uniform mat4 matrix;
 uniform vec4 eye;				// w 1: where the view is. w 0: it is infinitely far in this direction
 
@@ -30,14 +31,15 @@ void main()
 	float swing = round((sin(iAnim.x) * iAnim.y * 0.5 + 0.5) * float(IMPOSTOR_SWINGS - 1));
 	float turned = turn - nearest * step;
 
-	cell = vec4(vec2(mod(nearest, float(IMPOSTOR_TURNS)), height * float(IMPOSTOR_SWINGS) + swing) * float(IMPOSTOR_CELL),
-		cos(turned), sin(turned));
-	towards = vec4(from * radius, 0.0);
-	effect = iEffect;
+	vec2 picture = vec2(mod(nearest, float(IMPOSTOR_TURNS)), height * float(IMPOSTOR_SWINGS) + swing);
 
-	vec2 corner = vec2(gl_VertexID & 1, gl_VertexID >> 1);
-	texel = corner * float(IMPOSTOR_CELL);
-	corner = corner * 2.0 - 1.0;
+	cell = vec4(picture * float(IMPOSTOR_CELL), cos(turned), sin(turned));
+	towards = vec4(from * radius, 0.0);
+	flash = iFlash;
+
+	vec4 edges = vec4(texelFetch(pictureEdges, ivec2(picture), 0));
+	texel = mix(edges.xy, edges.zw, vec2(gl_VertexID & 1, gl_VertexID >> 1));
+	vec2 corner = texel * 2.0 / float(IMPOSTOR_CELL) - 1.0;
 	position = middle + (right * corner.x + up * corner.y) * radius;
 	gl_Position = matrix * vec4(position, 1.0);
 	// the depth of the front of the model: the fragment shader can only push it further (depth_greater)

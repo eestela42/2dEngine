@@ -16,7 +16,7 @@ uniform vec4 flashColor;	// more than 1: brighter than what the sun lights
 
 vec4 iPlace;				// world position, yaw
 vec4 iAnim;					// walk phase, swing, scale
-vec4 iEffect;				// flash color, how much is gone
+vec3 iFlash;				// its own light
 
 void load_instance()
 {
@@ -24,5 +24,5 @@ void load_instance()
 
 	iPlace = placed.place;
 	iAnim = placed.anim;
-	iEffect = vec4(flashColor.rgb * placed.anim.w, 0.0);
+	iFlash = flashColor.rgb * placed.anim.w;
 }

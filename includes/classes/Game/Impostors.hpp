@@ -2,26 +2,25 @@
 #define IMPOSTORS_HPP
 
 #include <glad/glad.h>
+#include <classes/Game/CrowdPoses.hpp>
 #include <classes/Shader.hpp>
 
 /*
 Pictures of a model, taken once when the game starts: from every side, from several heights, at each moment of a step.
 Far away, an entity is one square with the closest picture instead of thousands of triangles.
+How many there are is in CrowdPoses.hpp (IMPOSTOR_...).
 Each pixel has its material, its normal and its depth: the light, the shadows and the flash are computed as usual.
 */
-#define IMPOSTOR_CELL		32		// pixels on the side of a picture. The same in shaders/impostor/size.glsl
-#define IMPOSTOR_TURNS		16
-#define IMPOSTOR_HEIGHTS	7
-#define IMPOSTOR_SWINGS		9
-
 /* units of these textures. 0 to 3: the models and the shadow maps */
 #define IMPOSTOR_COLOR_UNIT	4
 #define IMPOSTOR_SHAPE_UNIT	5
+#define IMPOSTOR_EDGE_UNIT	6
 
 typedef struct s_impostors
 {
 	GLuint	color;
 	GLuint	shape;
+	GLuint	edges;		// one pixel for each picture: which part of it is not empty
 }	t_impostors;
 
 /*

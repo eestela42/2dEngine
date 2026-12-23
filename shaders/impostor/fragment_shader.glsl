@@ -11,5 +11,5 @@ void main()
 
 	if (!read_picture(color, normal, at))
 		discard;
-	FragColor = vec4(shade(color, at, normal, effect.rgb), 1.0);
+	FragColor = vec4(shade(color, at, normal, flash), 1.0);
 }

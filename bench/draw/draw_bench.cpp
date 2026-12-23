@@ -119,6 +119,32 @@ static void	make_crowd(t_snapshot *ticks, int walkers)
 	}
 }
 
+/*** The player and the dead: only in the pictures, to check that they are still right ***/
+
+#define DEAD	8
+
+static void	place_dead(t_ragdolls *ragdolls)
+{
+	const t_ragdoll_settings	settings;
+
+	for (int i = 0; i < DEAD; i++)
+	{
+		const float	turn = i * 2 * (float)M_PI / DEAD;
+		t_death		death = {};
+
+		death.pos = 1.8f * glm::vec2(std::cos(turn), std::sin(turn));
+		death.yaw = turn;
+		death.scale = 1;
+		death.velocity = glm::vec3(std::cos(turn), 1, std::sin(turn)) * 2.0f;
+		ragdoll_add(ragdolls, &death);
+	}
+	for (int step = 0; step < 90; step++)
+		ragdolls_update(ragdolls, 1 / 60.0f);
+	/* from whole to nearly gone */
+	for (int i = 0; i < ragdolls->count; i++)
+		ragdolls->list[i].age = settings.seconds + i * 0.12f;
+}
+
 /*** The cameras ***/
 
 typedef struct s_view
@@ -157,6 +183,9 @@ typedef struct s_scene
 	glm::mat4			view;
 	glm::mat4			proj;
 	t_frustum			frustum;
+	t_ragdolls			*dead;
+	t_body				player;
+	bool				everybody;	// the player and the dead too
 }	t_scene;
 
 static void	scene_create(t_scene *scene)
@@ -170,10 +199,22 @@ static void	scene_create(t_scene *scene)
 	glGenVertexArrays(1, &scene->ground_vao);
 	glGenBuffers(1, &scene->ground_vbo);
 	glEnable(GL_DEPTH_TEST);
+
+	const t_ragdoll_settings	settings;
+	t_player_anim				anim = {};
+	t_terrain					nothing = {};
+	nothing.version = [](void *) { return 1u; };
+	nothing.load = [](void *, int, int, t_tile_rows *solid) { *solid = {}; return true; };
+	scene->dead = ragdolls_create(nothing, &settings);
+	place_dead(scene->dead);
+	player_anim_update(&anim, glm::vec3(0), glm::vec3(0, 0, 1), 0, 1 / 60.0f);
+	player_anim_body(&anim, &scene->player);
+	scene->everybody = false;
 }
 
 static void	scene_free(t_scene *scene)
 {
+	ragdolls_free(scene->dead);
 	entity_renderer_free(scene->renderer);
 	look_free(&scene->look_renderer);
 	shadow_maps_free(&scene->shadows);
@@ -267,6 +308,11 @@ static void	draw_frame(t_scene *scene, const t_snapshot *snapshot, float blend, 
 	{
 		shadow_map_begin(&scene->shadows, i);
 		crowd_renderer_draw(crowd, 1 + i, true);
+		if (!scene->everybody)
+			continue;
+		entity_renderer_draw_player_shadow(scene->renderer, &scene->player, scene->shadows.maps[i].matrix);
+		entity_renderer_draw_ragdoll_shadows(scene->renderer, scene->dead,
+			scene->shadows.maps[i].matrix, &scene->shadows.maps[i].frustum);
 	}
 	glEndQuery(GL_TIME_ELAPSED);
 
@@ -287,6 +333,12 @@ static void	draw_frame(t_scene *scene, const t_snapshot *snapshot, float blend, 
 	glBeginQuery(GL_TIME_ELAPSED, queries[2]);
 	crowd_renderer_draw(crowd, 0, false);
 	glEndQuery(GL_TIME_ELAPSED);
+	if (!scene->everybody)
+		return;
+	send_light(scene, scene->renderer->ragdoll_shader);
+	entity_renderer_draw_ragdolls(scene->renderer, scene->dead, scene->proj * scene->view, &scene->frustum);
+	send_light(scene, scene->renderer->player_shader);
+	entity_renderer_draw_player(scene->renderer, &scene->player, scene->view, scene->proj);
 }
 
 static bool	save_picture(t_scene *scene, const std::string &path)
@@ -381,7 +433,9 @@ static void	picture(t_scene *scene, const t_snapshot *ticks, const std::string &
 	GLuint				queries[3];
 
 	glGenQueries(3, queries);
+	scene->everybody = true;
 	draw_frame(scene, &ticks[0], 0.5f, seen_depths(scene), queries);
+	scene->everybody = false;
 	glDeleteQueries(3, queries);
 	if (!save_picture(scene, path))
 		fprintf(stderr, "%s: can not write it\n", path.c_str());

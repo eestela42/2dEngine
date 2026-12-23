@@ -4,6 +4,7 @@ To add one: a line in the list.
 */
 #include "framework/test.hpp"
 
+#include <classes/Game/CrowdPoses.hpp>
 #include <classes/Game/EntityModels.hpp>
 #include <classes/Game/Skeleton.hpp>
 #include <classes/Game/Sun.hpp>
@@ -22,6 +23,13 @@ static const struct
 	{"shaders/player/bones.glsl",		"BONES",		BONE_COUNT},
 	{"shaders/ragdoll/bones.glsl",		"BONES",		WALKER_BONES},
 	{"shaders/entity/animation.glsl",	"SWING_ANGLE",	WALKER_SWING_ANGLE},
+	{"shaders/entity_cull/view.glsl",	"DETAIL_FULL",		DETAIL_FULL},
+	{"shaders/entity_cull/view.glsl",	"DETAIL_SIMPLE",	DETAIL_SIMPLE},
+	{"shaders/entity_cull/view.glsl",	"DETAIL_IMPOSTOR",	DETAIL_IMPOSTOR},
+	{"shaders/impostor/size.glsl",		"IMPOSTOR_CELL",	IMPOSTOR_CELL},
+	{"shaders/impostor/size.glsl",		"IMPOSTOR_TURNS",	IMPOSTOR_TURNS},
+	{"shaders/impostor/size.glsl",		"IMPOSTOR_HEIGHTS",	IMPOSTOR_HEIGHTS},
+	{"shaders/impostor/size.glsl",		"IMPOSTOR_SWINGS",	IMPOSTOR_SWINGS},
 	{"shaders/block.glsl",				"DIRT_IMAGE",	SURFACE_DIRT},
 	{"shaders/block.glsl",				"STONE_IMAGE",	SURFACE_STONE},
 };
