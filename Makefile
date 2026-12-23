@@ -122,7 +122,7 @@ clean:
 
 fclean: clean
 	@ echo "$(_RED)[cleaning up .out, objects & library files]$(_NC)"
-	@$(RM) $(NAME) $(HEADLESS_BASE) $(HEADLESS_BASE)-* $(TEST_BASE) $(TEST_BASE)-* $(BENCH_NAME)
+	@$(RM) $(NAME) $(HEADLESS_BASE) $(HEADLESS_BASE)-* $(TEST_BASE) $(TEST_BASE)-* $(BENCH_NAME) $(CHASE_BENCH_NAME)
 
 re: fclean all
 
@@ -143,6 +143,7 @@ re: fclean all
 #   make test                     build and run every test of tests/ (see tests/README.md)
 #        T=entities               only the tests whose name contains "entities"
 #   make bench                    how long an ECS tick takes, in the real world
+#   make bench-chase              straight or flow field: which way to chase the player is the best
 #   make params-example           write params.example.conf: every parameter, with its default
 
 TIME =
@@ -240,10 +241,20 @@ $(BENCH_NAME): $(TEST_ENGINE_OBJS) bench/ecs_bench.cpp
 bench: $(BENCH_NAME)
 	@./$(BENCH_NAME)
 
+# The ECS alone, with room for many more entities than the game: it needs its own objects
+CHASE_BENCH_NAME	:= run_bench_chase
+CHASE_BENCH_SRCS	:= bench/chase_bench.cpp $(filter-out %/Terrain.cpp,$(shell find $(SRCS_DIR)/classes/ECS -name '*.cpp'))
+
+$(CHASE_BENCH_NAME): $(CHASE_BENCH_SRCS) $(wildcard includes/classes/ECS/*.hpp)
+	@$(CC) -std=c++17 $(OPT) -Iincludes -DHEADLESS -DECS_MAX_ENTITIES=65536 $(CHASE_BENCH_SRCS) -lpthread -o $(CHASE_BENCH_NAME)
+
+bench-chase: $(CHASE_BENCH_NAME)
+	@./$(CHASE_BENCH_NAME)
+
 .SILENT:
 		all
 
-.PHONY: all clean fclean re headless headless-run params-example test bench
+.PHONY: all clean fclean re headless headless-run params-example test bench bench-chase
 
 -include $(DEP_FILES)
 -include $(HEADLESS_OBJS:.o=.d)

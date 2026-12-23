@@ -36,7 +36,7 @@ static uint32_t	hash_places(Simulation &sim)
 }
 
 static void	bench(const char *name, int count, float radius, int stone_percent,
-				bool changing = false)
+				int chase, bool changing = false)
 {
 	Params				params;
 	std::vector<double>	times;
@@ -44,6 +44,7 @@ static void	bench(const char *name, int count, float radius, int stone_percent,
 
 	params.world_seed = 42;
 	params.world_stone_percent = stone_percent;
+	params.ecs.chase = chase;
 	params.entities_count = count;
 	params.entities_radius = radius;
 	Simulation sim(params);
@@ -62,8 +63,8 @@ static void	bench(const char *name, int count, float radius, int stone_percent,
 		total += times.back();
 	}
 	std::sort(times.begin(), times.end());
-	printf("%-10s %5d walkers  mean %9.1f us  median %9.1f us  worst %9.1f us  places %08x\n",
-		name, count, total / TICKS, times[TICKS / 2], times.back(), hash_places(sim));
+	printf("%-10s %-8s %5d walkers  mean %9.1f us  median %9.1f us  worst %9.1f us  places %08x\n",
+		name, chase == CHASE_LINE ? "straight" : "flow", count, total / TICKS, times[TICKS / 2], times.back(), hash_places(sim));
 }
 
 int	main()
@@ -71,12 +72,15 @@ int	main()
 	std::ostringstream	quiet;
 	std::streambuf		*out = std::cout.rdbuf(quiet.rdbuf());	// the engine talks a lot
 
-	bench("few", 100, 60, 5);
-	bench("spread", 1000, 200, 5);
-	bench("full", 4096, 250, 5);
-	bench("crowd", 4096, 60, 5);
-	bench("stones", 4096, 200, 20);
-	bench("changing", 4096, 250, 5, true);
+	for (int chase : {CHASE_LINE, CHASE_FLOW})
+	{
+		bench("few", 100, 60, 5, chase);
+		bench("spread", 1000, 200, 5, chase);
+		bench("full", 4096, 250, 5, chase);
+		bench("crowd", 4096, 60, 5, chase);
+		bench("stones", 4096, 200, 20, chase);
+		bench("changing", 4096, 250, 5, chase, true);
+	}
 	std::cout.rdbuf(out);
 	return 0;
 }

@@ -8,6 +8,7 @@ ft_miencraft_headless-*
 headless/
 run_tests
 run_bench
+run_bench_chase
 run_tests-*
 # your own starting conditions: params.example.conf lists them all
 params.conf
