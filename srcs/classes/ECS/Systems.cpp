@@ -391,7 +391,7 @@ static void	sys_animate(t_ecs *ecs)
 		const float	swing = glm::min(1.0f, speed / 2.5f);
 
 		render->swing += (swing - render->swing) * glm::min(1.0f, 8 * ECS_DT);
-		render->phase = wrap_angle(render->phase + glm::min(speed, 5.0f) * 4.2f * ECS_DT);
+		render->phase = wrap_angle(render->phase + glm::min(speed, 5.0f) * 4.2f / render->scale * ECS_DT);
 	});
 }
 

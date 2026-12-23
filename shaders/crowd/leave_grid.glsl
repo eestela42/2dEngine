@@ -42,6 +42,7 @@ void main()
 	if (i >= cells[cells_side * cells_side])
 		return;
 	const Body	me = bodies[i];
+	const uint	id = body_id(me);
 	vec2		v = body_velocity[i];
 
 #ifndef NO_BLAST
@@ -53,11 +54,11 @@ void main()
 		if (power <= 0.0)
 			continue;
 		v += way * (blast.push * (0.33 + power));
-		health[me.id].hp -= int(blast.damage * power * HP_UNIT);
-		health[me.id].hurt_time = 0.3;
-		health[me.id].fall = packHalf2x16(vec2(blast.push * (0.2 + 0.4 * power), 0.0));
+		health[id].hp -= int(blast.damage * power * HP_UNIT);
+		health[id].hurt_time = 0.3;
+		health[id].fall = packHalf2x16(vec2(blast.push * (0.2 + 0.4 * power), 0.0));
 	}
 #endif
-	position[me.id] = me.pos;
-	velocity[me.id] = v;
+	position[id] = me.pos;
+	velocity[id] = v;
 }

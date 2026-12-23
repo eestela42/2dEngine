@@ -5,7 +5,7 @@ What can the GPU do for the crowd ? The scenario of bench/stress_bench.cpp, in c
 	make bench-gpu ARGS=check							compares it with the ECS of the CPU
 	make bench-gpu ARGS="sweep --ticks 600 16384"		the same, then other ways to push. 600 ticks: the crowd is around the player
 	make bench-gpu ARGS="driver --gpu AMD"				the problems of the driver, see Driver.hpp
-Options: --ticks N, --passes N, --relax X, --average X, --resort, --parallel-bullets, --no-timers, --sync
+Options: --kinds (runners and brutes too), --ticks N, --passes N, --relax X, --average X, --resort, --parallel-bullets, --no-timers, --sync
 What the numbers say: docs/gpu.md
 */
 #include "Context.hpp"
@@ -26,7 +26,6 @@ What the numbers say: docs/gpu.md
 #define STONES		5			// %
 #define WARM_UP		20			// ticks that are not measured: the driver compiles the shaders at their first use
 #define DELAY		3			// ticks before the events are read: the CPU never waits, even at full speed
-#define DIAMETER	0.7f		// of a walker
 
 static double	now_us()
 {
@@ -155,11 +154,15 @@ static void	tick_war(t_ecs *ecs, const t_war *war, int tick, int dead)
 	ecs_tick(ecs);
 }
 
+static bool	g_kinds = false;		// --kinds
+
 /* Both start from the same walkers: the ones of the ECS */
 static t_ecs	*make_ecs(t_land *land, int count, float radius)
 {
 	t_ecs *ecs = ecs_create({land, version, load, dig});
 
+	if (g_kinds)
+		ecs->settings.walker_runners = 25, ecs->settings.walker_brutes = 5;
 	ecs_spawn_walkers(ecs, count, glm::vec2(0), radius);
 	return ecs;
 }
@@ -201,7 +204,13 @@ typedef struct s_quality
 	double	closest;		// the 100 closest ones, mean
 }	t_quality;
 
-static t_quality	measure(const std::vector<glm::vec2> &places, t_land *land, glm::vec2 player)
+typedef struct s_place
+{
+	glm::vec2	pos;
+	float		radius;
+}	t_place;
+
+static t_quality	measure(const std::vector<t_place> &places, t_land *land, glm::vec2 player)
 {
 	t_quality							quality = {};
 	const int							side = 2 * land->half * TILES_SIZE;
@@ -214,7 +223,7 @@ static t_quality	measure(const std::vector<glm::vec2> &places, t_land *land, glm
 	tiles_init(tiles.get(), {land, version, load, dig});
 	for (size_t i = 0; i < places.size(); i++)
 	{
-		const glm::vec2		pos = places[i];
+		const glm::vec2		pos = places[i].pos;
 		const glm::ivec2	cell = glm::ivec2(glm::floor(pos)) + side / 2;
 
 		quality.alive++;
@@ -225,7 +234,7 @@ static t_quality	measure(const std::vector<glm::vec2> &places, t_land *land, glm
 		}
 		distances.push_back(glm::length(player - pos));
 		quality.distance += distances.back();
-		if (tiles_under_box(tiles.get(), pos, DIAMETER / 2))
+		if (tiles_under_box(tiles.get(), pos, places[i].radius))
 			quality.in_block++;
 		if (cell.x < 1 || cell.y < 1 || cell.x > side - 2 || cell.y > side - 2)
 			continue;
@@ -233,7 +242,7 @@ static t_quality	measure(const std::vector<glm::vec2> &places, t_land *land, glm
 		for (int y = cell.y - 1; y <= cell.y + 1; y++)
 			for (int other : cells[x * side + y])
 			{
-				const double inside = DIAMETER - glm::length(places[other] - pos);
+				const double inside = places[i].radius + places[other].radius - glm::length(places[other].pos - pos);
 				if (inside <= 0.001)			// float precision: they only touch
 					continue;
 				pairs++;
@@ -268,35 +277,36 @@ typedef struct s_health_bytes
 	float	other[3];
 }	t_health_bytes;
 
-static std::vector<glm::vec2>	gpu_places(const t_gpu_crowd *crowd)
+static std::vector<t_place>	gpu_places(const t_gpu_crowd *crowd)
 {
 	const std::vector<glm::vec2>		all = gpu_crowd_read<glm::vec2>(crowd, BUF_POSITION, crowd->tick.count);
 	const std::vector<t_health_bytes>	health = gpu_crowd_read<t_health_bytes>(crowd, BUF_HEALTH, crowd->tick.count);
-	std::vector<glm::vec2>				alive;
+	const std::vector<float>			chases = gpu_crowd_read<float>(crowd, BUF_CHASE, crowd->tick.count * 8);
+	std::vector<t_place>				alive;
 
 	for (size_t i = 0; i < all.size(); i++)
 		if (health[i].hp > 0)
-			alive.push_back(all[i]);
+			alive.push_back({all[i], chases[i * 8 + 6]});
 	return alive;
 }
 
-static std::vector<glm::vec2>	cpu_places(const t_ecs *ecs)
+static std::vector<t_place>	cpu_places(const t_ecs *ecs)
 {
-	std::vector<glm::vec2> alive;
+	std::vector<t_place> alive;
 
 	ECS_EACH(ecs, id, COMP_CHASE)
-		alive.push_back(ecs->position[id]);
+		alive.push_back({ecs->position[id], ecs->collider[id].radius});
 	return alive;
 }
 
-static uint32_t	hash_places(const std::vector<glm::vec2> &places)
+static uint32_t	hash_places(const std::vector<t_place> &places)
 {
 	uint32_t	hash = 2166136261u;
 
-	for (const glm::vec2 &pos : places)
+	for (const t_place &place : places)
 	{
 		uint32_t bits[2];
-		memcpy(bits, &pos, sizeof(bits));
+		memcpy(bits, &place.pos, sizeof(bits));
 		hash = (hash ^ bits[0]) * 16777619u;
 		hash = (hash ^ bits[1]) * 16777619u;
 	}
@@ -432,7 +442,7 @@ static void	bench(const t_options *options, int count)
 	printf("  first tick %.1f ms  deaths %u  impacts %u  card before: %s, after: %s\n", first_us / 1000,
 		crowd->events.death_count, crowd->events.impact_count, load_before.c_str(), gpu_load().c_str());
 	time_reads(crowd, count);
-	const std::vector<glm::vec2> places = gpu_places(crowd);
+	const std::vector<t_place> places = gpu_places(crowd);
 	print_quality("at the end", measure(places, &land, crowd->tick.player));
 	printf("  places %08x\n", hash_places(places));
 	fflush(stdout);
@@ -491,7 +501,7 @@ static void	check_rules(int count, int ticks, int window)
 			away.add(glm::length(places[i] - ecs->position[i]));
 			far += away.values.back() > 0.01;
 			/* where nothing is loaded every way is blocked, as in a corner: it does not move, but looks around at random */
-			if (tiles_under_box(&ecs->tiles, ecs->position[i], DIAMETER / 2) & TILE_UNLOADED)
+			if (tiles_under_box(&ecs->tiles, ecs->position[i], ecs->collider[i].radius) & TILE_UNLOADED)
 				continue;
 			turned += std::abs(std::remainder(anims[i].x - ecs->rotation[i].yaw, 2 * (float)M_PI)) > 0.01
 				|| std::abs(std::remainder(anims[i].z - ecs->render[i].phase, 2 * (float)M_PI)) > 0.01
@@ -515,7 +525,7 @@ static void	run_gpu(int count, int ticks, const t_gpu_crowd_settings &settings, 
 
 	for (int tick = 0; tick < ticks; tick++)
 		tick_war(ecs, &war, tick, count - gpu_crowd_alive(crowd));
-	const std::vector<glm::vec2> places = gpu_places(crowd);
+	const std::vector<t_place> places = gpu_places(crowd);
 	print_quality(name, measure(places, &land, crowd->tick.player));
 	printf("%30s deaths %u, places %08x\n", "", crowd->events.death_count, hash_places(places));
 	gpu_crowd_free(crowd, ecs);
@@ -588,6 +598,8 @@ static t_options	read_options(int argc, char **argv)
 			options.crowd.bullets_in_order = false;
 		else if (name == "--no-timers")
 			options.crowd.timers = false;
+		else if (name == "--kinds")
+			g_kinds = true;
 		else if (name == "--sync")
 			options.sync = true;
 		else if (name[0] != '-')

@@ -67,6 +67,10 @@ std::vector<Params::Field>	Params::fields()
 		{"camera.fov",				FLOAT,		&camera.fov,
 			"field of view, in degrees from top to bottom",						10, 120},
 
+		{"walkers.runners",			INT,		&ecs.walker_runners,
+			"% of small and fast enemies",										0, 100},
+		{"walkers.brutes",			INT,		&ecs.walker_brutes,
+			"% of big, slow and strong enemies",								0, 100},
 		{"walkers.health",			FLOAT,		&ecs.walker_health,
 			"of the enemies",													0.001, NO_LIMIT},
 		{"walkers.speed",			VEC2,		&ecs.walker_speed,

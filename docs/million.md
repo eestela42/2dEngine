@@ -99,6 +99,25 @@ To do it again, in a parameters file: `entities.count = 1000000`, `entities.radi
 `run.vsync = 0`, `run.seconds = 20`, `run.picture = image.ppm`.
 WSL takes the AMD card by default: `MESA_D3D12_DEFAULT_ADAPTER_NAME=NVIDIA ./ft_miencraft --params file.conf`.
 
+### Features added as stress tests
+
+A million walkers, `make bench-gpu ARGS="1000000"`, RTX 4070 SUPER. 100 ticks per second need less than 10 ms.
+
+| feature | tick | what it asks |
+|---|---|---|
+| before | 2.4 ms | |
+| **kinds**: runners, brutes (`walkers.runners`, `walkers.brutes`, in %) | 2.6 ms, 385 ticks/s | bodies of different sizes and weights, `ARGS="--kinds 1000000"` |
+
+What the kinds taught:
+
+- The weight comes from the real radius, not from the one that squeezes: or who squeezes gets light, and a crowd that is
+  stuck never calms down (`stress_crowd_settles`).
+- What a new walker is must only depend on its slot. The order of the slots freed in the same tick is luck, so a kind taken
+  from its number of birth made two runs different.
+- Looking for the real radius of each neighbour with its id cost 0.6 ms. It is in the sorted body now, and the squeeze is in the
+  bits that the id does not use.
+- Two radii together must stay under 1 block: the grid only looks one block around. A bigger monster needs another way.
+
 ### A bug that made the measures wrong
 
 Further than the flow field, a walker that touched a stone stayed there for ever. With a million, nearly all of them are

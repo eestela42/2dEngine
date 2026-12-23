@@ -10,6 +10,8 @@ The C++ side of these structs is in GpuCrowd.cpp, in the same order.
 #define MAX_BLASTS	8
 
 #define MAX_BATCHES	16
+#define KIND_COUNT	3
+#define WALKER_RADIUS	0.35		// at a scale of 1
 
 struct Blast
 {
@@ -57,6 +59,8 @@ layout (std140, binding = 0) uniform Tick
 	int		walker_hp;
 	int		bullet_slots;
 
+	vec4	kinds[KIND_COUNT];		// t_walker_kind, and the dice under which it is this kind
+
 	int		clear;					// 1: everybody leaves, without a death
 	int		unused0;
 	int		unused1;
@@ -77,7 +81,7 @@ uint	mix_bits(uint h)
 
 float	random(uint id, uint why, float low, float high)
 {
-	const uint h = mix_bits(id + mix_bits(uint(tick) * 8u + why));
+	const uint h = mix_bits(id + mix_bits(uint(tick) * 16u + why));
 
 	return low + (high - low) * float(h >> 8) / 16777216.0;
 }
@@ -239,18 +243,40 @@ struct Pose
 	uint	looks;					// swing, flash, scale / 4, height / 4
 };
 
-Pose	make_pose(vec2 pos, vec4 anim, float flash)
+Pose	make_pose(vec2 pos, vec4 anim, float flash, float scale)
 {
-	return Pose(pos, packSnorm2x16(anim.xz / PI), packUnorm4x8(vec4(anim.w, flash, 0.25, 0.0)));
+	return Pose(pos, packSnorm2x16(anim.xz / PI), packUnorm4x8(vec4(anim.w, flash, scale / 4.0, 0.0)));
 }
 
-/* A walker in the grid: sorted by cell, so the neighbours are next to each other in memory */
+/*
+A walker in the grid: sorted by cell, so the neighbours are next to each other in memory.
+All that a push asks about a neighbour is here: looking for it with its id costs 0.6 ms for a million walkers.
+*/
+#define ID_BITS			21			// 2 million walkers, GPU_CROWD_MAX_WALKERS
+#define SQUEEZE_STEPS	10000.0		// in a block
+
 struct Body
 {
 	vec2	pos;
-	float	radius;					// already squeezed
-	uint	id;
+	float	radius;					// against the walls, and its weight
+	uint	who;					// its id, and above it how much it squeezes between the others
 };
+
+Body	make_body(vec2 pos, float radius, float squeeze, uint id)
+{
+	return Body(pos, radius, id | min(uint(round(squeeze * SQUEEZE_STEPS)), 2047u) << ID_BITS);
+}
+
+uint	body_id(Body body)
+{
+	return body.who & ((1u << ID_BITS) - 1u);
+}
+
+/* Its radius for the other bodies */
+float	body_room(Body body)
+{
+	return body.radius - float(body.who >> ID_BITS) / SQUEEZE_STEPS;
+}
 
 #ifdef USE_EVENTS
 

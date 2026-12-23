@@ -142,10 +142,35 @@ enum e_chase
 	CHASE_COUNT
 };
 
+/*
+The kinds of enemies. Their size on the screen and the rhythm of their legs come from the radius, their weight too.
+radius: 0.45 at most. The grid only looks one block around: two of them must not touch from further (Crowd.cpp).
+*/
+#define WALKER_RADIUS	0.35f		// the model has this size at a scale of 1
+
+enum e_walker_kind
+{
+	KIND_RUNNER,
+	KIND_BRUTE,
+	KIND_WALKER,		// the last one: all the others
+	KIND_COUNT
+};
+
+typedef struct s_walker_kind
+{
+	float	radius;
+	float	speed;			// times walker_speed
+	float	health;			// times walker_health
+}	t_walker_kind;
+
+extern const t_walker_kind	g_walker_kinds[KIND_COUNT];
+
 /*** What can be changed, before the ECS starts (see Params.hpp) ***/
 
 typedef struct s_ecs_settings
 {
+	int			walker_runners = 0;					// %, small and fast
+	int			walker_brutes = 0;					// %, big, slow and hard to kill
 	float		walker_health = 1;					// less than the damage of any gun: one hit kills
 	glm::vec2	walker_speed = glm::vec2(2.5f, 4);	// slowest, fastest. Blocks per second
 	int			chase = CHASE_FLOW;					// e_chase
@@ -343,6 +368,8 @@ void	ecs_set_driver(t_ecs *ecs, const t_driver *driver);
 
 int		ecs_spawn(t_ecs *ecs, uint32_t mask, glm::vec2 pos);	// -1 if full
 int		ecs_spawn_walker(t_ecs *ecs, glm::vec2 pos);
+/* A dice from 0 to 100 gives this kind when it is under this number, and not under the one of the kind before */
+float	walker_kind_dice(const t_ecs_settings *settings, int kind);
 void	ecs_spawn_walkers(t_ecs *ecs, int count, glm::vec2 pos, float radius);
 int		ecs_spawn_bomb(t_ecs *ecs, glm::vec2 pos);
 void	ecs_spawn_bullets(t_ecs *ecs, const t_shot *shot);

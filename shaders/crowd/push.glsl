@@ -8,7 +8,6 @@ The pushes are added as integers: a sum of floats depends on the order, and the 
 layout (local_size_x = 128) in;
 
 #define PLAYER_RADIUS	0.3
-#define WALKER_RADIUS	0.35			// the box against the walls: never squeezed
 #define UNIT			1048576.0
 
 layout (std430, binding = 9) readonly buffer Cells { uint cells[]; };
@@ -16,16 +15,16 @@ layout (std430, binding = 10) readonly buffer Bodies { Body bodies[]; };
 layout (std430, binding = 11) writeonly buffer BodiesOut { Body bodies_out[]; };
 layout (std430, binding = 12) buffer BodyVelocities { vec2 body_velocity[]; };
 
-vec2	away_from_player(inout vec2 pos, uint id)
+vec2	away_from_player(inout vec2 pos, Body me)
 {
 	const vec2	diff = pos - player;
 	const float	dist = length(diff);
-	const float	room = PLAYER_RADIUS + WALKER_RADIUS;
+	const float	room = PLAYER_RADIUS + body_room(me);
 
 	if (dist >= room)
 		return vec2(0);
-	const vec2 dir = dist < 0.0001 ? vec2(cos(id * 2.4), sin(id * 2.4)) : diff / dist;
-	move_box(pos, dir * (room - dist), WALKER_RADIUS);
+	const vec2 dir = dist < 0.0001 ? vec2(cos(body_id(me) * 2.4), sin(body_id(me) * 2.4)) : diff / dist;
+	move_box(pos, dir * (room - dist), me.radius);
 	return dir;
 }
 
@@ -36,6 +35,7 @@ void main()
 	if (i >= cells[cells_side * cells_side])	// after the last one: everybody who is alive
 		return;
 	const Body	me = bodies[i];
+	const float	my_room = body_room(me);
 	const ivec2	cell = ivec2(floor(me.pos)) - land_corner;
 	vec2		v = body_velocity[i];
 	ivec2		push = ivec2(0);
@@ -51,16 +51,18 @@ void main()
 		{
 			const Body	other = bodies[j];
 			const vec2	diff = me.pos - other.pos;
-			const float	room = me.radius + other.radius;
+			const float	room = my_room + body_room(other);
 			const float	dist2 = dot(diff, diff);
 
 			if (dist2 >= room * room || j == i)
 				continue;
 			const float	dist = sqrt(dist2);
-			const float	seed = float(me.id + other.id) * 2.4;
+			const float	seed = float(body_id(me) + body_id(other)) * 2.4;
 			/* same place: any direction, but the opposite of the one of the other */
-			const vec2	dir = dist < 0.0001 ? vec2(cos(seed), sin(seed)) * (me.id > other.id ? 1.0 : -1.0) : diff / dist;
-			push += ivec2(round(dir * (0.5 * (room - dist) * UNIT)));
+			const vec2	dir = dist < 0.0001 ? vec2(cos(seed), sin(seed)) * (body_id(me) > body_id(other) ? 1.0 : -1.0) : diff / dist;
+			/* the weight of a body is its surface, even when it squeezes: the big ones make their way through the small ones */
+			const float	mine = me.radius, its = other.radius;
+			push += ivec2(round(dir * (its * its / (mine * mine + its * its) * (room - dist) * UNIT)));
 			touched++;
 			/* stop walking toward what we touch. The most each neighbour asks on each axis, or it would go back */
 			const vec2	stop = dir * max(0.0, -dot(v, dir));
@@ -72,11 +74,11 @@ void main()
 	vec2 pos = me.pos;
 	if (touched > 0)
 	{
-		move_box(pos, vec2(push) / UNIT * relax * mix(1.0, 1.0 / float(touched), average), WALKER_RADIUS);
+		move_box(pos, vec2(push) / UNIT * relax * mix(1.0, 1.0 / float(touched), average), me.radius);
 		v += stop_low + stop_high;
 	}
-	const vec2 dir = away_from_player(pos, me.id);
+	const vec2 dir = away_from_player(pos, me);
 	v += dir * max(0.0, -dot(v, dir));
-	bodies_out[i] = Body(pos, me.radius, me.id);
+	bodies_out[i] = Body(pos, me.radius, me.who);
 	body_velocity[i] = v;
 }

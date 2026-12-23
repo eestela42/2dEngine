@@ -43,7 +43,7 @@ typedef struct s_gpu_body
 {
 	glm::vec2	pos;
 	float		radius;
-	uint32_t	id;
+	uint32_t	who;
 }	t_gpu_body;
 
 static double	now_us()
@@ -248,7 +248,7 @@ t_gpu_crowd	*gpu_crowd_create(t_ecs *ecs, int capacity, int window, const t_gpu_
 	crowd->settings = settings;
 	crowd->settings.delay = glm::clamp(settings.delay, 1, GPU_CROWD_MAX_DELAY);
 	crowd->driver = {crowd, add_walkers, add_bullets, add_blast, clear, tick};
-	crowd->tick.capacity = capacity;
+	crowd->tick.capacity = std::min(capacity, GPU_CROWD_MAX_WALKERS);
 	crowd->tick.land_chunks = chunks;
 	crowd->tick.cells_side = side;
 	crowd->tick.relax = settings.relax;
@@ -411,6 +411,9 @@ static void	send_tick(t_gpu_crowd *crowd, const t_ecs *ecs)
 	tick->player = ecs->player;
 	tick->walker_speed = ecs->settings.walker_speed;
 	tick->walker_hp = (int)(ecs->settings.walker_health * HP_UNIT);
+	for (int i = 0; i < KIND_COUNT; i++)
+		tick->kinds[i] = glm::vec4(g_walker_kinds[i].radius, g_walker_kinds[i].speed, g_walker_kinds[i].health,
+			walker_kind_dice(&ecs->settings, i));
 	give_batches(crowd);
 	/* too many bombs at once: the last ones hurt in the next tick */
 	tick->blast_count = std::min((int)crowd->blasts.size(), GPU_CROWD_MAX_BLASTS);

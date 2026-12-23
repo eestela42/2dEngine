@@ -19,6 +19,7 @@ The walkers never come back to the CPU, only the events do (deaths, impacts), so
 To draw them: the two last poses are in buffers[BUF_POSE_LAST] and buffers[BUF_POSE].
 */
 #define GPU_CROWD_MAX_DELAY		3
+#define GPU_CROWD_MAX_WALKERS	(1 << 21)	// ID_BITS of common.glsl
 #define GPU_CROWD_MAX_BATCHES	16		// groups of new walkers in one tick, the others wait
 #define GPU_CROWD_MAX_BLASTS	8		// in one tick
 #define GPU_CROWD_MAX_BULLETS	1024
@@ -94,6 +95,7 @@ typedef struct s_gpu_tick
 	glm::vec2	walker_speed;
 	int			walker_hp;
 	int			bullet_slots;
+	glm::vec4	kinds[KIND_COUNT];
 	int			clear;
 	int			unused[3];
 	t_gpu_blast	blasts[GPU_CROWD_MAX_BLASTS];

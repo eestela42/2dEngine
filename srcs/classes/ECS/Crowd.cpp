@@ -192,8 +192,12 @@ static void	push_pair(t_ecs *ecs, int a, int b, glm::vec2 diff, float dist2, flo
 	const glm::vec2	push = overlap(diff, dist2, radius, body_a->id + body_b->id);
 	const glm::vec2	dir = glm::normalize(push);
 
-	push_out(ecs, a, push * -0.5f);
-	push_out(ecs, b, push * 0.5f);
+	/* The weight of a body is its surface, even when it squeezes: the big ones make their way through the small ones */
+	const float	weight_a = body_a->radius * body_a->radius, weight_b = body_b->radius * body_b->radius;
+	const float	light = weight_b / (weight_a + weight_b);
+
+	push_out(ecs, a, push * -light);
+	push_out(ecs, b, push * (1 - light));
 	stop_toward(&body_a->v, -dir);
 	stop_toward(&body_b->v, dir);
 }

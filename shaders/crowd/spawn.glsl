@@ -28,10 +28,16 @@ void main()
 	const vec2	pos = batches[b].pos + dist * vec2(cos(angle), sin(angle));
 	const vec4	a = vec4(yaw, yaw, wrap_angle(random(id, 6u, 0.0, 6.0)), 0.0);
 
+	const float	dice = random(id, 8u, 0.0, 100.0);
+	int			k = 0;
+	while (k < KIND_COUNT - 1 && dice >= kinds[k].w)
+		k++;
+	const vec4	kind = kinds[k];			// radius, speed, health
+
 	position[id] = pos;
 	velocity[id] = vec2(0);
 	anim[id] = a;
-	chase[id] = Chase(random(id, 7u, walker_speed.x, walker_speed.y), 0.0, vec2(0), 0.0, 0.0, 0.35, 0u);
-	health[id] = Health(walker_hp, 0.0, 0u, uint(spawn_first) + n);
-	pose_last[id] = make_pose(pos, a, 0.0);
+	chase[id] = Chase(kind.y * random(id, 7u, walker_speed.x, walker_speed.y), 0.0, vec2(0), 0.0, 0.0, kind.x, 0u);
+	health[id] = Health(int(kind.z * walker_hp), 0.0, 0u, uint(spawn_first) + n);
+	pose_last[id] = make_pose(pos, a, 0.0, kind.x / WALKER_RADIUS);
 }

@@ -97,17 +97,18 @@ int		first_target(uint b, vec2 from, vec2 dir, float after, int after_id, inout 
 			const vec2	to = body.pos - from;
 			const float	along = dot(to, dir);
 			const float	side = to.x * dir.y - to.y * dir.x;
-			const float	radius = 0.35 + BULLET_RADIUS;
+			const float	radius = body.radius + BULLET_RADIUS;
 
 			if (along < -radius || abs(side) >= radius)
 				continue;
+			const uint	id = body_id(body);
 			const float entry = max(0.0, along - sqrt(radius * radius - side * side));
 			/* same distance: the smallest id, not the first one in the cell */
-			if (entry < after || (entry == after && int(body.id) <= after_id) || entry > dist || (entry == dist && (target < 0 || int(body.id) > target))
-				|| (along < 0.0 && length(to) >= radius) || health[body.id].hp <= 0 || was_hit(b, health[body.id].birth))
+			if (entry < after || (entry == after && int(id) <= after_id) || entry > dist || (entry == dist && (target < 0 || int(id) > target))
+				|| (along < 0.0 && length(to) >= radius) || health[id].hp <= 0 || was_hit(b, health[id].birth))
 				continue;
 			dist = entry;
-			target = int(body.id);
+			target = int(id);
 		}
 	}
 	return target;

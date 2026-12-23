@@ -7,11 +7,12 @@ layout (local_size_x = 128) in;
 layout (std430, binding = 0) readonly buffer Positions { vec2 position[]; };
 layout (std430, binding = 1) readonly buffer Velocities { vec2 velocity[]; };
 layout (std430, binding = 2) buffer Anims { vec4 anim[]; };			// yaw, target, phase, swing
+layout (std430, binding = 3) readonly buffer Chases { Chase chase[]; };
 layout (std430, binding = 4) buffer Healths { Health health[]; };
 layout (std430, binding = 5) writeonly buffer Poses { Pose pose[]; };
 layout (std430, binding = 15) writeonly buffer FreeSlots { uint free_slots[]; };	// a queue: spawn.glsl takes them
 
-void	die(uint id, vec2 v, vec4 a)
+void	die(uint id, vec2 v, vec4 a, float scale)
 {
 	free_slots[atomicAdd(free_count, 1u) % capacity] = id;
 	health[id].hp = NOBODY;
@@ -23,7 +24,7 @@ void	die(uint id, vec2 v, vec4 a)
 
 	if (length(v) > THROW_MAX)
 		v *= THROW_MAX / length(v);
-	deaths[n % MAX_DEATHS] = Death(position[id], a.x, a.z, vec3(v.x, fall.x, v.y), a.w, fall.y, 1.0,
+	deaths[n % MAX_DEATHS] = Death(position[id], a.x, a.z, vec3(v.x, fall.x, v.y), a.w, fall.y, scale,
 		id, uint(tick));
 }
 
@@ -40,12 +41,13 @@ void main()
 	}
 	const vec2	v = velocity[id];
 	const float	speed = length(v);
+	const float	scale = chase[id].radius / WALKER_RADIUS;
 	vec4		a = anim[id];
 
 	a.x = wrap_angle(a.x + clamp(wrap_angle(a.y - a.x), -TURN_SPEED * DT, TURN_SPEED * DT));
 	if (health[id].hp <= 0 || clear != 0)
 	{
-		die(id, v, a);
+		die(id, v, a, scale);
 		return;
 	}
 	const float hurt = health[id].hurt_time;
@@ -53,7 +55,7 @@ void main()
 		health[id].hurt_time = hurt - DT;
 	/* the legs follow the real speed */
 	a.w += (min(1.0, speed / 2.5) - a.w) * min(1.0, 8.0 * DT);
-	a.z = wrap_angle(a.z + min(speed, 5.0) * 4.2 * DT);
+	a.z = wrap_angle(a.z + min(speed, 5.0) * 4.2 / scale * DT);
 	anim[id] = a;
-	pose[id] = make_pose(position[id], a, hurt > DT ? 1.0 : 0.0);
+	pose[id] = make_pose(position[id], a, hurt > DT ? 1.0 : 0.0, scale);
 }

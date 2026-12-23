@@ -87,6 +87,31 @@ void	ecs_spawn_walkers(t_ecs *ecs, int count, glm::vec2 pos, float radius)
 	}
 }
 
+const t_walker_kind	g_walker_kinds[KIND_COUNT] = {
+	{0.28f, 1.7f, 0.5f},
+	{0.45f, 0.6f, 5},
+	{WALKER_RADIUS, 1, 1}
+};
+
+float	walker_kind_dice(const t_ecs_settings *settings, int kind)
+{
+	if (kind == KIND_RUNNER)
+		return settings->walker_runners;
+	return kind == KIND_BRUTE ? settings->walker_runners + settings->walker_brutes : 100;
+}
+
+/* No random number is used when there is only one kind */
+static const t_walker_kind	*choose_kind(t_ecs *ecs)
+{
+	const t_ecs_settings	*settings = &ecs->settings;
+	const float				dice = settings->walker_runners + settings->walker_brutes > 0 ? ecs_random(ecs, 0, 100) : 100;
+	int						kind = 0;
+
+	while (kind < KIND_WALKER && dice >= walker_kind_dice(settings, kind))
+		kind++;
+	return &g_walker_kinds[kind];
+}
+
 int	ecs_spawn_walker(t_ecs *ecs, glm::vec2 pos)
 {
 	if (ecs->driver)
@@ -99,13 +124,15 @@ int	ecs_spawn_walker(t_ecs *ecs, glm::vec2 pos)
 	if (id < 0)
 		return -1;
 
+	const t_walker_kind *kind = choose_kind(ecs);
 	ecs->rotation[id].yaw = ecs_random(ecs, -(float)M_PI, (float)M_PI);
 	ecs->rotation[id].target = ecs->rotation[id].yaw;
 	ecs->rotation[id].turn_speed = 8;
-	ecs->collider[id].radius = 0.35f;
-	ecs->chase[id].speed = ecs_random(ecs, ecs->settings.walker_speed.x, ecs->settings.walker_speed.y);
-	ecs->health[id].hp = ecs->settings.walker_health;
+	ecs->collider[id].radius = kind->radius;
+	ecs->chase[id].speed = kind->speed * ecs_random(ecs, ecs->settings.walker_speed.x, ecs->settings.walker_speed.y);
+	ecs->health[id].hp = kind->health * ecs->settings.walker_health;
 	ecs->render[id].model = MODEL_WALKER;
+	ecs->render[id].scale = kind->radius / WALKER_RADIUS;
 	ecs->render[id].phase = ecs_random(ecs, 0, 6);
 	ecs->last_pose[id] = get_pose(ecs, id);
 	return id;
