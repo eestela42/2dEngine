@@ -4,6 +4,7 @@ Only what exists in glm too: the tests also compile this file in C++.
 */
 #ifndef INOUT_VEC4
 # define INOUT_VEC4 inout vec4		// C++ says it in another way
+# define INOUT_FLOAT inout float
 #endif
 
 struct Pose
@@ -50,4 +51,20 @@ float split_raise(INOUT_VEC4 place, float attacks)
 
 	place.y *= 1.0f - attacks;
 	return raise;
+}
+
+/*
+lying: 1 for a dead body. Its flash is its height, from BODY_LOWEST, and its raise says how much it leans.
+Returns the angle: 0 it stands, a quarter of a turn: on its face, minus that: on its back
+*/
+const float BODY_LOWEST = -1.0f;	// shaders/crowd/common.glsl
+
+float split_lean(INOUT_VEC4 place, INOUT_VEC4 anim, INOUT_FLOAT raise, float lying)
+{
+	float lean = (raise * 2.0f - 1.0f) * HALF_TURN * 0.5f * lying;
+
+	place.y += (anim.w * POSE_MAX + BODY_LOWEST) * lying;
+	anim.w *= 1.0f - lying;
+	raise *= 1.0f - lying;
+	return lean;
 }

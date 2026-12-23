@@ -169,6 +169,16 @@ The exploders (`walkers.exploders`, `--burst`: 20%): who dies hurts everybody 2 
 - The smoke is only for 40 of them per snapshot, and the bodies for the 512 last ones: a chain kills more than that in a tick.
 - `bench-gpu check` has no exploders in its walk (nobody dies there): the comparison is the GPU test.
 
+The bodies (`walkers.bodies_time`, seconds, `--bodies`; only with the walkers on the GPU): the ragdolls of the CPU are 512 at most, and a chain
+kills thousands of walkers in a tick. The others disappeared.
+- Closer than 24 blocks from the player it is still a ragdoll. Further, or when the list of the deaths is full, the GPU keeps a body
+  (`body.glsl`): it flies, slides, stops at the walls, falls on its face or on its back, a bomb throws it, then it sinks in the ground.
+- It is drawn as a walker that leans (`MODEL_BODY`): the same 16 bytes, where the light is the height and the arms are the angle.
+- Far away it uses the pictures of a standing walker: the view turns around the body, not the body, then the square falls with it.
+- There is a place for each walker, so a million bodies at most. It must be on when the game starts: 80 MB of the card, nothing when it is off.
+- With 886,000 dead in 14 s, all in view: 0.2 ms per tick, and the frame goes from 9.5 to 10.0 ms with a million things drawn.
+- They do not touch each other: they can lie at the same place. And they stay on the ground, not on the blocks.
+
 The spitters: a part of the walkers spit where the player is. A block stops it, and the player can walk away.
 - Who spits in this tick only depends on the slot and on the tick: no state in the walker, nothing to remember.
 - A new spit takes the next place of a ring of 65,536, whoever comes first. The order is luck, but nothing depends on it:

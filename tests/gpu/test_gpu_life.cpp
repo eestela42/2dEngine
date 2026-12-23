@@ -584,3 +584,115 @@ TEST(gpu_bullets_leave_nothing_behind)
 		}
 	}
 }
+
+/*** The bodies ***/
+
+typedef struct s_body
+{
+	glm::vec2	pos;
+	float		height;
+	float		lean;			// -1: on its back, 0: it stands, 1: on its face
+	float		scale;
+}	t_body;
+
+/* Read from the poses, as the display does */
+static std::vector<t_body>	gpu_bodies(const t_gpu_crowd *crowd, int buffer = BUF_POSE)
+{
+	const int						first = crowd->tick.first_body;
+	const std::vector<t_gpu_pose>	poses = gpu_crowd_read<t_gpu_pose>(crowd, buffer, first + crowd->tick.max_bodies);
+	std::vector<t_body>				bodies;
+
+	for (size_t i = first; i < poses.size(); i++)
+	{
+		const glm::vec4 looks = glm::unpackUnorm4x8(poses[i].looks);
+
+		if (looks.z > 0)
+			bodies.push_back({poses[i].pos, looks.y * 4 - 1, looks.w * 2 - 1, looks.z * 4});
+	}
+	return bodies;
+}
+
+/* A bomb on 400 walkers, far from the player: nobody has a ragdoll, everybody has a body */
+TEST(gpu_bodies_stay_then_go)
+{
+	t_scene				scene;
+	t_scene_settings	settings;
+	int					told = 0;
+
+	settings.crowd.bodies = 1000;
+	scene_make(&scene, glm::vec2(0), 60);
+	land_stones(&scene.land, 3, glm::vec2(0), 3);
+	scene.ecs->settings.bodies_time = 3;
+	scene.ecs->settings.bomb_fuse = 0;
+	scene.ecs->settings.bomb_blast = {12, 0, 1};
+	scene.ecs->settings.bomb_damage = 1000;
+	scene_start(&scene, settings);
+	ecs_send_walkers(scene.ecs, 400, glm::vec2(0), 5);
+	tick_at(scene.ecs, glm::vec2(50));
+	CHECK_EQ((int)gpu_bodies(scene.crowd).size(), 0);
+	ecs_send_bomb(scene.ecs, glm::vec2(0));
+	tick_at(scene.ecs, glm::vec2(50));
+	CHECK_EQ((int)gpu_bodies(scene.crowd).size(), 400);
+	for (const t_body &body : gpu_bodies(scene.crowd, BUF_POSE_LAST))		// it was standing where it was seen
+		CHECK(std::abs(body.lean) < 0.01f && std::abs(body.height) < 0.01f);
+	float highest = 0;
+	for (int tick = 0; tick < 30; tick++)
+	{
+		tick_at(scene.ecs, glm::vec2(50));
+		for (const t_body &body : gpu_bodies(scene.crowd))
+			highest = std::max(highest, body.height);
+	}
+	const t_snapshot *snapshot = snapshot_of(scene.ecs);
+	CHECK_EQ(snapshot->death_count, 400);
+	for (int i = 0; i < 400; i++)
+		told += snapshot->deaths[i].has_body;
+	CHECK_EQ(told, 400);
+	CHECK_GT(highest, 0.5f);
+	const std::vector<t_body> lying = gpu_bodies(scene.crowd);
+	int faces = 0;
+	CHECK_EQ((int)lying.size(), 400);
+	for (const t_body &body : lying)
+	{
+		CHECK_GT(std::abs(body.lean), 0.99f);
+		CHECK_NEAR(body.height, 0, 0.01);
+		CHECK_EQ((int)tiles_under_box(&scene.ecs->tiles, body.pos, 0.2f), 0);
+		faces += body.lean > 0;
+	}
+	CHECK(faces > 20 && faces < 380);
+	/* they do not move any more, then they are gone */
+	const std::vector<t_body> before = gpu_bodies(scene.crowd);
+	tick_at(scene.ecs, glm::vec2(50));
+	const std::vector<t_body> after = gpu_bodies(scene.crowd);
+	REQUIRE(after.size() == before.size());
+	for (size_t i = 0; i < after.size(); i++)
+		CHECK_NEAR(glm::distance(after[i].pos, before[i].pos), 0, 0.01);
+	for (int tick = 0; tick < 32; tick++)
+		tick_at(scene.ecs, glm::vec2(50));
+	CHECK_EQ((int)gpu_bodies(scene.crowd, BUF_POSE).size(), 0);
+	CHECK_EQ((int)gpu_bodies(scene.crowd, BUF_POSE_LAST).size(), 0);
+}
+
+/* Close to the player they are ragdolls. More dead than places: the oldest bodies go */
+TEST(gpu_bodies_near_and_too_many)
+{
+	t_scene				scene;
+	t_scene_settings	settings;
+
+	settings.crowd.bodies = 100;
+	scene_make(&scene, glm::vec2(0), 60);
+	scene.ecs->settings.bodies_time = 100;
+	scene.ecs->settings.bomb_fuse = 0;
+	scene.ecs->settings.bomb_blast = {12, 0, 1};
+	scene.ecs->settings.bomb_damage = 1000;
+	scene_start(&scene, settings);
+	for (const glm::vec2 player : {glm::vec2(3), glm::vec2(50), glm::vec2(50)})
+	{
+		ecs_send_walkers(scene.ecs, 80, glm::vec2(0), 5);
+		tick_at(scene.ecs, player);
+		ecs_send_bomb(scene.ecs, glm::vec2(0));
+		for (int tick = 0; tick < 3; tick++)
+			tick_at(scene.ecs, player);
+		CHECK_EQ((int)gpu_bodies(scene.crowd).size(), std::min(100, 80 * (int)(scene.crowd->events.body_count / 80)));
+		CHECK_EQ((int)scene.crowd->events.body_count, scene.ecs->death_count - 80);
+	}
+}

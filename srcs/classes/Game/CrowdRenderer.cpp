@@ -41,10 +41,16 @@ static glm::vec3	flash_color(int model)
 
 /*** The models ***/
 
+/* Alive or dead: the same shape and the same pictures */
+static bool	is_walker(int model)
+{
+	return model == MODEL_WALKER || model == MODEL_BODY;
+}
+
 /* The sphere around the model, with its limbs wherever the walk can bring them */
 static t_crowd_shape	find_shape(int model, const std::vector<t_entity_vertex> &vertices)
 {
-	t_crowd_shape	shape = {0, 0, 0, model == MODEL_WALKER ? DETAIL_COUNT : DETAIL_IMPOSTOR};
+	t_crowd_shape	shape = {0, 0, 0, is_walker(model) ? DETAIL_COUNT : DETAIL_IMPOSTOR};
 	float			lowest = 0, highest = 0;
 
 	for (const t_entity_vertex &vertex : vertices)
@@ -63,6 +69,12 @@ static t_crowd_shape	find_shape(int model, const std::vector<t_entity_vertex> &v
 
 			shape.radius = std::max(shape.radius, glm::length(pos));
 		}
+	/* a body falls around its feet, on any side */
+	if (model == MODEL_BODY)
+	{
+		shape.radius += shape.middle;
+		shape.middle = 0;
+	}
 	/* a bullet is long, not high: what counts is how big it looks */
 	shape.height = std::max(highest - lowest, model == MODEL_BULLET ? 2 * shape.radius : 0);
 	return shape;
@@ -322,7 +334,8 @@ static void	cull(t_crowd_renderer *crowd, int views)
 		shader->SetInt("firstEntity", source->first);
 		shader->SetInt("entityCount", source->count);
 		shader->SetInt("firstCommand", m * DETAIL_COUNT);
-		shader->SetFloat("attacks", m == MODEL_WALKER);
+		shader->SetFloat("attacks", is_walker(m));
+		shader->SetFloat("lying", m == MODEL_BODY);
 		shader->SetInt("details", shape->details);
 		shader->SetFloat4("shape", shape->middle, shape->radius, shape->height, 0);
 		glDispatchCompute((source->count + CULL_GROUP - 1) / CULL_GROUP, 1, 1);
@@ -359,7 +372,8 @@ static void	draw_details(const t_crowd_renderer *crowd, Shader *shader, int view
 	if (crowd->sources[model].count == 0)
 		return;
 	bind_poses(&crowd->sources[model]);
-	shader->SetFloat("attacks", model == MODEL_WALKER);
+	shader->SetFloat("attacks", is_walker(model));
+	shader->SetFloat("lying", model == MODEL_BODY);
 	shader->SetFloat4("flashColor", flash.r, flash.g, flash.b, 0);
 	glMultiDrawElementsIndirect(GL_TRIANGLES, GL_UNSIGNED_INT, (void *)(first * sizeof(t_draw_command)), count, 0);
 }
@@ -389,7 +403,8 @@ void	crowd_renderer_draw(t_crowd_renderer *crowd, int i, bool shadow)
 	shader->SetFloat4("eye", view->eye.x, view->eye.y, view->eye.z, view->eye.w);
 	shader->SetFloat4("shape", walker->middle, walker->radius, 0, 0);
 	impostors_send(&crowd->impostors, shader);
-	draw_details(crowd, shader, i, MODEL_WALKER, DETAIL_IMPOSTOR, 1);
+	for (int m : {MODEL_WALKER, MODEL_BODY})
+		draw_details(crowd, shader, i, m, DETAIL_IMPOSTOR, 1);
 	glBindVertexArray(0);
 	glBindBuffer(GL_DRAW_INDIRECT_BUFFER, 0);
 }

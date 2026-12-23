@@ -39,6 +39,7 @@ enum e_pass
 	PASS_LEAVE,
 	PASS_BULLET,
 	PASS_FINISH,
+	PASS_BODY,
 	PASS_SPIT,
 	PASS_EVENTS,
 	PASS_COUNT
@@ -54,6 +55,7 @@ typedef struct s_gpu_crowd_settings
 	float	average = 0;				// 0: pushes are added, 1: their mean
 	bool	bullets_in_order = true;
 	bool	timers = true;
+	int		bodies = 0;					// of the dead, at once. The oldest one leaves its place. See bodies_time
 }	t_gpu_crowd_settings;
 
 /*** The same bytes as in the shaders ***/
@@ -117,6 +119,10 @@ typedef struct s_gpu_tick
 	int			exploders;
 	float		burst_damage;
 	int			bursts_on;
+	int			body_ticks;
+	int			max_bodies;
+	int			first_body;
+	int			unused;
 	t_gpu_blast	blasts[GPU_CROWD_MAX_BLASTS];
 	t_gpu_batch	batches[GPU_CROWD_MAX_BATCHES];
 }	t_gpu_tick;
@@ -132,6 +138,8 @@ typedef struct s_gpu_bullet
 	uint32_t		seed;
 	uint32_t		hits[BULLET_HITS];
 }	t_gpu_bullet;
+
+#define HAS_BODY	(1u << 31)		// in the id
 
 typedef struct s_gpu_death
 {
@@ -167,7 +175,8 @@ typedef struct s_gpu_events
 	uint32_t		puddle_hits;
 	uint32_t		puddle_last;
 	uint32_t		burst_hits;
-	uint32_t		unused[3];
+	uint32_t		body_count;
+	uint32_t		unused[2];
 	t_gpu_death		deaths[GPU_CROWD_MAX_DEATHS];
 	t_gpu_impact	impacts[GPU_CROWD_MAX_IMPACTS];
 }	t_gpu_events;
@@ -242,11 +251,12 @@ typedef struct s_gpu_crowd
 	GLuint				giants;				// see common.glsl
 	GLuint				bursts;				// the same
 	GLuint				spits;
+	GLuint				dead;
 	GLuint				buffers[BUF_COUNT];
 	GLuint				uniforms;
 	int					tops;				// size of the last level of grid_sum.glsl
 	GLuint				sums[2];			// the levels above the cells
-	GLuint				walk, clear, count, sum_up, sum_top, sum_down, scatter, push, push_fire, giants_clear, giants_list, burst_clear, spit_fly, spit_start, leave, leave_sort, bullet, bullet_find, finish, spawn, empty;
+	GLuint				walk, clear, count, sum_up, sum_top, sum_down, scatter, push, push_fire, giants_clear, giants_list, burst_clear, spit_fly, spit_start, leave, leave_sort, bullet, bullet_find, finish, body, spawn, empty;
 	int					next_bullet;
 	int					bullets_end;		// the last tick with something to do for them
 	bool				clearing;			// everybody leaves in the next tick
@@ -274,6 +284,7 @@ NULL when this GPU cannot do it: the ECS is not changed, and does everything as 
 */
 t_gpu_crowd	*gpu_crowd_create(t_ecs *ecs, int capacity, int window, const t_gpu_crowd_settings &settings);
 void	gpu_crowd_free(t_gpu_crowd *crowd, t_ecs *ecs);
+int		gpu_crowd_bodies(const t_gpu_crowd *crowd);		// places that can have one: its poses are from tick.first_body
 int		gpu_crowd_alive(const t_gpu_crowd *crowd);		// as far as the CPU knows: the deaths are settings.delay ticks late, a clear is not
 
 /* Waits for the GPU and copies a buffer: for the checks, much too slow for a game */

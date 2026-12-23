@@ -86,6 +86,11 @@ layout (std140, binding = 0) uniform Tick
 	float	burst_damage;
 	int		bursts_on;				// somebody could explode since the start
 
+	int		body_ticks;				// that the dead stay
+	int		max_bodies;				// 0: they do not
+	int		first_body;				// of their poses
+	int		unused_1;
+
 	Blast	blasts[MAX_BLASTS];
 	Batch	batches[MAX_BATCHES];
 };
@@ -395,6 +400,67 @@ float	burst_power(float dist)
 }
 #endif
 
+#ifdef USE_BLASTS
+
+#define ARM_END_POWER	0.3
+
+float	arm_power(Blast blast, float along, float across)
+{
+	if (blast.reach <= 0.0 || abs(along) > blast.reach || abs(across) > blast.half_width)
+		return 0.0;
+	return mix(1.0, ARM_END_POWER, abs(along) / blast.reach);
+}
+
+/* As in Blast.cpp */
+float	blast_power(Blast blast, vec2 at, out vec2 way)
+{
+	const vec2	from_bomb = at - blast.pos, from_middle = at - floor(blast.pos) - 0.5;
+	const float	dist = length(from_bomb);
+	const float	disc = max(0.0, 1.0 - dist / blast.radius);
+	const float	on_x = arm_power(blast, from_middle.x, from_middle.y);
+	const float	on_y = arm_power(blast, from_middle.y, from_middle.x);
+
+	way = dist > 0.001 ? from_bomb / dist : vec2(0);
+	if (disc == 0.0 && on_x > on_y)
+		way = vec2(sign(from_middle.x), 0);
+	else if (disc == 0.0 && on_y > 0.0)
+		way = vec2(0, sign(from_middle.y));
+	return max(disc, max(on_x, on_y));
+}
+
+#endif
+
+#ifdef USE_BODIES
+
+/*
+The dead. They do not touch anybody: they fly, slide against the walls, fall on their back or on their face, then sink in the ground.
+finish.glsl adds one, body.glsl does the rest.
+*/
+struct Dead
+{
+	vec2	pos;
+	vec2	v;
+	float	height;
+	float	up;						// speed
+	float	way;					// 1: on its face, -1: on its back
+	float	scale;
+	uint	angles;					// as in Pose
+	float	swing;
+	int		age;					// ticks, 0: a free place
+	int		unused_dead;
+};
+
+layout (std430, binding = 9) buffer DeadWalkers { Dead dead[]; };		// not the cells: see tick in GpuCrowd.cpp
+
+#define BODY_LOWEST		(-1.0)		// what a pose can say of its height: from here to 3
+
+/* The same bytes as a walker, but the light is the height, and the arms are how much it leans: 0.5 is standing */
+Pose	body_pose(vec2 pos, uint angles, float swing, float scale, float height, float lean)
+{
+	return Pose(pos, angles, packUnorm4x8(vec4(swing, (height - BODY_LOWEST) / 4.0, scale / 4.0, lean * 0.5 + 0.5)));
+}
+#endif
+
 #ifdef USE_GIANTS
 
 /*
@@ -423,6 +489,7 @@ uint	giant_place(uint giant)
 /* What the CPU must know, sent back some ticks later. Numbered from the start, as in t_snapshot */
 #define MAX_DEATHS		512
 #define MAX_IMPACTS		128
+#define HAS_BODY		(1u << 31)	// in the id of a death
 
 struct Death
 {
@@ -455,7 +522,8 @@ layout (std430, binding = 14) buffer Events
 	uint	puddle_hits;			// ticks when the player stood in a puddle
 	uint	puddle_last;			// the last one of them, + 1: many puddles count for one
 	uint	burst_hits;				// the power of the bursts on the player, BLOW_UNIT
-	uint	unused_event[3];
+	uint	body_count;				// bodies since the start: they take their places in turn
+	uint	unused_event[2];
 	Death	deaths[MAX_DEATHS];
 	Impact	impacts[MAX_IMPACTS];
 };

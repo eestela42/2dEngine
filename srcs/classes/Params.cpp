@@ -103,6 +103,8 @@ std::vector<Params::Field>	Params::fields()
 			"% of enemies that explode when they die. Their bodies swell and shrink", 0, 100},
 		{"walkers.burst_damage",	FLOAT,		&ecs.burst_damage,
 			"of this explosion at its center, to the enemies and to the player", 0, NO_LIMIT},
+		{"walkers.bodies_time",		FLOAT,		&ecs.bodies_time,
+			"seconds that all the dead stay on the ground, with the enemies on the GPU. 0: only the closest ones, see ragdolls", 0, 3600},
 		{"walkers.speed",			VEC2,		&ecs.walker_speed,
 			"the slowest and the fastest enemy, blocks per second",				0, 100},
 		{"walkers.chase",			INT,		&ecs.chase,

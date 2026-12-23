@@ -10,32 +10,6 @@ layout (std430, binding = 9) readonly buffer Cells { uint cells[]; };
 layout (std430, binding = 10) readonly buffer Bodies { Body bodies[]; };
 layout (std430, binding = 12) readonly buffer BodyVelocities { vec2 body_velocity[]; };
 
-#define ARM_END_POWER	0.3
-
-float	arm_power(Blast blast, float along, float across)
-{
-	if (blast.reach <= 0.0 || abs(along) > blast.reach || abs(across) > blast.half_width)
-		return 0.0;
-	return mix(1.0, ARM_END_POWER, abs(along) / blast.reach);
-}
-
-/* As in Blast.cpp */
-float	blast_power(Blast blast, vec2 at, out vec2 way)
-{
-	const vec2	from_bomb = at - blast.pos, from_middle = at - floor(blast.pos) - 0.5;
-	const float	dist = length(from_bomb);
-	const float	disc = max(0.0, 1.0 - dist / blast.radius);
-	const float	on_x = arm_power(blast, from_middle.x, from_middle.y);
-	const float	on_y = arm_power(blast, from_middle.y, from_middle.x);
-
-	way = dist > 0.001 ? from_bomb / dist : vec2(0);
-	if (disc == 0.0 && on_x > on_y)
-		way = vec2(sign(from_middle.x), 0);
-	else if (disc == 0.0 && on_y > 0.0)
-		way = vec2(0, sign(from_middle.y));
-	return max(disc, max(on_x, on_y));
-}
-
 #ifdef USE_BURSTS
 #define PUSH_UNIT	1024.0
 

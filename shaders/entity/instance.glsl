@@ -11,6 +11,7 @@ layout (std430, binding = 2) readonly buffer PosesNow { Pose now[]; };
 
 uniform float blend;
 uniform float attacks;		// see split_raise
+uniform float lying;		// see split_lean
 uniform vec4 flashColor;	// more than 1: brighter than what the sun lights
 
 const float FLASH_FIRE = 0.7f;		// ECS.hpp: a walker with less than this burns, with more it was hit
@@ -20,12 +21,14 @@ vec4 iPlace;				// world position, yaw
 vec4 iAnim;					// walk phase, swing, scale
 vec3 iFlash;				// its own light
 float iRaise;				// of the arms, 0..1
+float iLean;				// of the whole body: an angle
 
 void load_instance()
 {
 	Placed placed = pose_between(before[iEntity], now[iEntity], blend);
 
 	iRaise = split_raise(placed.place, attacks);
+	iLean = split_lean(placed.place, placed.anim, iRaise, lying);
 	iPlace = placed.place;
 	iAnim = placed.anim;
 	iFlash = (attacks > 0.0f && placed.anim.w < FLASH_FIRE ? FIRE_COLOR : flashColor.rgb) * placed.anim.w;

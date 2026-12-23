@@ -583,6 +583,7 @@ void Game::createGpuCrowd()
 	const int				room = std::max(params.entities_max, params.entities_count + (int)params.entities_at.size());
 
 	settings.timers = params.run_seconds > 0;
+	settings.bodies = params.ecs.bodies_time > 0 ? room : 0;
 	if (params.entities_gpu)
 		gpuCrowd = gpu_crowd_create(ecs, room, params.world.render_distance + 1, settings);
 	std::cout << "Walkers: on the " << (gpuCrowd ? "GPU" : "CPU") << std::endl;
@@ -608,6 +609,7 @@ void Game::tickEntities()
 	crowd_renderer_use(&entityRenderer->crowd, MODEL_BULLET, before, now, room, GPU_CROWD_MAX_BULLETS);
 	crowd_renderer_use(&entityRenderer->crowd, MODEL_SPIT, before, now, room + GPU_CROWD_MAX_BULLETS,
 		gpuCrowd->spits_on ? GPU_CROWD_MAX_SPITS : 0);
+	crowd_renderer_use(&entityRenderer->crowd, MODEL_BODY, before, now, gpuCrowd->tick.first_body, gpu_crowd_bodies(gpuCrowd));
 	if (params.run_seconds <= 0)
 		return;
 	float gpu = 0;

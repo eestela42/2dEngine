@@ -254,7 +254,8 @@ void	ragdolls_follow_ecs(t_ragdolls *ragdolls, const t_snapshot *snapshot)
 	ragdolls->explosions_seen = snapshot->explosion_count;
 
 	ECS_EACH_NEW(snapshot, death, ECS_MAX_DEATHS, ragdolls->deaths_seen, i)
-		ragdoll_add(ragdolls, &snapshot->deaths[i]);
+		if (!snapshot->deaths[i].has_body)
+			ragdoll_add(ragdolls, &snapshot->deaths[i]);
 	ragdolls->deaths_seen = snapshot->death_count;
 }
 

@@ -19,6 +19,7 @@ namespace glsl
 {
 	using namespace glm;
 	#define INOUT_VEC4 vec4 &
+	#define INOUT_FLOAT float &
 	#include "../shaders/entity/pose.glsl"
 	#include "../shaders/entity_cull/view.glsl"
 }
@@ -365,4 +366,26 @@ TEST(draw_crowd_simple_models)
 		if (m != MODEL_BULLET)				// it already was a box
 			CHECK_LT(models[1].size() * 4, models[0].size());
 	}
+}
+
+/* The place of a body in a pose is where the others have their light and their arms */
+TEST(draw_crowd_bodies)
+{
+	using namespace glsl;
+	Pose		pose = {glm::vec2(3, 4), 0, glm::packUnorm4x8(glm::vec4(0.5f, (1.5f + 1) / 4, 0.25f, 1))};
+	Placed		placed = pose_between(pose, pose, 1);
+	float		raise = split_raise(placed.place, 1);
+	const float	lean = split_lean(placed.place, placed.anim, raise, 1);
+
+	CHECK_NEAR(placed.place.y, 1.5, 0.02);
+	CHECK_NEAR(lean, M_PI / 2, 0.02);
+	CHECK_EQ(placed.anim.w, 0.0f);
+	CHECK_EQ(raise, 0.0f);
+	/* a walker is not changed */
+	placed = pose_between(pose, pose, 1);
+	raise = split_raise(placed.place, 1);
+	CHECK_EQ(split_lean(placed.place, placed.anim, raise, 0), 0.0f);
+	CHECK_EQ(placed.place.y, 0.0f);
+	CHECK_EQ(raise, 1.0f);
+	CHECK_NEAR(placed.anim.w, 0.625, 0.01);
 }

@@ -139,3 +139,9 @@ Each case is compared with the old renderer, same moment. Difference of the colo
 - far from the camera (1,000 blocks and more), the depth is not exact enough and the ground hides the walkers. It was already so:
   the near plane of the game is at 0.1. The fog hides it. *all* uses 10
 - somebody behind many others is still drawn
+
+## The dead
+
+`MODEL_BODY` is a walker that leans around its feet (`split_lean` in `shaders/entity/pose.glsl`, `lean` in `animation.glsl`).
+The pictures only show a standing walker: `shaders/impostor/lean.glsl` turns the eye the other way, chooses the picture as usual, and turns the
+square and its normals back. See [million.md](million.md) for where they come from.

@@ -81,6 +81,7 @@ static const std::vector<t_part>	*entity_parts(int model)
 	switch (model)
 	{
 	case MODEL_WALKER:	return &g_walker;
+	case MODEL_BODY:	return &g_walker;
 	case MODEL_BOMB:	return &g_bomb;
 	case MODEL_SPIT:	return &g_spit;
 	}
@@ -89,7 +90,7 @@ static const std::vector<t_part>	*entity_parts(int model)
 
 static float	entity_pixel(int model)
 {
-	return model == MODEL_WALKER ? WALKER_PIXEL : OBJECT_PIXEL;
+	return model == MODEL_WALKER || model == MODEL_BODY ? WALKER_PIXEL : OBJECT_PIXEL;
 }
 
 std::vector<t_entity_vertex>	entity_model(int model)

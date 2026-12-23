@@ -10,6 +10,7 @@ layout (std430, binding = 2) buffer Anims { vec4 anim[]; };			// yaw, target, ph
 layout (std430, binding = 3) buffer Chases { Chase chase[]; };
 layout (std430, binding = 4) buffer Healths { Health health[]; };
 layout (std430, binding = 5) writeonly buffer Poses { Pose pose[]; };
+layout (std430, binding = 6) buffer PosesLast { Pose pose_last[]; };
 layout (std430, binding = 15) writeonly buffer FreeSlots { uint free_slots[]; };	// a queue: spawn.glsl takes them
 
 /* sys_attack. Returns how high the arms are */
@@ -67,6 +68,20 @@ float	exploder_swell(uint id)
 	return 1.08 + 0.08 * sin(float(tick + int(id % 64u)) * 0.9);
 }
 
+#define RAGDOLL_FAR		24.0		// blocks from the player: closer, it is a ragdoll on the CPU
+
+/* It starts from where the walker was seen in the last tick */
+void	leave_body(uint id, vec2 v, vec4 a, float scale, float up)
+{
+	const uint	place = atomicAdd(body_count, 1u) % uint(max_bodies);
+	const vec2	facing = vec2(sin(a.x), cos(a.x));
+	const Pose	last = pose_last[id];
+	const float	way = dot(v, facing) + float(id % 7u) * 0.2 - 0.6 > 0.0 ? 1.0 : -1.0;
+
+	dead[place] = Dead(position[id], v, 0.0, up, way, scale, packSnorm2x16(a.xz / PI), a.w, 1, 0);
+	pose_last[first_body + place] = body_pose(last.pos, last.angles, unpackUnorm4x8(last.looks).x, scale, 0.0, 0.0);
+}
+
 void	die(uint id, vec2 v, vec4 a, float scale)
 {
 	free_slots[atomicAdd(free_count, 1u) % capacity] = id;
@@ -79,10 +94,15 @@ void	die(uint id, vec2 v, vec4 a, float scale)
 
 	if (length(v) > THROW_MAX)
 		v *= THROW_MAX / length(v);
-	/* one place, one body: more than that at once and two of them would mix */
-	if (n - deaths_before < MAX_DEATHS)
+	const bool told = n - deaths_before < MAX_DEATHS;
+	const bool has_body = max_bodies > 0 && body_ticks > 0 && (!told || distance(position[id], player) > RAGDOLL_FAR);
+
+	if (has_body)
+		leave_body(id, v, a, scale, fall.x);
+	/* one place, one death: more than that at once and two of them would mix */
+	if (told)
 		deaths[n % MAX_DEATHS] = Death(position[id], a.x, a.z, vec3(v.x, fall.x, v.y), a.w, fall.y, scale,
-			id, attack_raise(int((chase[id].hit & ATTACK_MASK) >> ATTACK_BITS)));
+			id | (has_body ? HAS_BODY : 0u), attack_raise(int((chase[id].hit & ATTACK_MASK) >> ATTACK_BITS)));
 }
 
 void main()

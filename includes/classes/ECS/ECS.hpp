@@ -67,6 +67,7 @@ enum e_model
 	MODEL_BOMB,
 	MODEL_BULLET,
 	MODEL_SPIT,
+	MODEL_BODY,			// a dead walker: only the GPU has some, see bodies_time
 	MODEL_COUNT
 };
 
@@ -228,6 +229,8 @@ typedef struct s_ecs_settings
 	/* some of them explode when they die, and kill others that explode too */
 	int			exploders = 0;						// %
 	float		burst_damage = 50;					// at its center, less further. To the player too
+	/* the GPU only: the dead that are too far, or too many, for a ragdoll also stay on the ground */
+	float		bodies_time = 0;					// seconds, 0: they disappear at once
 	int			threads = 0;						// that share a tick. 0: as many as the CPU has. Changes nothing else
 }	t_ecs_settings;
 
@@ -360,6 +363,7 @@ typedef struct s_death
 	float		hit;			// height of the bullet, 0: its whole body was thrown
 	float		raise;			// of its arms, see t_pose
 	bool		burst;			// it exploded
+	bool		has_body;		// the GPU draws it: no ragdoll
 }	t_death;
 
 /* A bullet that touched something, for the dust and the sounds */
