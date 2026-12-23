@@ -2,8 +2,6 @@
 
 #include <classes/World/AChunk.hpp>
 
-#include <atomic>
-
 class Chunk2D : public AChunk {
 	private:
 		/*the point that will be used by the graphic API to draw the chunk*/
@@ -12,12 +10,13 @@ class Chunk2D : public AChunk {
 		std::vector<unsigned int> 	indices;
 		/*the map of the chunk, it will be used to generate the vertices and indices*/
 		std::vector<u_char> map;
+		/*what the terrain is made from, see privGenerate*/
+		const int	seed;
+		const int	stonePercent;
 
 	public:
-		/* chance (0-100) that a block is stone when a chunk is generated (world.stone_percent) */
-		static std::atomic<int>		stonePercent;
-
-		Chunk2D(int x, int y, int z);
+		/* stonePercent: chance (0-100) that a block is stone (world.stone_percent) */
+		Chunk2D(int x, int y, int z, int seed, int stonePercent);
 		~Chunk2D();
 
 		void deleter() override;

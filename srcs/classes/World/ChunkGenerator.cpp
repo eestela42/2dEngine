@@ -3,7 +3,6 @@
 
 std::vector<PerlinNoise*> 		ChunkGenerator::noiseList;
 std::map<position, std::vector<u_char>*> ChunkGenerator::modifMap;
-int ChunkGenerator::seed;
 
 #define GEN_NOISE3D false
 #define GEN_WATER true
@@ -17,7 +16,7 @@ ChunkGenerator::~ChunkGenerator()
 
 void ChunkGenerator::initNoise(u_int seed)
 {
-	ChunkGenerator::seed = seed;
+	this->seed = seed;
 
 	for (PerlinNoise *noise : noiseList)
 		delete noise;

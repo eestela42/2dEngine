@@ -2,7 +2,7 @@
 #include <cstring>
 #include <cmath>
 
-ChunkInstanciator::ChunkInstanciator(u_int renderDistance,
+ChunkInstanciator::ChunkInstanciator(u_int renderDistance, int stonePercent,
 										glm::vec3 &playerPos,					std::mutex &playerPos_mutex,
 										std::deque<info_VAO*> &to_VAO, 			std::mutex &to_VAO_mutex,
 										std::deque<vao_delete_operation> &toDeleteVAO, 	std::mutex &toDeleteVAO_mutex,
@@ -15,7 +15,8 @@ ChunkInstanciator::ChunkInstanciator(u_int renderDistance,
 		toDeleteVAO(toDeleteVAO), toDeleteVAO_mutex(toDeleteVAO_mutex),
 		endThread(endThread), endThread_mutex(endThread_mutex),
 		casse_block(casse_block),
-		displayDistance(displayDistance)
+		displayDistance(displayDistance),
+		_stonePercent(stonePercent)
 {
 
 	/*
@@ -43,7 +44,7 @@ ChunkInstanciator::ChunkInstanciator(u_int renderDistance,
 	The chunk generator uses a static list of PerlinNoise objects to generate terrain.
 	This is only used in 3D for now
 	*/
-	ChunkGenerator::initNoise(_currentSeed);
+	generator.initNoise(_currentSeed);
 }
 
 ChunkInstanciator::~ChunkInstanciator()
@@ -236,12 +237,11 @@ void ChunkInstanciator::createGoodChunk(glm::ivec2 chunkPos, glm::ivec2 chunkTab
 	
 	if (!tabChunks[chunkTabPos.x][chunkTabPos.y] || tabChunks[chunkTabPos.x][chunkTabPos.y]->getIsGeneratedMutex() == false)
 	{
-		AChunk *newChunk = new Chunk2D(chunkPos.x, chunkPos.y, 0);
+		AChunk *newChunk = new Chunk2D(chunkPos.x, chunkPos.y, 0, _currentSeed, _stonePercent);
 		{
 			std::lock_guard<std::mutex> lock(tabChunks_mutex);
 			tabChunks[chunkTabPos.x][chunkTabPos.y] = newChunk;
 		}
-		// tabChunks[chunkTabPos.x][chunkTabPos.y] = new Chunk2D(chunkPos.x, chunkPos.y, 0);
 		setChunkNeighbours(tabChunks[chunkTabPos.x][chunkTabPos.y], getNeighbours(chunkTabPos, chunkPos));
 		tabChunks[chunkTabPos.x][chunkTabPos.y]->pubGenerate(generator.generator(chunkPos));
 
@@ -457,9 +457,9 @@ void ChunkInstanciator::changeSeed(long int seed)
 	std::cout << "Changing seed to " << seed << std::endl;
 	setKeepUpdating(false); 
 	
-	_currentSeed = seed;
-	ChunkGenerator::initNoise(_currentSeed);
 	_updateMutex.lock();
+	_currentSeed = seed;
+	generator.initNoise(_currentSeed);
 	deleteAllChunks();
 	_updateMutex.unlock();
 	setKeepUpdating(true);

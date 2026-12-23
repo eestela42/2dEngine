@@ -74,7 +74,7 @@ class ChunkGenerator
 	double p_x;
 	double p_y;
 
-	static int seed;
+	int seed = 0;
 
 	static std::map<position, std::vector<u_char>*> modifMap;
 
@@ -84,7 +84,8 @@ class ChunkGenerator
 		ChunkGenerator();
 		ChunkGenerator(u_int seed);
 		
-		static void initNoise(u_int seed);
+		/* Take a new seed, and make the noises again from it */
+		void initNoise(u_int seed);
 
 		u_char*		generator(glm::ivec2 tmp_pos);
 

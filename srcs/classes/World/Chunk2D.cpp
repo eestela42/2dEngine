@@ -1,9 +1,6 @@
 #include <classes/World/Chunk2D.hpp>
-#include <classes/World/ChunkGenerator.hpp>
 
 #include <cstdint>
-
-std::atomic<int> Chunk2D::stonePercent(5);
 
 /*
 A number that looks random, always the same for a seed and a block:
@@ -25,7 +22,8 @@ static std::uint32_t	block_hash(std::uint32_t seed, std::int32_t x, std::int32_t
 Initialize a simple 2D chunk and allocate one block entry for every X/Y position.
 The Z axis is represented by the height-one block and ground mesh rather than a 3D data array.
 */
-Chunk2D::Chunk2D(int x, int y, int z) : AChunk(x, y, z)
+Chunk2D::Chunk2D(int x, int y, int z, int seed, int stonePercent)
+	: AChunk(x, y, z), seed(seed), stonePercent(stonePercent)
 {
 	map.resize(AChunk::sizeX* AChunk::sizeY, 0);
 }
@@ -58,7 +56,6 @@ THIS IS SUPPOSED TO TAKE A RAW DATA ARRAY FROM THE GENERATOR, BUT FOR THIS simpl
 void Chunk2D::privGenerate(u_char *data)
 {
 	const glm::ivec2	pos = getPos();
-	const int			percent = stonePercent;
 
 	for (int x = 0; x < AChunk::sizeX; x++)
 	{
@@ -66,7 +63,7 @@ void Chunk2D::privGenerate(u_char *data)
 		{
 			const int worldX = pos.x * (int)AChunk::sizeX + x;
 			const int worldY = pos.y * (int)AChunk::sizeY + y;
-			if ((int)(block_hash(ChunkGenerator::seed, worldX, worldY) % 100) < percent)
+			if ((int)(block_hash(seed, worldX, worldY) % 100) < stonePercent)
 				map[x + y * AChunk::sizeX] = STONE;
 		}
 	}

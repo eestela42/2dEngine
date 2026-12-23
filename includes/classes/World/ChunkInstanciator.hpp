@@ -82,11 +82,17 @@ class ChunkInstanciator
 	int getNextPos(glm::ivec2 &pos);
 	void resetGetNextPos();
 
+	/*
+	What the terrain is made from, given to each new chunk.
+	The chunk thread reads them: change them only with _updateMutex locked.
+	*/
 	long int _currentSeed;
+	const int _stonePercent;
 
 	public :
 
-	ChunkInstanciator(u_int renderDistance,
+	/* stonePercent: chance (0-100) that a block of the terrain is stone */
+	ChunkInstanciator(u_int renderDistance, int stonePercent,
 						glm::vec3 &playerPos, std::mutex &playerPos_mutex,
 						// std::deque<vao_operation> &vaoAddOperations,
 						// std::deque<vao_operation> &vaoRemoveOperations,

@@ -70,6 +70,24 @@ TEST(world_open_field_has_no_stone)
 	CHECK_EQ(std::count(map.begin(), map.end(), '#'), 0);
 }
 
+/* each world has its own seed and stones: nothing is shared by the whole program */
+TEST(world_two_worlds_keep_their_own_terrain)
+{
+	Simulation	few(test_params("", "world.stone_percent = 5"));
+	Simulation	full(test_params("", "world.stone_percent = 100\nworld.seed = 43"));
+	REQUIRE(few.waitForChunks());
+	REQUIRE(full.waitForChunks());
+
+	/* make the chunks of the first world again, now that the second one has started */
+	few.chunks().unloadAllChunks();
+	REQUIRE(few.waitForChunks());
+	const std::string	fewMap = stones(few, 32);
+	const std::string	fullMap = stones(full, 32);
+
+	CHECK_LT(std::count(fewMap.begin(), fewMap.end(), '#'), (long)fewMap.size() / 10);
+	CHECK_EQ(std::count(fullMap.begin(), fullMap.end(), '#'), (long)fullMap.size());
+}
+
 TEST(world_blocks_can_be_placed)
 {
 	Simulation sim(test_params("open_field.conf"));

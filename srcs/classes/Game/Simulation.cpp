@@ -1,5 +1,4 @@
 #include <classes/Game/Simulation.hpp>
-#include <classes/World/Chunk2D.hpp>
 
 #include <chrono>
 #include <cmath>
@@ -7,11 +6,10 @@
 Simulation::Simulation(const Params &params)
 	: _params(params), _camera(NULL), _player(NULL, _camera)
 {
-	Chunk2D::stonePercent = params.world_stone_percent;
 	_camera.ApplyParams(params);
 	_player.ApplyParams(params);
 
-	_chunks = new ChunkInstanciator(params.world_render_distance,
+	_chunks = new ChunkInstanciator(params.world_render_distance, params.world_stone_percent,
 		_player.GetPosition(), _player.GetPositionMutex(),
 		_meshesAdded, _meshesAddedMutex, _meshesRemoved, _meshesRemovedMutex,
 		_stop, _stopMutex, _breakBlock, _displayDistance);

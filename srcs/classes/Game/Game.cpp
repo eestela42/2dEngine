@@ -1,7 +1,6 @@
 #include <classes/Game/Game.hpp>
 #include <classes/Game/mesh.hpp>
 #include <classes/Game/Simulation.hpp>
-#include <classes/World/Chunk2D.hpp>
 #include <algorithm>
 #include <chrono>
 #include <cmath>
@@ -50,7 +49,6 @@ Game::Game(const Params &params)
 	modelScale = params.objects_model_scale;
 	sun = params.sun;
 	look = params.look;
-	Chunk2D::stonePercent = params.world_stone_percent;
 
 	window = new Window("Minecraft", DrawMode::FILL);
 	inputHandler = new InputHandler(window->GetWindow());
@@ -94,7 +92,8 @@ Game::Game(const Params &params)
 	It receives shared state and synchronization objects so it can update chunks
 	without directly modifying OpenGL objects from the worker thread.
 	*/
-	chunkInstanciator = new ChunkInstanciator(renderDistance, player->GetPosition(), player->GetPositionMutex(),
+	chunkInstanciator = new ChunkInstanciator(renderDistance, params.world_stone_percent,
+													player->GetPosition(), player->GetPositionMutex(),
 													dequeueVAO, dequeueVAO_mutex,
 													dequeueDeleteVAO, dequeueDeleteVAO_mutex,
 													endThreads, endThreads_mutex,
