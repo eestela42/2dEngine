@@ -25,3 +25,9 @@ The smoke of the fuses, the explosions and the dust of the bullets come from the
 - There are at most `GAS_MAX` puffs. When it is full, a new one takes the place of another.
 - It is drawn after everything solid, the furthest balls first.
 - It goes through the blocks, and casts no shadow.
+
+## The poison
+
+All of this gas is only something to look at, but one: the poison of the bombs (`bomb.poison_damage`). It lives in the ECS, in
+`Poison.hpp`, and hurts the walkers. `gas_follow_ecs` takes it from the snapshot, and `poison_look` draws a ball for each 2x2 blocks,
+the 4096 thickest ones.

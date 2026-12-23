@@ -291,6 +291,8 @@ static void	explode(t_ecs *ecs, int bomb)
 	dig_blast(ecs, &blast, center);
 	if (ecs->driver)
 		ecs->driver->add_blast(ecs->driver->ctx, &ecs->explosions[(ecs->explosion_count - 1) % ECS_MAX_EXPLOSIONS]);
+	if (ecs->settings.poison_damage > 0)
+		poison_add(&ecs->poison, &ecs->tiles, ecs->player, center, blast.radius);
 
 	ECS_EACH(ecs, id, COMP_POSITION)
 	{
@@ -521,6 +523,26 @@ static void	die(t_ecs *ecs, int id)
 }
 
 /* The deaths are numbered, so they are written one by one, in the order of the ids: only where there are some */
+/* The gas moves, then it hurts. The GPU does the same for its walkers in poison.glsl */
+static void	sys_poison(t_ecs *ecs)
+{
+	const int power = poison_power(&ecs->settings);
+
+	if (power <= 0 && ecs->poison.on)
+		poison_clear(&ecs->poison);
+	poison_tick(&ecs->poison, &ecs->tiles, ecs->player, ecs->settings.poison_time);
+	if (!ecs->poison.on)
+		return;
+	ecs_each_parallel(ecs, COMP_POSITION | COMP_HEALTH, [=](int id) {
+		t_health	*health = &ecs->health[id];
+		const float	damage = (poison_at(&ecs->poison, ecs->position[id]) * power >> 12) / 1024.0f;
+
+		if (health->hp > 0 && health->hp <= damage)		// as sys_fire: it falls where it is
+			health->up = health->hit = 0;
+		health->hp -= damage;
+	});
+}
+
 static void	sys_health(t_ecs *ecs)
 {
 	std::atomic<bool> dead[ECS_MAX_ENTITIES / ECS_GRAIN + 1] = {};
@@ -647,6 +669,7 @@ const t_system	g_systems[] = {
 	{"bomb",		sys_bomb},
 	{"burst",		sys_burst},
 	{"bullet",		sys_bullet},
+	{"poison",		sys_poison},
 	{"rotate",		sys_rotate},
 	{"fire",		sys_fire},
 	{"health",		sys_health},

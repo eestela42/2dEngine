@@ -191,6 +191,19 @@ the player only when it is closer or when there is nobody.
 - A million: 0.2 ms more, 373 ticks/s, 384 without. But 19.2 million deaths instead of 10.7. With everything on: 379 ticks/s.
 - 4 blocks are always seen. Further than that, up to 8, it depends on where the walker is in its cell.
 
+The poison (`bomb.poison_damage`, hp per second, `bomb.poison_time`, seconds; `--poison`: 50 and 20): a bomb leaves a gas that goes
+around the walls and through the doors, and hurts who stands in it. The gas of the game was only something to look at.
+- How much gas in each block, in a window of 256 blocks around the player (`Poison.hpp`). In a tick an 8th of the difference goes to each
+  of the 4 blocks around, never through a wall. Only integers: nothing is lost, but what fades.
+- The CPU does it, 0.04 ms, for its walkers and for the ones of the GPU: it is small, as the flow field. The GPU gets 128 KB in each
+  tick with gas, and one pass reads the block of each walker (`poison.glsl`). So there is only one gas: the same for both, and for the display.
+- 900 walkers die in the same way on both sides (`gpu_poison_as_the_cpu`), with stones and four bombs.
+- A million: 0.08 ms more, 369 ticks/s, 380 without the gas, and 45,028 deaths instead of 15,042. With everything on: 374 ticks/s.
+- Without gas it costs nothing: no pass, nothing is sent.
+- In the window, the dense million with everything: a frame of 8.35 ms with the gas, 8.33 without.
+- The bench starts its walkers far from the player: the first numbers of `--poison` had nobody in the gas. Now a 5th of them start close.
+- Further than 128 blocks from the player there is no gas, a bomb there leaves nothing. It does not hurt the player, and they do not avoid it.
+
 The healers (`walkers.healers`, %, and `walkers.heal_power`; `--healers`: 10%), in light clothes: they give life to the ones of their camp that
 they touch, up to the full life of their kind. Never to themselves.
 - The life has a limit, so giving it one healer after another would depend on the order. The healers are counted first (`count_healers`

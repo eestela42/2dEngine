@@ -976,3 +976,38 @@ TEST(gpu_hunt_as_the_cpu)
 		others += glm::distance(peace.cpu.ecs->position[id], twins.cpu.ecs->position[id]) > 0.3f;
 	CHECK_GT(others, 600);			// they really go somewhere else
 }
+
+/*** The gas of the bombs ***/
+
+/* 900 walkers too far from each other to touch, in the gas of a few bombs, between stones, while the window follows the player */
+TEST(gpu_poison_as_the_cpu)
+{
+	t_twins	twins;
+
+	for (t_scene *scene : {&twins.cpu, &twins.gpu})
+	{
+		scene_make(scene, glm::vec2(0), 100);
+		land_stones(&scene->land, 5, glm::vec2(0), 3);
+		t_ecs_settings *settings = &scene->ecs->settings;
+		settings->walker_speed = glm::vec2(1);
+		settings->walker_health = 5;
+		settings->bomb_fuse = settings->bomb_damage = settings->bomb_push = 0;
+		settings->bomb_blast = {3, 0, 1};
+		settings->poison_damage = 20;
+		for (int i = 0; i < 900; i++)
+			ecs_spawn_walker(scene->ecs, (glm::vec2(i / 30, i % 30) - 14.5f) * 1.6f);
+	}
+	scene_start(&twins.gpu);
+	for (int tick = 0; tick < 30; tick++)
+	{
+		if (tick % 8 == 0)
+			for (t_scene *scene : {&twins.cpu, &twins.gpu})
+				ecs_send_bomb(scene->ecs, glm::vec2(tick - 12, 12 - tick));
+		twins_tick(&twins);
+		CHECK_EQ(twins_differences(&twins, 0.01f), 0);
+	}
+	const int alive = ecs_count(twins.cpu.ecs, COMP_CHASE);
+	CHECK_EQ(gpu_count(twins.gpu.crowd), alive);
+	CHECK_GT(850, alive);							// it kills
+	CHECK_GT(alive, 100);
+}

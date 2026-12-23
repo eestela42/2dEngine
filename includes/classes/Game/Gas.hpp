@@ -26,7 +26,8 @@ Only the main thread uses it. No OpenGL here: it is drawn by GasRenderer.hpp.
 #define GAS_MAX				4096	// puffs. When it is full, a new one takes the place of another
 #define GAS_MAX_CLOUDS		64
 #define GAS_CLOUD_PUFFS		10
-#define GAS_MAX_LOOKS		(GAS_MAX + GAS_MAX_CLOUDS * GAS_CLOUD_PUFFS)
+#define GAS_MAX_POISON		4096	// clouds of poison, the thickest ones
+#define GAS_MAX_LOOKS		(GAS_MAX + GAS_MAX_CLOUDS * GAS_CLOUD_PUFFS + GAS_MAX_POISON)
 #define GAS_CLOUD_AREA		1000.0f	// blocks: the clouds fill a square of this side around the camera
 #define GAS_NOISE_SIZE		32
 
@@ -88,6 +89,7 @@ typedef struct s_gas
 	t_gas_settings	settings;
 	int			count;
 	t_puff		puffs[GAS_MAX];
+	std::vector<t_poison_cloud>	poison;		// of the last snapshot
 	float		time;
 	uint32_t	random;
 	int			explosions_seen;	// see gas_follow_ecs

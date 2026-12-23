@@ -138,6 +138,10 @@ std::vector<Params::Field>	Params::fields()
 			"of the arms, blocks: 1, 3, 5...",									1, 61},
 		{"bomb.damage",				FLOAT,		&ecs.bomb_damage,
 			"at its center, less further",										0, NO_LIMIT},
+		{"bomb.poison_damage",		FLOAT,		&ecs.poison_damage,
+			"of the gas that it leaves, hp per second. 0: no gas",				0, 1000},
+		{"bomb.poison_time",		FLOAT,		&ecs.poison_time,
+			"seconds before two thirds of the gas are gone",					0.1, 600},
 		{"bomb.push",				FLOAT,		&ecs.bomb_push,
 			"how strongly it throws the enemies away",							0, 1000},
 

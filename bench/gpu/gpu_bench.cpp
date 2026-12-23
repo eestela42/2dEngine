@@ -5,7 +5,7 @@ What can the GPU do for the crowd ? The scenario of bench/stress_bench.cpp, in c
 	make bench-gpu ARGS=check							compares it with the ECS of the CPU
 	make bench-gpu ARGS="sweep --ticks 600 16384"		the same, then other ways to push. 600 ticks: the crowd is around the player
 	make bench-gpu ARGS="driver --gpu AMD"				the problems of the driver, see Driver.hpp
-Options: --kinds (runners and brutes too), --giants (1%), --puddles (--spit, and they stay 5 s), --fire, --rivals (two camps that fight), --hunt (--rivals, and they look for each other), --healers (10%), --rise (2 s to climb out of the ground), --stagger (a hit stops them 0.4 s), --burst (20% explode when they die), --bodies (the dead stay 20 s), --bullets N (in each tick, 8), --far RADIUS, --all (all of these), --ticks N, --passes N, --relax X, --average X, --resort, --parallel-bullets, --no-timers, --sync
+Options: --kinds (runners and brutes too), --giants (1%), --puddles (--spit, and they stay 5 s), --fire, --rivals (two camps that fight), --hunt (--rivals, and they look for each other), --poison (the bombs leave gas), --healers (10%), --rise (2 s to climb out of the ground), --stagger (a hit stops them 0.4 s), --burst (20% explode when they die), --bodies (the dead stay 20 s), --bullets N (in each tick, 8), --far RADIUS, --all (all of these), --ticks N, --passes N, --relax X, --average X, --resort, --parallel-bullets, --no-timers, --sync
 What the numbers say: docs/gpu.md
 */
 #include "Context.hpp"
@@ -134,6 +134,8 @@ static t_shot	shot_at(int tick)
 	return shot;
 }
 
+static float	g_poison = 0;			// --poison, hp per second
+
 static glm::vec2	bomb_at(int tick, float radius)
 {
 	return radius * 0.5f * glm::vec2(std::cos(tick * 1.11f), std::sin(tick * 1.11f));
@@ -155,6 +157,9 @@ static void	tick_war(t_ecs *ecs, const t_war *war, int tick, int dead)
 		ecs_send_shot(ecs, &shot);
 		if (tick % 5 == 0)
 			ecs_send_bomb(ecs, bomb_at(tick, war->radius));
+		/* the gas is only known around the player */
+		if (tick % 5 == 0 && g_poison > 0)
+			ecs_send_bomb(ecs, player_at(tick) + bomb_at(tick, 120 + tick % 80));
 	}
 	if (dead > 0)
 		ecs_send_walkers(ecs, dead, glm::vec2(0), war->radius);
@@ -219,6 +224,7 @@ static t_ecs	*make_ecs(t_land *land, int count, float radius)
 	ecs->settings.walker_giants = g_giants;
 	ecs->settings.exploders = g_burst;
 	ecs->settings.hunt_range = g_hunt;
+	ecs->settings.poison_damage = g_poison, ecs->settings.poison_time = 20;
 	ecs->settings.stagger_time = g_stagger;
 	ecs->settings.rise_time = g_rise;
 	ecs->settings.healers = g_healers;
@@ -226,7 +232,7 @@ static t_ecs	*make_ecs(t_land *land, int count, float radius)
 	ecs->settings.bodies_time = g_bodies;
 	if (g_kinds)
 		ecs->settings.walker_runners = 25, ecs->settings.walker_brutes = 5;
-	const int close = g_spit ? count / 5 : 0;
+	const int close = g_spit || g_poison > 0 ? count / 5 : 0;		// or nobody is near the player before a long time
 	ecs_spawn_walkers(ecs, close, glm::vec2(0), radius * 0.22f);
 	ecs_spawn_walkers(ecs, count - close, glm::vec2(0), radius);
 	return ecs;
@@ -779,7 +785,7 @@ static t_options	read_options(int argc, char **argv)
 		else if (name == "--no-timers")
 			options.crowd.timers = false;
 		else if (name == "--all")
-			g_kinds = g_spit = g_fire = true, g_giants = 1, g_burst = 20, g_rivals = 50, g_healers = 10, g_hunt = 6, g_rise = 2, g_stagger = 0.4f, g_bodies = 20, g_puddles = 5, g_far = FLOW_FAR_RADIUS;
+			g_kinds = g_spit = g_fire = true, g_giants = 1, g_burst = 20, g_rivals = 50, g_healers = 10, g_hunt = 6, g_poison = 50, g_rise = 2, g_stagger = 0.4f, g_bodies = 20, g_puddles = 5, g_far = FLOW_FAR_RADIUS;
 		else if (name == "--bullets" && i + 1 < argc)
 			g_bullets = std::max(0, atoi(argv[++i]));
 		else if (name == "--bodies")
@@ -794,6 +800,8 @@ static t_options	read_options(int argc, char **argv)
 			g_stagger = 0.4f;
 		else if (name == "--hunt")
 			g_rivals = 50, g_hunt = 6;
+		else if (name == "--poison")
+			g_poison = 50;
 		else if (name == "--burst")
 			g_burst = 20;
 		else if (name == "--giants")

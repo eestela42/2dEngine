@@ -334,6 +334,7 @@ static void	run_command(t_ecs *ecs, const t_command *command)
 		for (int id = 0; id < ecs->end; id++)
 			ecs_kill(ecs, id);
 		bursts_forget(ecs);
+		poison_clear(&ecs->poison);
 		if (ecs->driver)
 			ecs->driver->clear(ecs->driver->ctx);
 		break;
@@ -418,6 +419,7 @@ static void	write_snapshot(t_ecs *ecs)
 	snapshot->burst_hits = ecs->burst_hits;
 	snapshot->death_count = ecs->death_count;
 	std::copy(ecs->deaths, ecs->deaths + ECS_MAX_DEATHS, snapshot->deaths);
+	poison_clouds(&ecs->poison, &snapshot->poison);
 	snapshot->time = std::chrono::steady_clock::now();
 
 	std::lock_guard<std::mutex> lock(ecs->mutex);

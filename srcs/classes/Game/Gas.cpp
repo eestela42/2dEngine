@@ -210,6 +210,14 @@ void	gas_follow_ecs(t_gas *gas, const t_snapshot *snapshot, float dt)
 		gas_explosion(gas, snapshot->explosions[i].pos, &snapshot->explosions[i].blast);
 	gas->explosions_seen = snapshot->explosion_count;
 
+	gas->poison = snapshot->poison;
+	if (gas->poison.size() > GAS_MAX_POISON)
+	{
+		std::nth_element(gas->poison.begin(), gas->poison.begin() + GAS_MAX_POISON, gas->poison.end(),
+			[](const t_poison_cloud &a, const t_poison_cloud &b) { return a.amount > b.amount; });
+		gas->poison.resize(GAS_MAX_POISON);
+	}
+
 	burst_walkers(gas, snapshot);
 	ECS_EACH_NEW(snapshot, impact, ECS_MAX_IMPACTS, gas->impacts_seen, i)
 	{
@@ -262,6 +270,20 @@ static t_gas_look	cloud_look(const t_gas *gas, glm::vec3 camera, int cloud, int 
 	return look;
 }
 
+/* On the ground, where the poison of the ECS is: who is in this gas is hurt */
+static t_gas_look	poison_look(const t_gas *gas, const t_poison_cloud *cloud)
+{
+	const t_gas_info	*info = &g_gases[GAS_TOXIC];
+	const glm::ivec2	block = glm::ivec2(glm::floor(cloud->pos / (float)POISON_CLOUD));
+	const float			seed = hash(block.x * 7919 + block.y);
+	t_gas_look			look;
+
+	look.ball = glm::vec4(cloud->pos.x, 0.6f + 0.4f * seed, cloud->pos.y, POISON_CLOUD * (0.9f + 0.3f * seed));
+	look.color = glm::vec4(info->color, info->opacity * 0.6f * std::min(1.0f, cloud->amount));
+	look.shape = glm::vec4(0, info->turbulence, seed, gas->time);
+	return look;
+}
+
 int	gas_collect(const t_gas *gas, glm::vec3 camera, const t_frustum *frustum, t_gas_look *looks)
 {
 	static t_gas_look				seen[GAS_MAX_LOOKS];
@@ -280,6 +302,8 @@ int	gas_collect(const t_gas *gas, glm::vec3 camera, const t_frustum *frustum, t_
 
 	for (int i = 0; i < gas->count; i++)
 		add(puff_look(&gas->puffs[i]));
+	for (const t_poison_cloud &cloud : gas->poison)
+		add(poison_look(gas, &cloud));
 	for (int cloud = 0; cloud < clouds; cloud++)
 		for (int part = 0; part < GAS_CLOUD_PUFFS; part++)
 			add(cloud_look(gas, camera, cloud, part));

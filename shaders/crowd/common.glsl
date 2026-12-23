@@ -100,7 +100,11 @@ layout (std140, binding = 0) uniform Tick
 	float	rise_time;				// seconds
 	float	stagger_time;
 	float	hunt_range;				// blocks, 0: they do not hunt
+	int		poison_power;			// of the gas of the bombs in a tick, HP_UNIT. 0: there is none
+
+	ivec2	poison_corner;			// its first block
 	int		unused_1;
+	int		unused_2;
 
 	Blast	blasts[MAX_BLASTS];
 	Batch	batches[MAX_BATCHES];

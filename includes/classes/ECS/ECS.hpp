@@ -13,6 +13,7 @@
 #include <classes/ECS/Flow.hpp>
 #include <classes/ECS/Pierce.hpp>
 #include <classes/ECS/Tiles.hpp>
+#include <classes/ECS/Poison.hpp>
 #include <classes/ECS/Workers.hpp>
 
 /*
@@ -216,6 +217,8 @@ typedef struct s_ecs_settings
 	float		bomb_fuse = 2;						// seconds
 	t_blast		bomb_blast = {3.5f, 8, 3};			// disc, length and width of the cross
 	float		bomb_damage = 200;					// at its center, less further
+	float		poison_damage = 0;					// of the gas that a bomb leaves, hp per second. 0: no gas
+	float		poison_time = 6;					// seconds, until a third of it is left
 	float		bomb_push = 12;						// blocks per second, at its center
 	/* fire: a bomb starts it, then a walker that burns gives it to who it touches */
 	float		burn_time = 0;						// seconds, 0: nobody burns
@@ -352,6 +355,12 @@ inline int		camp_of(const t_ecs_settings *settings, uint32_t id)
 	return (int)(id * 73 % 100) < settings->rivals;
 }
 
+/* What the poison does in a tick to who stands in this much of it. In 1/1024 of a hp, as on the GPU: the same for both */
+inline int		poison_power(const t_ecs_settings *settings)
+{
+	return (int)(glm::min(settings->poison_damage, 1000.0f) * ECS_DT * 1024 + 0.5f);
+}
+
 /*
 Where each camp is, for the ones that hunt: how many and the sum of their places, in cells of HUNT_CELL blocks. A walker looks at
 its cell and the 8 around. Sums of integers: the threads and the GPU find the same.
@@ -472,6 +481,7 @@ typedef struct s_snapshot
 	uint32_t								burst_hits;			// the power of all of them on the player, in BLOW_UNIT
 	int										death_count;
 	t_death									deaths[ECS_MAX_DEATHS];
+	std::vector<t_poison_cloud>				poison;
 }	t_snapshot;
 
 /*** Orders sent by the main thread ***/
@@ -555,6 +565,7 @@ typedef struct s_ecs
 	t_tiles		tiles;
 	t_flow		flow;
 	t_far_flow	far_flow;
+	t_poison	poison;
 	t_crowd		crowd;
 	int			chase_changes;		// CMD_CHASE received
 	t_workers	workers;
