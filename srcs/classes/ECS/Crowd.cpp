@@ -82,7 +82,8 @@ static void	sort_by_stripe(t_ecs *ecs)
 			crowd->loose_pos[i] = pos;
 			crowd->loose_room[i] = collider->radius - collider->squeeze;
 			crowd->loose_body[i] = {id, slot, ecs->velocity[id].v, collider->radius,
-				ecs_has(ecs, id, COMP_PUSH) ? (uint32_t)BODY_PUSHED : 0u};
+				(ecs_has(ecs, id, COMP_PUSH) ? (uint32_t)BODY_PUSHED : 0u)
+				| (ecs_has(ecs, id, COMP_HEALTH) && ecs->health[id].burn > 0 ? (uint32_t)BODY_BURNS : 0u)};
 		}
 	});
 }
@@ -365,10 +366,9 @@ static void	write_back(t_ecs *ecs)
 	crowd->drift = drift;
 }
 
-void	crowd_push(t_ecs *ecs)
+void	crowd_find_pairs(t_ecs *ecs)
 {
 	const int	stripes = ecs->crowd.side / CROWD_ROWS;
-	bool		pushed = true;
 
 	if ((int)ecs->crowd.pairs.size() < stripes)
 		ecs->crowd.pairs.resize(stripes);
@@ -377,6 +377,49 @@ void	crowd_push(t_ecs *ecs)
 		for (int stripe = begin; stripe < end; stripe++)
 			find_pairs(&ecs->crowd, stripe);
 	});
+}
+
+#define FIRE_SALT	9		// of its random number
+
+static void	spread_fire(t_ecs *ecs, int stripe)
+{
+	const t_crowd	*crowd = &ecs->crowd;
+	const t_pair	*pairs = crowd->pairs[stripe].data();
+
+	for (int i = 0; i < crowd->pair_count[stripe]; i++)
+	{
+		const int	a = pairs[i].a, b = pairs[i].b;
+
+		if (!((crowd->body[a].flags ^ crowd->body[b].flags) & BODY_BURNS))	// nobody burns, or both
+			continue;
+		const int		id = crowd->body[crowd->body[a].flags & BODY_BURNS ? b : a].id;
+		const glm::vec2	diff = crowd->pos[b] - crowd->pos[a];
+		const float		radius = crowd->room[a] + crowd->room[b];
+
+		if (diff.x * diff.x + diff.y * diff.y < radius * radius && ecs_has(ecs, id, COMP_CHASE | COMP_HEALTH)
+			&& ecs_random_of(ecs, id, FIRE_SALT, 0, 1) < burn_chance(&ecs->settings))
+			ecs->health[id].burn = burn_ticks(&ecs->settings);
+	}
+}
+
+/* Before the pushes: they do not touch any more after. By even then odd stripes, as push_stripes */
+void	crowd_spread_fire(t_ecs *ecs)
+{
+	const int stripes = ecs->crowd.side / CROWD_ROWS;
+
+	if (burn_ticks(&ecs->settings) <= 0)
+		return;
+	for (int parity = 0; parity < 2; parity++)
+		workers_for(&ecs->workers, stripes / 2, 1 + STRIPE_BODIES * stripes / (ecs->crowd.count + 1), [=](int begin, int end) {
+			for (int i = begin; i < end; i++)
+				spread_fire(ecs, 2 * i + parity);
+		});
+}
+
+void	crowd_push(t_ecs *ecs)
+{
+	bool	pushed = true;
+
 	for (int pass = 0; pushed && pass < PUSH_PASSES; pass++)
 	{
 		pushed = push_stripes(ecs, 0);

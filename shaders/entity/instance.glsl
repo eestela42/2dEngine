@@ -13,6 +13,9 @@ uniform float blend;
 uniform float attacks;		// see split_raise
 uniform vec4 flashColor;	// more than 1: brighter than what the sun lights
 
+const float FLASH_FIRE = 0.7f;		// ECS.hpp: a walker with less than this burns, with more it was hit
+const vec3 FIRE_COLOR = vec3(0.8f, 0.2f, 0.02f);		// weak enough to still see its body
+
 vec4 iPlace;				// world position, yaw
 vec4 iAnim;					// walk phase, swing, scale
 vec3 iFlash;				// its own light
@@ -25,5 +28,5 @@ void load_instance()
 	iRaise = split_raise(placed.place, attacks);
 	iPlace = placed.place;
 	iAnim = placed.anim;
-	iFlash = flashColor.rgb * placed.anim.w;
+	iFlash = (attacks > 0.0f && placed.anim.w < FLASH_FIRE ? FIRE_COLOR : flashColor.rgb) * placed.anim.w;
 }

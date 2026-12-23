@@ -5,6 +5,7 @@ So a push in the middle of a crowd is too strong if the pushes are only added: s
 
 The pushes are added as integers: a sum of floats depends on the order, and the order in a cell is never the same.
 */
+/* SPREAD_FIRE: the first pass of a tick, it already looks at who touches who */
 layout (local_size_x = 128) in;
 
 #define UNIT			1048576.0
@@ -40,6 +41,10 @@ void main()
 	ivec2		push = ivec2(0);
 	vec2		stop_low = vec2(0), stop_high = vec2(0);
 	int			touched = 0;
+	uint		who = me.who;
+#ifdef SPREAD_FIRE
+	const bool	can_burn = (who & BURNS) == 0u && random(body_id(me), 9u, 0.0, 1.0) < burn_chance;
+#endif
 
 	for (int x = max(cell.x - 1, 0); x <= min(cell.x + 1, cells_side - 1); x++)
 	{
@@ -55,6 +60,10 @@ void main()
 
 			if (dist2 >= room * room || j == i)
 				continue;
+#ifdef SPREAD_FIRE
+			if (can_burn && (other.who & BURNS) != 0u)
+				who |= CATCHES_FIRE;
+#endif
 			const float	dist = sqrt(dist2);
 			const float	seed = float(body_id(me) + body_id(other)) * 2.4;
 			/* same place: any direction, but the opposite of the one of the other */
@@ -78,6 +87,6 @@ void main()
 	}
 	const vec2 dir = away_from_player(pos, me);
 	v += dir * max(0.0, -dot(v, dir));
-	bodies_out[i] = Body(pos, me.radius, me.who);
+	bodies_out[i] = Body(pos, me.radius, who);
 	body_velocity[i] = v;
 }

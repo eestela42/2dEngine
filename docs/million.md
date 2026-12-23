@@ -109,6 +109,13 @@ A million walkers, `make bench-gpu ARGS="1000000"`, RTX 4070 SUPER. 100 ticks pe
 | **kinds**: runners, brutes (`walkers.runners`, `walkers.brutes`, in %) | 2.6 ms, 385 ticks/s | bodies of different sizes and weights, `ARGS="--kinds 1000000"` |
 | **attacks** (`walkers.damage`, `player.health`) | 2.6 ms, 383 to 390 ticks/s | an animation started by a distance, one number back to the CPU |
 | **far flow field** (`walkers.flow_far`, 512 blocks) | 2.5 ms, 394 ticks/s | a big job on another thread, 4 MB sent to the GPU |
+| **fire** (`walkers.burn_time`, `burn_damage`, `burn_spread`) | 2.7 to 3.3 ms, 302 to 369 ticks/s, 622,000 burning (2.9 to 3.1 ms without fire, the same minute: the machine was busy) | a state that goes from one neighbour to another, `ARGS="--fire 1000000"` |
+
+The fire: a bomb starts it, a walker that burns gives it to who touches it, loses health, and glows.
+- The first pass of the pushes already looks at who touches who: the fire is one more test there, not one more search.
+- Who burns is read when the bodies are sorted (one bit in the sorted body), so a fire goes one walker further per tick,
+  never more. Without this the order of the work would decide how far it goes, and it is never the same on a GPU.
+- `check` burns 4,000 walkers on both: the same ones burn in the same ticks.
 
 The far flow field: with a million, most walkers are further than the 128 blocks of the first field. They went straight, and
 stayed behind the first long wall. The second one covers 1042 x 1042 blocks and takes many ticks to make, so:

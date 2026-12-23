@@ -67,6 +67,11 @@ layout (std140, binding = 0) uniform Tick
 	int		far_first;				// where it is in the buffer
 
 	ivec2	far_corner;
+	int		burn_ticks;				// of a fire that starts, 0: there is no fire
+	int		burn_damage;			// in a tick, HP_UNIT
+
+	float	burn_chance;			// to catch it from who burns, in a tick
+	int		unused0;
 	int		unused1;
 	int		unused2;
 
@@ -228,11 +233,14 @@ struct Chase
 	float	stuck_time;
 	float	squeeze;
 	float	radius;
-	uint	hit;					// blocked axes in the last move: 1 x, 2 y. Above ATTACK_BITS: ticks of its attack
+	uint	hit;					// blocked axes in the last move: 1 x, 2 y. Then the ticks of its attack, then the ones before its fire goes out
 };
 
-#define ATTACK_BITS		2
 #define HIT_MASK		3u
+#define ATTACK_BITS		2
+#define ATTACK_MASK		(31u << ATTACK_BITS)
+#define BURN_BITS		8			// all that is above
+#define BURN_MASK		(~0u << BURN_BITS)
 
 /* As in ECS.hpp */
 #define PLAYER_RADIUS	0.3
@@ -275,18 +283,22 @@ A walker in the grid: sorted by cell, so the neighbours are next to each other i
 All that a push asks about a neighbour is here: looking for it with its id costs 0.6 ms for a million walkers.
 */
 #define ID_BITS			21			// 2 million walkers, GPU_CROWD_MAX_WALKERS
-#define SQUEEZE_STEPS	10000.0		// in a block
+#define SQUEEZE_STEPS	2500.0		// in a block
+#define SQUEEZE_MOST	511u
+#define BURNS			(1u << 30)	// in who: when it was sorted. Who catches fire gives it in the next tick only
+#define CATCHES_FIRE	(1u << 31)
 
 struct Body
 {
 	vec2	pos;
 	float	radius;					// against the walls, and its weight
-	uint	who;					// its id, and above it how much it squeezes between the others
+	uint	who;					// its id, then how much it squeezes between the others, then its fire
 };
 
-Body	make_body(vec2 pos, float radius, float squeeze, uint id)
+Body	make_body(vec2 pos, Chase chase, uint id)
 {
-	return Body(pos, radius, id | min(uint(round(squeeze * SQUEEZE_STEPS)), 2047u) << ID_BITS);
+	return Body(pos, chase.radius, id | min(uint(round(chase.squeeze * SQUEEZE_STEPS)), SQUEEZE_MOST) << ID_BITS
+		| ((chase.hit >> BURN_BITS) != 0u ? BURNS : 0u));
 }
 
 uint	body_id(Body body)
@@ -297,7 +309,7 @@ uint	body_id(Body body)
 /* Its radius for the other bodies */
 float	body_room(Body body)
 {
-	return body.radius - float(body.who >> ID_BITS) / SQUEEZE_STEPS;
+	return body.radius - float(body.who >> ID_BITS & SQUEEZE_MOST) / SQUEEZE_STEPS;
 }
 
 #ifdef USE_EVENTS

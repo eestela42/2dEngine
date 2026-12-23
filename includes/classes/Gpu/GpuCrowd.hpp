@@ -101,7 +101,10 @@ typedef struct s_gpu_tick
 	int			far_side;
 	int			far_first;
 	glm::ivec2	far_corner;
-	int			unused[2];
+	int			burn_ticks;
+	int			burn_damage;
+	float		burn_chance;
+	int			unused[3];
 	t_gpu_blast	blasts[GPU_CROWD_MAX_BLASTS];
 	t_gpu_batch	batches[GPU_CROWD_MAX_BATCHES];
 }	t_gpu_tick;
@@ -217,7 +220,7 @@ typedef struct s_gpu_crowd
 	GLuint				uniforms;
 	int					tops;				// size of the last level of grid_sum.glsl
 	GLuint				sums[2];			// the levels above the cells
-	GLuint				walk, clear, count, sum_up, sum_top, sum_down, scatter, push, leave, leave_sort, bullet, finish, spawn;
+	GLuint				walk, clear, count, sum_up, sum_top, sum_down, scatter, push, push_fire, leave, leave_sort, bullet, finish, spawn;
 	int					next_bullet;
 	int					spawned;			// since the start: where the queue of free slots begins
 

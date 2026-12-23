@@ -126,6 +126,7 @@ static void	load_shaders(t_gpu_crowd *crowd)
 		{&crowd->sum_down, "grid_sum.glsl", each + "#define SUM_DOWN\n"},
 		{&crowd->scatter, "grid_scatter.glsl", ""},
 		{&crowd->push, "push.glsl", tiles},
+		{&crowd->push_fire, "push.glsl", tiles + "#define SPREAD_FIRE\n"},
 		{&crowd->leave, "leave_grid.glsl", ""},
 		{&crowd->leave_sort, "leave_grid.glsl", "#define NO_BLAST\n"},
 		{&crowd->bullet, "bullet.glsl", tiles + events + in_order},
@@ -417,6 +418,9 @@ static void	send_tick(t_gpu_crowd *crowd, const t_ecs *ecs)
 
 	tick->player = ecs->player;
 	tick->attacks = ecs->settings.walker_damage > 0;
+	tick->burn_ticks = burn_ticks(&ecs->settings);
+	tick->burn_damage = (int)(ecs->settings.burn_damage * ECS_DT * HP_UNIT + 0.5f);
+	tick->burn_chance = burn_chance(&ecs->settings);
 	tick->walker_speed = ecs->settings.walker_speed;
 	tick->walker_hp = (int)(ecs->settings.walker_health * HP_UNIT);
 	for (int i = 0; i < KIND_COUNT; i++)
@@ -595,7 +599,7 @@ static void	tick(void *ctx, t_ecs *ecs)
 			run(crowd->leave_sort, count, 128);
 			sort_in_cells(crowd);
 		}
-		run(crowd->push, count, 128);
+		run(i == 0 && crowd->tick.burn_ticks > 0 ? crowd->push_fire : crowd->push, count, 128);
 		swap_buffers(crowd, BUF_BODIES, BUF_BODIES_OUT);
 	}
 	start_pass(crowd, timers, PASS_LEAVE);

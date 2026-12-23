@@ -155,7 +155,28 @@ static void	tick_war(t_ecs *ecs, const t_war *war, int tick, int dead)
 }
 
 static bool	g_kinds = false;		// --kinds
+static bool	g_fire = false;			// --fire
 static int	g_far = 0;				// --far: radius of the big flow field
+
+/* --fire: one walker out of ten burns at the start, or the bombs would only reach a few of them */
+static void	light_fires(t_gpu_crowd *crowd, int count)
+{
+	std::vector<uint32_t> chases = gpu_crowd_read<uint32_t>(crowd, BUF_CHASE, count * 8);
+
+	for (int i = 0; i < count; i += 10)
+		chases[i * 8 + 7] |= (uint32_t)(4 * ECS_TICK_RATE) << 8;
+	glNamedBufferSubData(crowd->buffers[BUF_CHASE], 0, chases.size() * sizeof(uint32_t), chases.data());
+}
+
+static int	count_fires(const t_gpu_crowd *crowd, int count)
+{
+	const std::vector<uint32_t>	chases = gpu_crowd_read<uint32_t>(crowd, BUF_CHASE, count * 8);
+	int							fires = 0;
+
+	for (int i = 0; i < count; i++)
+		fires += chases[i * 8 + 7] >> 8 > 0;
+	return fires;
+}
 
 /* Both start from the same walkers: the ones of the ECS */
 static t_ecs	*make_ecs(t_land *land, int count, float radius)
@@ -164,6 +185,8 @@ static t_ecs	*make_ecs(t_land *land, int count, float radius)
 
 	ecs->settings.walker_damage = 1;
 	ecs->settings.flow_far = g_far;
+	ecs->settings.burn_time = g_fire ? 4 : 0;
+	ecs->settings.burn_damage = 0.1f;			// they burn for a long time: more fires at once
 	if (g_kinds)
 		ecs->settings.walker_runners = 25, ecs->settings.walker_brutes = 5;
 	ecs_spawn_walkers(ecs, count, glm::vec2(0), radius);
@@ -403,6 +426,8 @@ static void	bench(const t_options *options, int count)
 	{
 		if (tick == WARM_UP)
 		{
+			if (g_fire)
+				light_fires(crowd, count);
 			glFinish();
 			begin = now_us();
 		}
@@ -442,6 +467,8 @@ static void	bench(const t_options *options, int count)
 	printf("\n  cpu: mean %.0f 95%% %.0f us  flow %.0f/%.0f  bombs %.0f/%.0f  sending chunks and flow %.0f/%.0f  waiting for the events %.0f/%.0f\n",
 		orders.mean(), orders.slow(), flow.mean(), flow.slow(), bombs.mean(), bombs.slow(), send.mean(), send.slow(),
 		wait.mean(), wait.slow());
+	if (g_fire)
+		printf("  %d burn at the end\n", count_fires(crowd, count));
 	printf("  first tick %.1f ms  deaths %u  impacts %u  card before: %s, after: %s\n", first_us / 1000,
 		crowd->events.death_count, crowd->events.impact_count, load_before.c_str(), gpu_load().c_str());
 	time_reads(crowd, count);
@@ -564,6 +591,68 @@ static void	run_gpu(int count, int ticks, const t_gpu_crowd_settings &settings, 
 	ecs_free(ecs);
 }
 
+/*
+A dense crowd that does not move, a bomb in the middle, and the fire goes from one to another. Who touches a fire always
+catches it: the same walkers must burn in the same ticks. No pushes: they are not the same on both.
+*/
+static void	check_fire(int count)
+{
+	const float				radius = std::sqrt(count / 4.0f / (float)M_PI);
+	const glm::vec2			player(radius + 5, 0);
+	t_land					land = make_land(2 * radius + 10);
+	t_gpu_crowd_settings	settings;
+	t_ecs					*both[2];
+	int						different = 0, most = 0, burnt = 0;
+
+	settings.push_passes = 1;
+	settings.relax = 0;
+	for (t_ecs *&ecs : both)
+	{
+		ecs = ecs_create({&land, version, load, dig});
+		ecs->settings.walker_speed = glm::vec2(0);
+		ecs->settings.walker_health = 1000;
+		ecs->settings.bomb_push = ecs->settings.bomb_fuse = 0;
+		ecs->settings.burn_time = 1;
+		ecs->settings.burn_spread = ECS_TICK_RATE;
+		ecs_spawn_walkers(ecs, count, glm::vec2(0), radius);
+		ecs_set_player(ecs, player);
+		ecs->player = player;
+	}
+	t_ecs		*ecs = both[0];
+	t_gpu_crowd	*crowd = make_crowd(both[1], &land, count, settings);
+	for (int tick = 0; tick < 60; tick++)
+	{
+		/* not in the first tick: they share the land, and both must first take their walkers out of the blocks */
+		for (t_ecs *one : both)
+			if (tick == 1)
+				ecs_spawn_bomb(one, glm::vec2(0.5f));
+		tiles_refresh(&ecs->tiles);
+		for (const char *name : {"unstick", "flow", "chase", "move"})
+			run_system(ecs, name);
+		crowd_sort(ecs);
+		crowd_find_pairs(ecs);
+		crowd_spread_fire(ecs);
+		for (const char *name : {"bomb", "fire", "health"})
+			run_system(ecs, name);
+		ecs_tick(both[1]);
+		const std::vector<uint32_t>	chases = gpu_crowd_read<uint32_t>(crowd, BUF_CHASE, count * 8);
+		int							burning = 0;
+		for (int i = 0; i < count; i++)
+		{
+			burning += ecs->health[i].burn > 0;
+			different += ecs->health[i].burn != (int)(chases[i * 8 + 7] >> 8);
+		}
+		most = std::max(most, burning);
+	}
+	for (int i = 0; i < count; i++)
+		burnt += ecs->health[i].hp < 999.99f;
+	printf("The fire: %d walkers, %d were hurt, at most %d burn at once. Different: %d (walkers x 60 ticks)\n",
+		count, burnt, most, different);
+	gpu_crowd_free(crowd, both[1]);
+	for (t_ecs *one : both)
+		ecs_free(one);
+}
+
 /* The whole war on both, then the ways to push of the GPU */
 static void	check_war(const t_options *options, int count)
 {
@@ -632,6 +721,8 @@ static t_options	read_options(int argc, char **argv)
 			options.crowd.timers = false;
 		else if (name == "--kinds")
 			g_kinds = true;
+		else if (name == "--fire")
+			g_fire = true;
 		else if (name == "--sync")
 			options.sync = true;
 		else if (name[0] != '-')
@@ -683,6 +774,7 @@ int	main(int argc, char **argv)
 		}
 		check_rules(count, 100, 0, false);
 		check_rules(count, 100, 5, false);
+		check_fire(4000);
 		check_rules(1000, 200, 0, true);
 		check_war(&options, count);
 	}

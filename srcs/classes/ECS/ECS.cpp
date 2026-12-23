@@ -229,7 +229,7 @@ static t_pose	get_pose(const t_ecs *ecs, int id)
 
 	if (render->model == MODEL_WALKER)
 	{
-		pose.flash = ecs->health[id].hurt_time > 0 ? 1 : 0;
+		pose.flash = ecs->health[id].hurt_time > 0 ? 1 : ecs->health[id].burn > 0 ? burn_light(ecs->tick, id) : 0;
 		pose.raise = attack_raise(ecs->chase[id].attack);
 	}
 	else if (render->model == MODEL_BOMB)

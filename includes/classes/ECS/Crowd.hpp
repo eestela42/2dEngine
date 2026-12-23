@@ -10,6 +10,8 @@ The entities that have a body, sorted by the block they stand on: who is near wh
 docs/crowd.md explains it, with pictures.
 
 	crowd_sort(ecs);			copies the bodies here, sorted
+	crowd_find_pairs(ecs);		who can touch who
+	crowd_spread_fire(ecs);		from who burns to who touches it
 	crowd_push(ecs);			pushes them out of each other, and writes the entities back
 	crowd_first_on_line(...)	who a bullet meets
 
@@ -24,7 +26,8 @@ struct s_ecs;
 enum e_body
 {
 	BODY_PUSHED		= 1 << 0,		// COMP_PUSH: the others ignore it without this
-	BODY_NEAR_WALL	= 1 << 1		// something solid or not loaded around its block
+	BODY_NEAR_WALL	= 1 << 1,		// something solid or not loaded around its block
+	BODY_BURNS		= 1 << 2		// when it was sorted: who catches fire gives it in the next tick only
 };
 
 /* What is read or written only when two bodies touch */
@@ -69,6 +72,8 @@ typedef struct s_crowd
 }	t_crowd;
 
 void	crowd_sort(struct s_ecs *ecs);
+void	crowd_find_pairs(struct s_ecs *ecs);
+void	crowd_spread_fire(struct s_ecs *ecs);
 void	crowd_push(struct s_ecs *ecs);
 
 /*

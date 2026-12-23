@@ -188,6 +188,8 @@ static void	sys_move(t_ecs *ecs)
 static void	sys_push(t_ecs *ecs)
 {
 	crowd_sort(ecs);
+	crowd_find_pairs(ecs);
+	crowd_spread_fire(ecs);
 	crowd_push(ecs);
 }
 
@@ -234,6 +236,8 @@ static void	explode(t_ecs *ecs, int bomb)
 			continue;
 		ecs->health[id].hp -= ecs->settings.bomb_damage * power;
 		ecs->health[id].hurt_time = 0.3f;
+		if (ecs_has(ecs, id, COMP_CHASE) && ecs->settings.burn_time > 0)
+			ecs->health[id].burn = burn_ticks(&ecs->settings);
 		ecs->health[id].up = push * (0.2f + 0.4f * power);
 		ecs->health[id].hit = 0;
 	}
@@ -352,6 +356,22 @@ static void	sys_rotate(t_ecs *ecs)
 	});
 }
 
+static void	sys_fire(t_ecs *ecs)
+{
+	const float damage = ecs->settings.burn_damage * ECS_DT;
+
+	ecs_each_parallel(ecs, COMP_CHASE | COMP_HEALTH, [=](int id) {
+		t_health *health = &ecs->health[id];
+
+		if (health->burn <= 0)
+			return;
+		health->burn--;
+		if (health->hp > 0 && health->hp <= damage)		// it falls where it is, whatever hit it before
+			health->up = health->hit = 0;
+		health->hp -= damage;
+	});
+}
+
 /* Without hp, an entity leaves the ECS. Its body goes on in the main thread (Ragdoll.hpp) */
 static void	die(t_ecs *ecs, int id)
 {
@@ -430,6 +450,7 @@ const t_system	g_systems[] = {
 	{"bomb",		sys_bomb},
 	{"bullet",		sys_bullet},
 	{"rotate",		sys_rotate},
+	{"fire",		sys_fire},
 	{"health",		sys_health},
 	{"attack",		sys_attack},
 	{"animate",		sys_animate},

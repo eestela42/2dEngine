@@ -4,6 +4,7 @@ layout (local_size_x = 128) in;
 
 layout (std430, binding = 0) writeonly buffer Positions { vec2 position[]; };
 layout (std430, binding = 1) writeonly buffer Velocities { vec2 velocity[]; };
+layout (std430, binding = 3) buffer Chases { Chase chase[]; };
 layout (std430, binding = 4) buffer Healths { Health health[]; };
 layout (std430, binding = 9) readonly buffer Cells { uint cells[]; };
 layout (std430, binding = 10) readonly buffer Bodies { Body bodies[]; };
@@ -44,6 +45,7 @@ void main()
 	const Body	me = bodies[i];
 	const uint	id = body_id(me);
 	vec2		v = body_velocity[i];
+	bool		catches_fire = (me.who & CATCHES_FIRE) != 0u;
 
 #ifndef NO_BLAST
 	for (int b = 0; b < blast_count; b++)
@@ -56,9 +58,12 @@ void main()
 		v += way * (blast.push * (0.33 + power));
 		health[id].hp -= int(blast.damage * power * HP_UNIT);
 		health[id].hurt_time = 0.3;
+		catches_fire = catches_fire || burn_ticks > 0;
 		health[id].fall = packHalf2x16(vec2(blast.push * (0.2 + 0.4 * power), 0.0));
 	}
 #endif
+	if (catches_fire)
+		chase[id].hit = (chase[id].hit & ~BURN_MASK) | uint(burn_ticks) << BURN_BITS;
 	position[id] = me.pos;
 	velocity[id] = v;
 }

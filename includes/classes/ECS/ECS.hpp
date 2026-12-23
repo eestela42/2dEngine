@@ -123,6 +123,7 @@ typedef struct s_health
 	/* what the last hit does to the body if it kills, see t_death */
 	float	up;
 	float	hit;
+	int		burn;			// ticks before the fire goes out, 0: it does not burn
 }	t_health;
 
 typedef struct s_bomb
@@ -201,8 +202,31 @@ typedef struct s_ecs_settings
 	t_blast		bomb_blast = {3.5f, 8, 3};			// disc, length and width of the cross
 	float		bomb_damage = 200;					// at its center, less further
 	float		bomb_push = 12;						// blocks per second, at its center
+	/* fire: a bomb starts it, then a walker that burns gives it to who it touches */
+	float		burn_time = 0;						// seconds, 0: nobody burns
+	float		burn_damage = 0.5f;					// per second
+	float		burn_spread = 2;					// how many times per second it is given to somebody who stays close
 	int			threads = 0;						// that share a tick. 0: as many as the CPU has. Changes nothing else
 }	t_ecs_settings;
+
+/* The light of a walker that burns: never more than FLASH_FIRE, and more than this is the red of a hit */
+#define FLASH_FIRE	0.7f
+
+inline float	burn_light(int tick, int id)
+{
+	return 0.45f + 0.2f * sinf((tick + id % 64) * 1.9f);
+}
+
+inline int		burn_ticks(const t_ecs_settings *settings)
+{
+	return (int)(settings->burn_time * ECS_TICK_RATE + 0.5f);
+}
+
+/* In one tick, for somebody who touches a fire */
+inline float	burn_chance(const t_ecs_settings *settings)
+{
+	return settings->burn_spread * ECS_DT;
+}
 
 /*** What the render thread sees ***/
 

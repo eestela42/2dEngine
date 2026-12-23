@@ -17,16 +17,37 @@ float	attack_player(uint id)
 {
 	const uint	state = chase[id].hit;
 	const float	radius = chase[id].radius;
-	int			attack = int(state >> ATTACK_BITS);
+	int			attack = int((state & ATTACK_MASK) >> ATTACK_BITS);
 	const bool	near = attacks != 0 && distance(position[id], player) < PLAYER_RADIUS + radius + ATTACK_REACH;
 
 	if (attacks == 0 || (attack == 0 && !near))
 		return 0.0;
 	attack = (attack + 1) % ATTACK_END;
-	chase[id].hit = (state & HIT_MASK) | uint(attack) << ATTACK_BITS;
+	chase[id].hit = (state & ~ATTACK_MASK) | uint(attack) << ATTACK_BITS;
 	if (attack == ATTACK_BLOW && near)
 		atomicAdd(blows, uint(BLOW_UNIT * radius * radius / (WALKER_RADIUS * WALKER_RADIUS) + 0.5));
 	return attack_raise(attack);
+}
+
+/* sys_fire. true when it burns */
+bool	burn(uint id)
+{
+	const uint	state = chase[id].hit;
+	const int	hp = health[id].hp;
+
+	if ((state >> BURN_BITS) == 0u)
+		return false;
+	chase[id].hit = state - (1u << BURN_BITS);
+	if (hp > 0 && hp <= burn_damage)
+		health[id].fall = 0u;
+	health[id].hp = hp - burn_damage;
+	return (state >> BURN_BITS) > 1u;
+}
+
+/* As burn_light in ECS.hpp */
+float	burn_light(uint id)
+{
+	return 0.45 + 0.2 * sin(float(tick + int(id % 64u)) * 1.9);
 }
 
 void	die(uint id, vec2 v, vec4 a, float scale)
@@ -42,7 +63,7 @@ void	die(uint id, vec2 v, vec4 a, float scale)
 	if (length(v) > THROW_MAX)
 		v *= THROW_MAX / length(v);
 	deaths[n % MAX_DEATHS] = Death(position[id], a.x, a.z, vec3(v.x, fall.x, v.y), a.w, fall.y, scale,
-		id, attack_raise(int(chase[id].hit >> ATTACK_BITS)));
+		id, attack_raise(int((chase[id].hit & ATTACK_MASK) >> ATTACK_BITS)));
 }
 
 void main()
@@ -61,6 +82,8 @@ void main()
 	const float	scale = chase[id].radius / WALKER_RADIUS;
 	vec4		a = anim[id];
 
+	const bool	burns = burn(id);
+
 	a.x = wrap_angle(a.x + clamp(wrap_angle(a.y - a.x), -TURN_SPEED * DT, TURN_SPEED * DT));
 	if (health[id].hp <= 0 || clear != 0)
 	{
@@ -74,5 +97,5 @@ void main()
 	a.w += (min(1.0, speed / 2.5) - a.w) * min(1.0, 8.0 * DT);
 	a.z = wrap_angle(a.z + min(speed, 5.0) * 4.2 / scale * DT);
 	anim[id] = a;
-	pose[id] = make_pose(position[id], a, hurt > DT ? 1.0 : 0.0, scale, attack_player(id));
+	pose[id] = make_pose(position[id], a, hurt > DT ? 1.0 : burns ? burn_light(id) : 0.0, scale, attack_player(id));
 }

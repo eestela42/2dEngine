@@ -1025,6 +1025,8 @@ void Game::manageUI()
 
 		bool changed = ImGui::Combo("Chase", &params.ecs.chase, "straight\0flow field\0");
 		changed |= ImGui::SliderInt("Flow radius", &params.ecs.flow_radius, FLOW_MIN_RADIUS, FLOW_MAX_RADIUS);
+		changed |= ImGui::SliderFloat("Fire, seconds", &params.ecs.burn_time, 0, 20);
+		changed |= ImGui::SliderFloat("Fire, spread", &params.ecs.burn_spread, 0, 20);
 		changed |= ImGui::SliderInt("Far flow radius", &params.ecs.flow_far, 0, FLOW_FAR_RADIUS);
 		if (changed)
 			ecs_send_chase(ecs, params.ecs.chase, params.ecs.flow_radius);

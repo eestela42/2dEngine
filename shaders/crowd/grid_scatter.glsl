@@ -23,6 +23,6 @@ void main()
 	if (cell < 0)
 		return;
 	const uint place = atomicAdd(cells[cell], uint(-1)) - 1u;
-	bodies_out[place] = make_body(position[id], chase[id].radius, chase[id].squeeze, id);
+	bodies_out[place] = make_body(position[id], chase[id], id);
 	body_velocity[place] = velocity[id];
 }
