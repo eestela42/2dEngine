@@ -36,9 +36,9 @@ A new file is built by `make test` too.
 
 ## The conditions: `test_params(file, extra)`
 
-Every test starts from the defaults of the code (`includes/classes/Params.hpp`), then:
+Every test starts from the defaults of the code (the settings structs grouped in `includes/classes/Params.hpp`), then:
 
-1. `tests/params/base.conf`: common to every test (small world, seed 42, nobody)
+1. `tests/params/base.conf`: common to every test (small world, seed 42, 5% of stone, nobody)
 2. `tests/params/<file>`: a named situation, like `open_field.conf` (no stone) or `crowd.conf`
 3. `extra`: lines for this test only, like `"entity = 20 0\nplayer.speed = 0.5"`
 
@@ -83,7 +83,7 @@ on the speed of the chunk thread.
 
 ## Adding a parameter
 
-1. Add the field in `includes/classes/Params.hpp`, with its default.
+1. Add the field with its default in the settings struct of its part (`PlayerSettings.hpp`, `Sun.hpp`...), or in `Params.hpp` when it has none.
 2. Add one line in `Params::fields()` (`srcs/classes/Params.cpp`): name, type, help, limits.
 3. Use it where it matters (`Simulation`, `Game`...).
 4. `make params-example` to update `params.example.conf` (a test checks it is up to date).
