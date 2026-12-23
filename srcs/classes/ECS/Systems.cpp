@@ -114,9 +114,11 @@ static glm::vec2	chase_flow(t_ecs *ecs, int id, glm::vec2 to_player)
 {
 	t_chase		*chase = &ecs->chase[id];
 	const bool	blocked = ecs->collider[id].hit.x || ecs->collider[id].hit.y;
+	const bool	strict = blocked || chase->detour_time > 0;
 	glm::vec2	dir;
 
-	if (!flow_direction(&ecs->flow, ecs->position[id], ecs->player, blocked || chase->detour_time > 0, &dir))
+	if (!flow_direction(&ecs->flow, ecs->position[id], ecs->player, strict, &dir)
+		&& !flow_direction(&ecs->far_flow.fields[ecs->far_flow.ready], ecs->position[id], ecs->player, strict, &dir))
 	{
 		squeeze(ecs, id);
 		return chase_line(ecs, id, to_player);		// detour_time is not touched: this one starts its own detour
@@ -144,8 +146,10 @@ static void	sys_flow(t_ecs *ecs)
 	bool needed = ecs->driver != NULL;
 	for (int id = 0; id < ecs->end && !needed; id++)
 		needed = ecs_has(ecs, id, COMP_CHASE);
-	if (needed)
-		flow_update(&ecs->flow, &ecs->tiles, ecs->player, ecs->settings.flow_radius);
+	if (!needed)
+		return;
+	flow_update(&ecs->flow, &ecs->tiles, ecs->player, ecs->settings.flow_radius);
+	far_flow_update(&ecs->far_flow, &ecs->tiles, ecs->player, ecs->settings.flow_far);
 }
 
 static void	sys_chase(t_ecs *ecs)

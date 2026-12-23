@@ -85,6 +85,8 @@ std::vector<Params::Field>	Params::fields()
 			"how they find the player. 0: straight, 1: the shortest way, with a flow field", 0, CHASE_COUNT - 1},
 		{"walkers.flow_radius",		INT,		&ecs.flow_radius,
 			"of the flow field, blocks. Further, they go straight",				FLOW_MIN_RADIUS, FLOW_MAX_RADIUS},
+		{"walkers.flow_far",		INT,		&ecs.flow_far,
+			"a bigger field made by another thread, 0: none",					0, FLOW_FAR_RADIUS},
 
 		{"bomb.fuse",				FLOAT,		&ecs.bomb_fuse,
 			"seconds before it explodes",										0, 3600},

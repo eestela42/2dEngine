@@ -196,6 +196,7 @@ typedef struct s_ecs_settings
 	float		walker_damage = 0;					// of a blow to the player, 0: they do not attack
 	int			chase = CHASE_FLOW;					// e_chase
 	int			flow_radius = 128;					// blocks around the player, FLOW_MAX_RADIUS at most
+	int			flow_far = 0;						// the same for the field of a t_far_flow, FLOW_FAR_RADIUS at most. 0: none
 	float		bomb_fuse = 2;						// seconds
 	t_blast		bomb_blast = {3.5f, 8, 3};			// disc, length and width of the cross
 	float		bomb_damage = 200;					// at its center, less further
@@ -346,6 +347,7 @@ typedef struct s_ecs
 	uint32_t	random;
 	t_tiles		tiles;
 	t_flow		flow;
+	t_far_flow	far_flow;
 	t_crowd		crowd;
 	t_workers	workers;
 	uint32_t	unstick_stamp;					// of the tiles, when sys_unstick looked at everybody

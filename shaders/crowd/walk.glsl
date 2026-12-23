@@ -41,34 +41,42 @@ vec2	nearest_hole(vec2 pos, float radius)
 
 /*** Flow field ***/
 
-int		cost_at(ivec2 tile)
+struct Field
 {
-	return int(flow[tile.x * flow_side + tile.y] >> 4);
+	int		first;		// in the buffer
+	int		side;		// 0: there is none
+	ivec2	corner;
+};
+
+int		cost_at(Field field, ivec2 tile)
+{
+	return int(flow[field.first + tile.x * field.side + tile.y] >> 4);
 }
 
-bool	line_is_a_way(ivec2 tile, vec2 pos, vec2 line)
+bool	line_is_a_way(Field field, ivec2 tile, vec2 pos, vec2 line)
 {
 	const vec2	ahead = pos + line / max(abs(line.x), abs(line.y));
 	const ivec2	way = ivec2(floor(ahead)) - ivec2(floor(pos));
-	const int	next = cost_at(tile + way);
+	const int	next = cost_at(field, tile + way);
 
-	return next != FLOW_WALL && next < cost_at(tile)
-		&& cost_at(tile + ivec2(way.x, 0)) != FLOW_WALL && cost_at(tile + ivec2(0, way.y)) != FLOW_WALL;
+	return next != FLOW_WALL && next < cost_at(field, tile)
+		&& cost_at(field, tile + ivec2(way.x, 0)) != FLOW_WALL && cost_at(field, tile + ivec2(0, way.y)) != FLOW_WALL;
 }
 
-bool	flow_direction(vec2 pos, vec2 to_player, bool exact, out vec2 dir)
+bool	flow_direction(Field field, vec2 pos, vec2 to_player, bool exact, out vec2 dir)
 {
-	const ivec2 tile = ivec2(floor(pos)) - flow_corner;
+	const ivec2 tile = ivec2(floor(pos)) - field.corner;
 
 	dir = to_player;
-	if (tile.x < 1 || tile.y < 1 || tile.x > flow_side - 2 || tile.y > flow_side - 2)
+	if (tile.x < 1 || tile.y < 1 || tile.x > field.side - 2 || tile.y > field.side - 2)
 		return false;
-	const int cost = cost_at(tile);
+	const uint	cell = flow[field.first + tile.x * field.side + tile.y];
+	const int	cost = int(cell >> 4);
 	if (cost == FLOW_UNKNOWN || cost == FLOW_WALL)
 		return false;
-	if (cost <= FLOW_START + FLOW_DIAGONAL || (!exact && line_is_a_way(tile, pos, dir)))
+	if (cost <= FLOW_START + FLOW_DIAGONAL || (!exact && line_is_a_way(field, tile, pos, dir)))
 		return true;
-	dir = normalize(floor(pos) + 0.5 + vec2(WAYS[flow[tile.x * flow_side + tile.y] & 7u]) - pos);
+	dir = normalize(floor(pos) + 0.5 + vec2(WAYS[cell & 7u]) - pos);
 	return true;
 }
 
@@ -111,9 +119,11 @@ void	squeeze(inout Chase c, vec2 v)
 
 vec2	choose_direction(inout Chase c, uint id, vec2 pos, vec2 v, vec2 to_player)
 {
-	vec2 dir;
+	const bool	exact = c.hit != 0u || c.detour_time > 0.0;
+	vec2		dir;
 
-	if (flow_direction(pos, to_player, c.hit != 0u || c.detour_time > 0.0, dir))
+	if (flow_direction(Field(0, flow_side, flow_corner), pos, to_player, exact, dir)
+		|| flow_direction(Field(far_first, far_side, far_corner), pos, to_player, exact, dir))
 	{
 		if (c.hit != 0u)
 			c.detour_time = STRICT_TIME;

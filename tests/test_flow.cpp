@@ -388,3 +388,100 @@ TEST(flow_can_be_swapped_while_it_runs)
 	sim.walk(Simulation::RIGHT, 30);
 	CHECK_EQ(sim.ecs().flow.builds, builds);
 }
+
+/* ---------------------------------------------------------------- the big field */
+
+/* A wall across the land, further than the small field, with a door at one end */
+static int	walker_behind_a_wall(t_land *land, t_ecs *ecs)
+{
+	for (int y = -HALF; y < HALF - 3; y++)
+		set_wall(land, 10, y);
+	ecs->settings.flow_radius = 16;
+	return ecs_spawn_walker(ecs, glm::vec2(20.5f, -30.5f));
+}
+
+TEST(far_flow_finds_the_door_of_a_far_wall)
+{
+	for (int far_radius : {0, 128})
+	{
+		t_land		land;
+		t_ecs_ptr	ecs = new_ecs(&land, CHASE_FLOW, glm::vec2(-30.5f, -30.5f));
+		const int	id = walker_behind_a_wall(&land, ecs.get());
+
+		ecs->settings.flow_far = far_radius;
+		for (int i = 0; i < 90 * ECS_TICK_RATE; i++)
+			ecs_tick(ecs.get());
+		test_log("far radius %d: %.1f blocks from the player", far_radius, to_player(ecs.get(), id));
+		if (far_radius)
+			CHECK_LT(to_player(ecs.get(), id), 1);
+		else
+			CHECK_GT(ecs->position[id].x, 10);		// what the big field is for
+	}
+}
+
+/* The thread can be fast or slow: it is always the same tick that changes the field */
+TEST(far_flow_is_used_at_a_known_tick)
+{
+	t_land		land;
+	t_ecs_ptr	ecs = new_ecs(&land, CHASE_FLOW, glm::vec2(0.5f));
+
+	walker_behind_a_wall(&land, ecs.get());
+	ecs->settings.flow_far = 512;
+	for (int tick = 0; tick <= 3 * FLOW_FAR_TICKS; tick++)
+	{
+		if (tick == FLOW_FAR_TICKS + 2)
+			set_wall(&land, 5, 5);					// the world changes: another one is needed
+		ecs_tick(ecs.get());
+		CHECK_EQ(ecs->far_flow.builds, (tick >= FLOW_FAR_TICKS) + (tick >= 2 * FLOW_FAR_TICKS + 2));
+	}
+	/* a small move is not worth another one, a big one is */
+	for (const int x : {FLOW_FAR_MOVE, 2 * FLOW_FAR_MOVE + 1})
+	{
+		const int before = ecs->far_flow.builds;
+
+		ecs_set_player(ecs.get(), glm::vec2(x + 0.5f, 0.5f));
+		for (int tick = 0; tick <= FLOW_FAR_TICKS; tick++)
+			ecs_tick(ecs.get());
+		CHECK_EQ(ecs->far_flow.builds - before, x > FLOW_FAR_MOVE);
+	}
+}
+
+/* The same costs as the small one, which is compared with the slow way above */
+TEST(far_flow_is_the_same_field)
+{
+	t_land					land;
+	t_ecs_ptr				ecs = new_ecs(&land, CHASE_FLOW, glm::vec2(0.5f));
+	std::unique_ptr<t_flow>	small(new t_flow());
+
+	random_walls(&land, ecs.get(), 0.3f);
+	set_wall(&land, 0, 0, false);
+	tiles_refresh(&ecs->tiles);
+	flow_update(small.get(), &ecs->tiles, glm::vec2(0.5f), 64);
+	for (int tick = 0; tick <= FLOW_FAR_TICKS; tick++)
+		far_flow_update(&ecs->far_flow, &ecs->tiles, glm::vec2(0.5f), 512);
+	for (int x = -HALF; x < HALF; x++)
+		for (int y = -HALF; y < HALF; y++)
+			REQUIRE(flow_cost(small.get(), glm::vec2(x, y) + 0.5f)
+				== flow_cost(&ecs->far_flow.fields[ecs->far_flow.ready], glm::vec2(x, y) + 0.5f));
+}
+
+/* switched off, or freed, while the thread works */
+TEST(far_flow_can_stop_at_any_time)
+{
+	for (int ticks = 1; ticks < FLOW_FAR_TICKS + 3; ticks++)
+	{
+		t_land		land;
+		t_ecs_ptr	ecs = new_ecs(&land, CHASE_FLOW, glm::vec2(0.5f));
+
+		walker_behind_a_wall(&land, ecs.get());
+		ecs->settings.flow_far = 512;
+		for (int i = 0; i < ticks; i++)
+			ecs_tick(ecs.get());
+		if (ticks % 2)
+			continue;								// freed at once
+		ecs->settings.flow_far = 0;
+		for (int i = 0; i <= FLOW_FAR_TICKS; i++)
+			ecs_tick(ecs.get());
+		CHECK_EQ(ecs->far_flow.fields[ecs->far_flow.ready].side, 0);
+	}
+}

@@ -8,6 +8,8 @@
 #include <cstring>
 #include <glm/gtc/packing.hpp>
 
+#define FAR_FIRST	(FLOW_SIDE(FLOW_MAX_RADIUS) * FLOW_SIDE(FLOW_MAX_RADIUS))		// in BUF_FLOW
+
 #define SHADERS		"shaders/crowd/"
 #define SUM_EACH	64			// numbers for one invocation of grid_sum.glsl
 #define HP_UNIT		1024
@@ -161,7 +163,7 @@ static void	make_buffers(t_gpu_crowd *crowd, const t_ecs *ecs)
 	crowd->buffers[BUF_POSE] = make_buffer((room + GPU_CROWD_MAX_BULLETS) * sizeof(t_gpu_pose), NULL);
 	crowd->buffers[BUF_POSE_LAST] = make_buffer((room + GPU_CROWD_MAX_BULLETS) * sizeof(t_gpu_pose), NULL);
 	crowd->buffers[BUF_TILES] = make_buffer(chunks * (sizeof(t_tile_rows) + sizeof(uint32_t)), NULL);
-	crowd->buffers[BUF_FLOW] = make_buffer(FLOW_SIDE * FLOW_SIDE * sizeof(uint32_t), NULL);
+	crowd->buffers[BUF_FLOW] = make_buffer((FAR_FIRST + FLOW_SIDE(FLOW_FAR_RADIUS) * FLOW_SIDE(FLOW_FAR_RADIUS)) * sizeof(uint32_t), NULL);
 	crowd->buffers[BUF_CELLS] = make_buffer(crowd->cells * sizeof(uint32_t), NULL);
 	crowd->buffers[BUF_BODIES] = make_buffer(room * sizeof(t_gpu_body), NULL);
 	crowd->buffers[BUF_BODIES_OUT] = make_buffer(room * sizeof(t_gpu_body), NULL);
@@ -341,28 +343,33 @@ static void	send_land(t_gpu_crowd *crowd, t_ecs *ecs)
 	}
 }
 
-/* Only the used square, one number for each block */
+static void	send_field(t_gpu_crowd *crowd, const t_flow *flow, int first)
+{
+	glNamedBufferSubData(crowd->buffers[BUF_FLOW], first * sizeof(uint32_t), flow->cells.size() * sizeof(uint32_t),
+		flow->cells.data());
+}
+
+/* The far one is after the biggest first one */
 static void	send_flow(t_gpu_crowd *crowd, const t_ecs *ecs)
 {
 	const t_flow	*flow = &ecs->flow;
+	const t_flow	*far = &ecs->far_flow.fields[ecs->far_flow.ready];
 	const bool		on = ecs->settings.chase == CHASE_FLOW;
 
-	if (!on)
-		crowd->tick.flow_side = 0;
-	else if (!crowd->flow_on || crowd->flow_builds != flow->builds)
+	if (on && (!crowd->flow_on || crowd->flow_builds != flow->builds))
+		send_field(crowd, flow, 0);
+	if (on && far->side > 0 && (!crowd->flow_on || crowd->far_builds != ecs->far_flow.builds))
+		send_field(crowd, far, FAR_FIRST);
+	if (on)
 	{
-		std::vector<uint32_t> packed(flow->side * flow->side);
-		for (int x = 0; x < flow->side; x++)
-			for (int y = 0; y < flow->side; y++)
-			{
-				const int from = x * FLOW_SIDE + y;
-				packed[x * flow->side + y] = (uint32_t)std::min(flow->cost[from], 0xfffffff) << 4 | flow->arrow[from];
-			}
-		glNamedBufferSubData(crowd->buffers[BUF_FLOW], 0, packed.size() * sizeof(uint32_t), packed.data());
-		crowd->tick.flow_side = flow->side;
-		crowd->tick.flow_corner = flow->corner;
 		crowd->flow_builds = flow->builds;
+		crowd->far_builds = ecs->far_flow.builds;
 	}
+	crowd->tick.flow_side = on ? flow->side : 0;
+	crowd->tick.flow_corner = flow->corner;
+	crowd->tick.far_side = on ? far->side : 0;
+	crowd->tick.far_corner = far->corner;
+	crowd->tick.far_first = FAR_FIRST;
 	crowd->flow_on = on;
 }
 

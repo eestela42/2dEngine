@@ -108,6 +108,13 @@ A million walkers, `make bench-gpu ARGS="1000000"`, RTX 4070 SUPER. 100 ticks pe
 | before | 2.4 ms | |
 | **kinds**: runners, brutes (`walkers.runners`, `walkers.brutes`, in %) | 2.6 ms, 385 ticks/s | bodies of different sizes and weights, `ARGS="--kinds 1000000"` |
 | **attacks** (`walkers.damage`, `player.health`) | 2.6 ms, 383 to 390 ticks/s | an animation started by a distance, one number back to the CPU |
+| **far flow field** (`walkers.flow_far`, 512 blocks) | 2.5 ms, 394 ticks/s | a big job on another thread, 4 MB sent to the GPU |
+
+The far flow field: with a million, most walkers are further than the 128 blocks of the first field. They went straight, and
+stayed behind the first long wall. The second one covers 1042 x 1042 blocks and takes many ticks to make, so:
+- the tick only copies the walls (32 bytes per chunk), a thread does the rest in a field that nobody reads;
+- it is used exactly 8 ticks after its start, not when it is ready: the same game always gives the same walkers;
+- the player has to go 8 blocks away, or the world to change, before another one is made. The first field stays exact.
 
 An attack is a counter of ticks in each walker: the arms go up, come down, and the blow counts if the player is still there.
 On the GPU it is in the bits next to the blocked axes, and the arms are in the byte of the pose that was the height (always 0 for a walker).

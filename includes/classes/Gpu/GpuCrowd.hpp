@@ -98,6 +98,9 @@ typedef struct s_gpu_tick
 	glm::vec4	kinds[KIND_COUNT];
 	int			clear;
 	int			attacks;
+	int			far_side;
+	int			far_first;
+	glm::ivec2	far_corner;
 	int			unused[2];
 	t_gpu_blast	blasts[GPU_CROWD_MAX_BLASTS];
 	t_gpu_batch	batches[GPU_CROWD_MAX_BATCHES];
@@ -204,6 +207,7 @@ typedef struct s_gpu_crowd
 	uint32_t			land_stamp;			// of the tiles, 0: nothing was sent
 	glm::ivec2			land_center;		// chunk of the player
 	int					flow_builds;
+	int					far_builds;
 	bool				flow_on;
 	double				send_us;			// chunks and flow field, in the last tick
 	uint32_t			deaths_seen;

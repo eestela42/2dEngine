@@ -63,6 +63,10 @@ layout (std140, binding = 0) uniform Tick
 
 	int		clear;					// 1: everybody leaves, without a death
 	int		attacks;				// 0: they never attack
+	int		far_side;				// the same as flow_side, for the big field
+	int		far_first;				// where it is in the buffer
+
+	ivec2	far_corner;
 	int		unused1;
 	int		unused2;
 

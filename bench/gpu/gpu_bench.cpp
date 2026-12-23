@@ -155,6 +155,7 @@ static void	tick_war(t_ecs *ecs, const t_war *war, int tick, int dead)
 }
 
 static bool	g_kinds = false;		// --kinds
+static int	g_far = 0;				// --far: radius of the big flow field
 
 /* Both start from the same walkers: the ones of the ECS */
 static t_ecs	*make_ecs(t_land *land, int count, float radius)
@@ -162,6 +163,7 @@ static t_ecs	*make_ecs(t_land *land, int count, float radius)
 	t_ecs *ecs = ecs_create({land, version, load, dig});
 
 	ecs->settings.walker_damage = 1;
+	ecs->settings.flow_far = g_far;
 	if (g_kinds)
 		ecs->settings.walker_runners = 25, ecs->settings.walker_brutes = 5;
 	ecs_spawn_walkers(ecs, count, glm::vec2(0), radius);
@@ -460,6 +462,15 @@ static void	run_system(t_ecs *ecs, const char *name)
 			g_systems[i].run(ecs);
 }
 
+/* No field knows the way from there */
+static bool	is_lost(const t_ecs *ecs, glm::vec2 pos)
+{
+	for (const t_flow *flow : {&ecs->flow, &ecs->far_flow.fields[ecs->far_flow.ready]})
+		if (flow_cost(flow, pos) != FLOW_UNKNOWN && flow_cost(flow, pos) != FLOW_WALL)
+			return false;
+	return true;
+}
+
 /*
 The rules that do not depend on the others (unstick, chase, move, rotate, animate): each walker must do the same thing.
 Only a walker in a corner chooses at random.
@@ -476,8 +487,14 @@ static void	check_rules(int count, int ticks, int window, bool attacked)
 	land.version++;
 	settings.push_passes = 0;
 	t_ecs		*ecs = make_ecs(&land, count, war.radius), *ecs_gpu = make_ecs(&land, count, war.radius);
+	if (g_far)						// or nobody would be far enough to use it
+		ecs->settings.flow_radius = ecs_gpu->settings.flow_radius = FLOW_MIN_RADIUS;
 	t_gpu_crowd	*crowd = make_crowd(ecs_gpu, &land, count, settings);
 	printf("The same rules, without the pushes: %d walkers%s\n", count, window ? ", the player walks to other chunks" : "");
+	std::vector<char> corner(count), random(count);		// random: it chose its way at random once
+	/* the big field is not there in the first ticks: who is in a corner would choose at random */
+	for (int i = 0; g_far && i <= FLOW_FAR_TICKS; i++)
+		run_system(ecs, "flow"), run_system(ecs_gpu, "flow");
 	for (int tick = 0; tick < ticks; tick++)
 	{
 		const glm::vec2		player = window ? (float)tick * glm::vec2(-0.9f, 0.6f) : player_at(attacked ? 0 : tick);
@@ -488,7 +505,13 @@ static void	check_rules(int count, int ticks, int window, bool attacked)
 		land.center = center;
 		ecs->player = player;
 		tiles_refresh(&ecs->tiles);
-		for (const char *name : {"unstick", "flow", "chase", "move", "rotate", "attack", "animate"})
+		for (int i = 0; i < count; i++)
+			corner[i] = ecs->collider[i].hit.x && ecs->collider[i].hit.y;
+		for (const char *name : {"unstick", "flow"})
+			run_system(ecs, name);
+		for (int i = 0; i < count; i++)
+			random[i] |= corner[i] && is_lost(ecs, ecs->position[i]);
+		for (const char *name : {"chase", "move", "rotate", "attack", "animate"})
 			run_system(ecs, name);
 		ecs_set_player(ecs_gpu, player);
 		ecs_tick(ecs_gpu);
@@ -497,11 +520,12 @@ static void	check_rules(int count, int ticks, int window, bool attacked)
 		const std::vector<glm::vec2>	places = gpu_crowd_read<glm::vec2>(crowd, BUF_POSITION, count);
 		const std::vector<glm::vec4>	anims = gpu_crowd_read<glm::vec4>(crowd, BUF_ANIM, count);
 		t_times							away;
-		int								far = 0, turned = 0;
+		int								far = 0, far_random = 0, turned = 0;
 		for (int i = 0; i < count; i++)
 		{
 			away.add(glm::length(places[i] - ecs->position[i]));
 			far += away.values.back() > 0.01;
+			far_random += away.values.back() > 0.01 && random[i];
 			/* where nothing is loaded every way is blocked, as in a corner: it does not move, but looks around at random */
 			if (tiles_under_box(&ecs->tiles, ecs->position[i], ecs->collider[i].radius) & TILE_UNLOADED)
 				continue;
@@ -514,8 +538,8 @@ static void	check_rules(int count, int ticks, int window, bool attacked)
 				|| std::abs(anims[i].w - ecs->render[i].swing) > 0.01;
 		}
 		const double half_way = away.slow(0.5), nearly_all = away.slow(0.99);
-		printf("  after %3d ticks: distance median %.6f, 99%% %.6f, more than 0.01 block: %d walkers (%.2f%%), other angles: %d\n",
-			tick + 1, half_way, nearly_all, far, 100.0 * far / count, turned);
+		printf("  after %3d ticks: distance median %.6f, 99%% %.6f, more than 0.01 block: %d walkers (%.2f%%), %d of them chose at random, other angles: %d\n",
+			tick + 1, half_way, nearly_all, far, 100.0 * far / count, far_random, turned);
 		printf("                   blows to the player: CPU %.2f, GPU %.2f\n", (double)ecs->blows / BLOW_UNIT,
 			(double)gpu_crowd_read<t_gpu_events>(crowd, BUF_EVENTS, 1)[0].blows / BLOW_UNIT);
 	}
@@ -617,6 +641,8 @@ static t_options	read_options(int argc, char **argv)
 			i++;
 			if (name == "--gpu")
 				options.gpu = value;
+			else if (name == "--far")
+				g_far = atoi(value);
 			else if (name == "--ticks")
 				options.ticks = std::max(10, atoi(value));
 			else if (name == "--passes")
