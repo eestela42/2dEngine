@@ -52,6 +52,14 @@ With a million: push 23,002, snapshot 4,752, chase 3,214, move 2,665, the rest 4
 - `-O3 -march=native`: 4% faster.
 - the 3x3 blocks around each body kept in 9 bits, to never read the tiles during the pushes: same result, same time.
   What costs is to compute the collision, not to read the tiles.
+- huge memory pages (`GLIBC_TUNABLES=glibc.malloc.hugetlb=1`): 38.4 ms to 37.1 ms, no more than the noise.
+- the walkers created in the order of their blocks, so all their components are close in memory: 38.4 ms to 34.1 ms.
+  To keep them in this order, their ids would have to change during the game. Too much for 10%.
+
+### Can the CPU do it ?
+
+Not with these ideas: 10 ms is still 4 times less than now, and no part of the tick is slow alone any more.
+The push is 60% of it. Without the push, all the rest still takes 15 ms.
 
 ## The branches
 
