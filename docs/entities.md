@@ -9,7 +9,8 @@ through the entities that have some components. The systems run 20 times per sec
 | system | does |
 |---|---|
 | unstick | takes out the entities that are inside a wall |
-| chase | walkers go to the player, and around what blocks them |
+| flow | the arrows to the player on each block, when they changed ([pathfinding.md](pathfinding.md)) |
+| chase | walkers go to the player, with the arrows or straight (`walkers.chase`) |
 | move | speed, and collisions with the blocks |
 | push | the entities do not walk through each other |
 | bomb | the fuse, then the explosion: digs, hurts, pushes, lights the other bombs |

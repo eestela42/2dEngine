@@ -4,6 +4,7 @@
 |---|---|
 | this page | commands, controls, threads, what happens in a frame |
 | [entities.md](entities.md) | the ECS: walkers, bombs, bullets, bodies of the dead |
+| [pathfinding.md](pathfinding.md) | how the monsters find the player: the two ways, compared |
 | [player.md](player.md) | the character, its animations, the guns |
 | [light.md](light.md) | culling, the sun and its shadows |
 | [look.md](look.md) | the ground, the stones, the fog, the colors |
