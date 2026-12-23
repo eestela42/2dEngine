@@ -105,7 +105,7 @@ TEST(frustum_never_hides_something_visible)
 TEST(frustum_chunks_of_the_real_world)
 {
 	Simulation						sim(test_params("", "world.render_distance = 16"));
-	Camera							camera(nullptr);
+	Camera							camera(nullptr, sim.params().camera);
 	std::map<std::pair<int, int>, info_VAO>	meshes;
 
 	sim.collectMeshes(true);

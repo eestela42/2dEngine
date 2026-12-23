@@ -195,7 +195,7 @@ static void	press_buttons(Simulation &sim, int frame, t_logs &logs)
 	}
 	if (step == 3 * fps)
 	{
-		const int distance = sim.params().world_render_distance + frame / fps % 2 - 1;
+		const int distance = sim.params().world.render_distance + frame / fps % 2 - 1;
 		log_line(logs, logs.events, "change render distance to %d", distance);
 		sim.chunks().changeRenderDistance(distance);
 	}
@@ -247,7 +247,7 @@ static void	log_params(const Params &params, long seed, t_logs &logs)
 	std::ostringstream	text;
 	std::string			line;
 
-	used.world_seed = seed;
+	used.world.seed = seed;
 	used.write(text);
 	std::istringstream in(text.str());
 	log_line(logs, logs.summary, "headless run, no window and no graphics API");

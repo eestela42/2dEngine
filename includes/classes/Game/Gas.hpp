@@ -75,20 +75,26 @@ typedef struct s_gas_look
 	glm::vec4	shape;			// glow, turbulence, seed, age
 }	t_gas_look;
 
+/* The sky (gas.xxx in params.conf) */
+typedef struct s_gas_settings
+{
+	int			clouds = 24;						// GAS_MAX_CLOUDS at most
+	float		cloud_height = 160;					// blocks
+	glm::vec2	wind = glm::vec2(0.6f, 0.25f);		// x z, blocks per second. It moves all the gas
+}	t_gas_settings;
+
 typedef struct s_gas
 {
+	t_gas_settings	settings;
 	int			count;
 	t_puff		puffs[GAS_MAX];
-	glm::vec3	wind;			// blocks per second
-	int			cloud_count;
-	float		cloud_height;
 	float		time;
 	uint32_t	random;
 	int			explosions_seen;	// see gas_follow_ecs
 	int			impacts_seen;
 }	t_gas;
 
-t_gas	*gas_create();
+t_gas	*gas_create(const t_gas_settings *settings);
 void	gas_free(t_gas *gas);
 void	gas_clear(t_gas *gas);
 

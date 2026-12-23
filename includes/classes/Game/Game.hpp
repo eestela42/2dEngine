@@ -88,12 +88,12 @@ private :
 	t_ecs *ecs;
 	t_entity_renderer *entityRenderer;
 	t_ragdolls *ragdolls;		// the bodies of the dead walkers
-	int spawnCount = 100;
+	int spawnCount;				// in the menu
 
 	bool casse_block = false;
 	
 	//config
-	int renderDistance = 16;
+	int renderDistance;			// in the menu
 
 	/* the style: fog, colors, ground and blocks */
 	t_look look;
@@ -112,7 +112,7 @@ private :
 	mesh *model_mesh = nullptr;
 	std::map<std::string, unsigned int> modelTextureIds;
 	glm::vec3 modelRotation = glm::vec3(180.f, 0.0f, -90.0f);
-	float modelScale = 0.10f;
+	float modelScale;
 	float modelGroundOffset = 0.0f;
 	bool modelGroundOffsetDirty = true;
 
@@ -187,7 +187,6 @@ private :
 	float gasSize = 1;
 	bool gasSource = false;
 	glm::vec3 gasSourcePosition;
-	glm::vec2 windUI = glm::vec2(0.6f, 0.25f);
 
 	int fpsCounter = 0;
 

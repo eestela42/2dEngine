@@ -49,13 +49,11 @@ static float	hash(uint32_t n)
 
 /* ---------------------------------------------------------------- life */
 
-t_gas	*gas_create()
+t_gas	*gas_create(const t_gas_settings *settings)
 {
 	t_gas *gas = new t_gas();
 
-	gas->wind = glm::vec3(0.6f, 0, 0.25f);
-	gas->cloud_count = 24;
-	gas->cloud_height = 160;
+	gas->settings = *settings;
 	gas->random = 2463534242u;
 	return gas;
 }
@@ -87,7 +85,7 @@ void	gas_update(t_gas *gas, float dt)
 			continue;
 		}
 		/* the air brings it to the speed of the wind, exact for any dt */
-		const glm::vec3 target = gas->wind + glm::vec3(0, info->rise, 0);
+		const glm::vec3 target = glm::vec3(gas->settings.wind.x, info->rise, gas->settings.wind.y);
 		puff->velocity = target + (puff->velocity - target) * std::exp(-info->drag * dt);
 		puff->position += puff->velocity * dt;
 	}
@@ -236,7 +234,7 @@ static t_gas_look	cloud_look(const t_gas *gas, glm::vec3 camera, int cloud, int 
 {
 	const t_gas_info	*info = &g_gases[GAS_CLOUD];
 	const uint32_t		id = cloud * 1000 + part * 10 + 7;
-	const glm::vec2		drift = glm::vec2(gas->wind.x, gas->wind.z) * 4.0f * gas->time;
+	const glm::vec2		drift = gas->settings.wind * 4.0f * gas->time;
 	const glm::vec2		start = glm::vec2(hash(cloud * 2 + 100001), hash(cloud * 2 + 100002)) * GAS_CLOUD_AREA;
 	const glm::vec2		eye(camera.x, camera.z);
 	const glm::vec2		from_eye = glm::mod(start + drift - eye, GAS_CLOUD_AREA) - GAS_CLOUD_AREA / 2;
@@ -247,7 +245,7 @@ static t_gas_look	cloud_look(const t_gas *gas, glm::vec3 camera, int cloud, int 
 	const glm::vec3		offset(along * 50, hash(id + 2) * 8 + radius * 0.35f, (hash(id + 3) * 2 - 1) * 24);
 	t_gas_look			look;
 
-	look.ball = glm::vec4(glm::vec3(eye.x + from_eye.x, gas->cloud_height, eye.y + from_eye.y) + offset, radius);
+	look.ball = glm::vec4(glm::vec3(eye.x + from_eye.x, gas->settings.cloud_height, eye.y + from_eye.y) + offset, radius);
 	look.color = glm::vec4(info->color, info->opacity * glm::clamp((0.95f - edge) * 6, 0.0f, 1.0f));
 	look.shape = glm::vec4(0, info->turbulence, hash(id + 4), gas->time * 0.15f);
 	return look;
@@ -257,7 +255,7 @@ int	gas_collect(const t_gas *gas, glm::vec3 camera, const t_frustum *frustum, t_
 {
 	static t_gas_look				seen[GAS_MAX_LOOKS];
 	static std::pair<float, int>	order[GAS_MAX_LOOKS];		// distance, index in seen
-	const int						clouds = std::min(gas->cloud_count, GAS_MAX_CLOUDS);
+	const int						clouds = std::min(gas->settings.clouds, GAS_MAX_CLOUDS);
 	int								count = 0;
 	const auto						add = [&](const t_gas_look &look)
 	{

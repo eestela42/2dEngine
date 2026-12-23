@@ -4,17 +4,12 @@
 #include <cmath>
 
 Simulation::Simulation(const Params &params)
-	: _params(params), _camera(NULL), _player(NULL, _camera)
+	: _params(params), _camera(NULL, params.camera), _player(NULL, _camera, params.player, params.guns)
 {
-	_camera.ApplyParams(params);
-	_player.ApplyParams(params);
-
-	_chunks = new ChunkInstanciator(params.world_render_distance, params.world_stone_percent,
+	_chunks = new ChunkInstanciator(params.world,
 		_player.GetPosition(), _player.GetPositionMutex(),
 		_meshesAdded, _meshesAddedMutex, _meshesRemoved, _meshesRemovedMutex,
 		_stop, _stopMutex, _breakBlock, _displayDistance);
-	if (params.world_seed != 0)
-		_chunks->changeSeed(params.world_seed);
 	_player.SetupChunks(_chunks->getTabChunks(), _chunks->getTabChunks_mutex());
 
 	_chunkMap.tab = &_chunks->getTabChunks();
@@ -51,7 +46,7 @@ void	Simulation::spawnEntities(t_ecs *ecs, const Params &params, long seed)
 	ecs->random = (uint32_t)seed * 2654435761u + 1;
 	if (ecs->random == 0)
 		ecs->random = 2463534242u;
-	ecs_spawn_walkers(ecs, params.entities_count, params.player_start, params.entities_radius);
+	ecs_spawn_walkers(ecs, params.entities_count, params.player.start, params.entities_radius);
 	for (const glm::vec2 &at : params.entities_at)
 		ecs_spawn_walker(ecs, at);
 }

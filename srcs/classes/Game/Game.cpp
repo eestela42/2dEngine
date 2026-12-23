@@ -45,17 +45,15 @@ namespace
 Game::Game(const Params &params)
 	: params(params)
 {
-	renderDistance = params.world_render_distance;
+	renderDistance = params.world.render_distance;
 	modelScale = params.objects_model_scale;
 	sun = params.sun;
 	look = params.look;
 
 	window = new Window("Minecraft", DrawMode::FILL);
 	inputHandler = new InputHandler(window->GetWindow());
-	camera = new Camera(window);
-	camera->ApplyParams(params);
-	player = new Player(window, *camera);
-	player->ApplyParams(params);
+	camera = new Camera(window, params.camera);
+	player = new Player(window, *camera, params.player, params.guns);
 
 	/*
 	Register the player and camera as input receivers, keeping their input
@@ -92,7 +90,7 @@ Game::Game(const Params &params)
 	It receives shared state and synchronization objects so it can update chunks
 	without directly modifying OpenGL objects from the worker thread.
 	*/
-	chunkInstanciator = new ChunkInstanciator(renderDistance, params.world_stone_percent,
+	chunkInstanciator = new ChunkInstanciator(params.world,
 													player->GetPosition(), player->GetPositionMutex(),
 													dequeueVAO, dequeueVAO_mutex,
 													dequeueDeleteVAO, dequeueDeleteVAO_mutex,
@@ -101,8 +99,6 @@ Game::Game(const Params &params)
 													displayDistance);
 
 
-	if (params.world_seed != 0)
-		chunkInstanciator->changeSeed(params.world_seed);
 	player->SetupChunks(chunkInstanciator->getTabChunks(), chunkInstanciator->getTabChunks_mutex());
 
 	setupECS();
@@ -118,10 +114,7 @@ Game::Game(const Params &params)
 	*/
 	tmpSetupComputeShader();
 
-	gas = gas_create();
-	gas->cloud_count = params.gas_clouds;
-	gas->cloud_height = params.gas_cloud_height;
-	windUI = params.gas_wind;
+	gas = gas_create(&params.gas);
 	gasRenderer = gas_renderer_create(shaderHandler->GetShader("gas"), frontColorTexture, frontDepthTexture);
 
 	/*
@@ -887,10 +880,9 @@ void Game::manageUI()
 		ImGui::SameLine();
 		if (ImGui::Button("Clear"))
 			gas_clear(gas);
-		ImGui::SliderInt("Clouds", &gas->cloud_count, 0, GAS_MAX_CLOUDS);
-		ImGui::SliderFloat("Cloud height", &gas->cloud_height, 10, 400, "%.0f blocks");
-		ImGui::SliderFloat2("Wind", &windUI.x, -10, 10);
-		gas->wind = glm::vec3(windUI.x, 0, windUI.y);
+		ImGui::SliderInt("Clouds", &gas->settings.clouds, 0, GAS_MAX_CLOUDS);
+		ImGui::SliderFloat("Cloud height", &gas->settings.cloud_height, 10, 400, "%.0f blocks");
+		ImGui::SliderFloat2("Wind", &gas->settings.wind.x, -10, 10);
 	}
 
 	if (ImGui::CollapsingHeader("Entities"))
@@ -903,7 +895,7 @@ void Game::manageUI()
 			ecs_send_clear(ecs);
 
 		bool changed = ImGui::Combo("Chase", &params.ecs.chase, "straight\0flow field\0");
-		changed |= ImGui::SliderInt("Flow radius", &params.ecs.flow_radius, 16, FLOW_MAX_RADIUS);
+		changed |= ImGui::SliderInt("Flow radius", &params.ecs.flow_radius, FLOW_MIN_RADIUS, FLOW_MAX_RADIUS);
 		if (changed)
 			ecs_send_chase(ecs, params.ecs.chase, params.ecs.flow_radius);
 	}

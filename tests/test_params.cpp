@@ -31,12 +31,12 @@ TEST(params_change_only_what_they_name)
 		"world.seed = 42\n"
 		"player.start = 10 -5\n"
 		"objects.player_model = object3d/sheep.obj\n", error));
-	CHECK_EQ(params.world_seed, 42);
-	CHECK_EQ(params.player_start, glm::vec2(10, -5));
+	CHECK_EQ(params.world.seed, 42);
+	CHECK_EQ(params.player.start, glm::vec2(10, -5));
 	CHECK_EQ(params.objects_player_model, std::string("object3d/sheep.obj"));
 
 	Params defaults;
-	CHECK_EQ(params.world_render_distance, defaults.world_render_distance);
+	CHECK_EQ(params.world.render_distance, defaults.world.render_distance);
 	CHECK_EQ(params.entities_count, defaults.entities_count);
 	CHECK_EQ(params.objects_model_scale, defaults.objects_model_scale);
 }
@@ -54,8 +54,8 @@ TEST(params_accept_comments_spaces_and_commas)
 		"player.collision = no\n"
 		"objects.player_model = \"object3d/my#model.obj\"\n", error));
 	CHECK_EQ(params.entities_count, 7);
-	CHECK_EQ(params.player_start, glm::vec2(1.5f, 2));
-	CHECK_EQ(params.player_collision, false);
+	CHECK_EQ(params.player.start, glm::vec2(1.5f, 2));
+	CHECK_EQ(params.player.collision, false);
 	CHECK_EQ(params.objects_player_model, std::string("object3d/my#model.obj"));
 }
 

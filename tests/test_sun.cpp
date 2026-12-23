@@ -231,7 +231,7 @@ static void	check_shadows(float azimuth, float elevation, glm::vec3 camera, glm:
 {
 	Simulation									sim(test_params("", "world.stone_percent = 10"));
 	std::map<std::pair<int, int>, info_VAO>		meshes;
-	const size_t								side = 2 * sim.params().world_render_distance + 1;
+	const size_t								side = 2 * sim.params().world.render_distance + 1;
 	const glm::mat4	screen = projection() * glm::lookAt(camera, target, glm::vec3(0, 1, 0));
 	const t_frustum	seen_by_camera = frustum_from_matrix(screen);
 	t_viewer		viewer = viewer_at(camera, target, FLT_MAX, 0);

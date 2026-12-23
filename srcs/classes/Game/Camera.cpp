@@ -1,7 +1,5 @@
 #include <classes/Game/Camera.hpp>
 
-#include <classes/Params.hpp>
-
 #include <algorithm>
 #include <cmath>
 #ifndef HEADLESS
@@ -9,18 +7,10 @@
 # include "../../../imgui/imgui.h"
 #endif
 
-Camera::Camera(Window *window)
-	: window(window)
+Camera::Camera(Window *window, const t_camera_settings &settings)
+	: window(window), yaw(settings.yaw - 90.0f), pitch(-settings.pitch), fov(settings.fov),
+		focusDistance(settings.distance)
 {
-	UpdateDirection();
-}
-
-void Camera::ApplyParams(const Params &params)
-{
-	yaw = params.camera_yaw - 90.0f;
-	pitch = -params.camera_pitch;
-	focusDistance = params.camera_distance;
-	fov = params.camera_fov;
 	UpdateDirection();
 }
 

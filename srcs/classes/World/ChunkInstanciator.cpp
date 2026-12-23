@@ -2,21 +2,21 @@
 #include <cstring>
 #include <cmath>
 
-ChunkInstanciator::ChunkInstanciator(u_int renderDistance, int stonePercent,
+ChunkInstanciator::ChunkInstanciator(const t_world_settings &settings,
 										glm::vec3 &playerPos,					std::mutex &playerPos_mutex,
 										std::deque<info_VAO*> &to_VAO, 			std::mutex &to_VAO_mutex,
 										std::deque<vao_delete_operation> &toDeleteVAO, 	std::mutex &toDeleteVAO_mutex,
 										bool &endThread, 						std::mutex &endThread_mutex,
 										bool& casse_block,
 										int &displayDistance)
-	: renderDistance(renderDistance),
+	: renderDistance(settings.render_distance),
 		realPlayerPos(playerPos), realPlayerPos_mutex(playerPos_mutex),
 		to_VAO(to_VAO), to_VAO_mutex(to_VAO_mutex),
 		toDeleteVAO(toDeleteVAO), toDeleteVAO_mutex(toDeleteVAO_mutex),
 		endThread(endThread), endThread_mutex(endThread_mutex),
 		casse_block(casse_block),
 		displayDistance(displayDistance),
-		_stonePercent(stonePercent)
+		_stonePercent(settings.stone_percent)
 {
 
 	/*
@@ -35,9 +35,7 @@ ChunkInstanciator::ChunkInstanciator(u_int renderDistance, int stonePercent,
 	}
 
 	std::srand(std::time(0));
-
-	_currentSeed = 1722331298;
-	_currentSeed = std::rand();
+	_currentSeed = settings.seed != 0 ? settings.seed : std::rand();
 	std::cout << "seed " << _currentSeed << std::endl;
 
 	/*

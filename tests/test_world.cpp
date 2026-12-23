@@ -19,7 +19,7 @@ static std::string	stones(Simulation &sim, int half)
 TEST(world_chunks_load_around_the_player)
 {
 	Simulation	sim(test_params());
-	const int	side = 2 * (sim.params().world_render_distance + 1) + 1;
+	const int	side = 2 * (sim.params().world.render_distance + 1) + 1;
 
 	REQUIRE(sim.waitForChunks());
 	CHECK_EQ(sim.loadedChunks(), side * side);

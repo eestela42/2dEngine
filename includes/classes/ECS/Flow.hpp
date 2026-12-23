@@ -17,7 +17,8 @@ It is computed once for everybody, then a walker only reads the arrow under its 
 The way is found from the player to the outside (Dijkstra), 8 directions, never through the corner of a block.
 How it compares with walking straight: docs/pathfinding.md
 */
-#define FLOW_MAX_RADIUS	256							// blocks
+#define FLOW_MIN_RADIUS	16							// blocks: what can be asked in the parameters and in the menu
+#define FLOW_MAX_RADIUS	256
 #define FLOW_CHUNKS		(2 * FLOW_MAX_RADIUS / TILES_SIZE + 1)
 #define FLOW_SIDE		(FLOW_CHUNKS * TILES_SIZE + 2)		// with a wall around, so nobody has to check the sides
 

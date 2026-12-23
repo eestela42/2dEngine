@@ -41,10 +41,10 @@ namespace glsl
 
 static std::unique_ptr<t_gas, void (*)(t_gas *)>	new_gas(int clouds = 0)
 {
-	t_gas *gas = gas_create();
+	t_gas_settings settings;
 
-	gas->cloud_count = clouds;
-	return {gas, gas_free};
+	settings.clouds = clouds;
+	return {gas_create(&settings), gas_free};
 }
 
 /* looks everywhere: nothing is culled */

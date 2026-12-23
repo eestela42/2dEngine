@@ -4,6 +4,7 @@
 #include <classes/World/ChunkClassic.hpp>
 #include <classes/World/ChunkRLE.hpp>
 #include <classes/World/Chunk2D.hpp>
+#include <classes/World/WorldSettings.hpp>
 #include <glm/glm.hpp>
 #include <deque>
 #include <memory>
@@ -91,8 +92,7 @@ class ChunkInstanciator
 
 	public :
 
-	/* stonePercent: chance (0-100) that a block of the terrain is stone */
-	ChunkInstanciator(u_int renderDistance, int stonePercent,
+	ChunkInstanciator(const t_world_settings &settings,
 						glm::vec3 &playerPos, std::mutex &playerPos_mutex,
 						// std::deque<vao_operation> &vaoAddOperations,
 						// std::deque<vao_operation> &vaoRemoveOperations,

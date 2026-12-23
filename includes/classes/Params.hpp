@@ -2,10 +2,14 @@
 #define PARAMS_HPP
 
 #include <classes/ECS/ECS.hpp>
-#include <classes/Game/Guns.hpp>
+#include <classes/Game/Camera.hpp>
+#include <classes/Game/Gas.hpp>
+#include <classes/Game/GunList.hpp>
 #include <classes/Game/Look.hpp>
+#include <classes/Game/PlayerSettings.hpp>
 #include <classes/Game/Ragdoll.hpp>
 #include <classes/Game/Sun.hpp>
+#include <classes/World/WorldSettings.hpp>
 #include <glm/glm.hpp>
 #include <ostream>
 #include <string>
@@ -16,7 +20,8 @@
 /*
 The starting conditions of the game, of the headless program and of the tests.
 
-The values written below are the defaults. A parameters file overrides some of them,
+The defaults are written once: below, or in the settings struct of the part that uses them
+(the parts do not know Params, they only receive their struct). A parameters file overrides some of them,
 everything it does not name keeps its default:
 
 	# a comment
@@ -28,41 +33,23 @@ everything it does not name keeps its default:
 A program loads, in this order: the defaults, then the file given with --params <file>,
 or params.conf when it exists. --dump-params prints every parameter with its value.
 
-To add a parameter: add its field below, then one line in Params::fields() (Params.cpp).
+To add a parameter: add its field in the struct of its part (or below), then one line in Params::fields() (Params.cpp).
 Parsing, checking, writing and --dump-params come with it.
 */
 struct Params
 {
-	/* world */
-	long					world_seed = 0;
-	int						world_render_distance = 16;
-	int						world_stone_percent = 5;
+	/* each part has its struct, with its defaults */
+	t_world_settings		world;				// World/WorldSettings.hpp
+	t_player_settings		player;				// Game/PlayerSettings.hpp
+	t_camera_settings		camera;				// Game/Camera.hpp
+	t_gun_info				guns[GUN_COUNT];	// Game/GunList.cpp
+	t_ecs_settings			ecs;				// ECS/ECS.hpp
+	t_ragdoll_settings		ragdolls;			// Game/Ragdoll.hpp
+	t_sun					sun;				// Game/Sun.hpp
+	t_look					look;				// Game/Look.hpp
+	t_gas_settings			gas;				// Game/Gas.hpp
 
-	/* player */
-	glm::vec2				player_start = glm::vec2(0.0f, 0.0f);
-	float					player_speed = 0.10f;
-	float					player_sprint = 20.0f;
-	float					player_collision_radius = 0.2f;
-	bool					player_collision = true;
-
-	/* camera, when it follows the player */
-	float					camera_distance = 11.0f;
-	float					camera_pitch = 42.0f;
-	float					camera_yaw = 0.0f;
-	float					camera_fov = 45.0f;
-
-	/* the defaults of these are written where they are used: GunList.cpp, ECS.hpp, Sun.hpp, Look.hpp */
-	t_gun_info				guns[GUN_COUNT];
-	t_ecs_settings			ecs;
-	t_ragdoll_settings		ragdolls;
-	t_sun					sun;
 	int						shadow_map_size = 4096;
-	t_look					look;
-
-	/* gas */
-	int						gas_clouds = 24;
-	float					gas_cloud_height = 160.0f;
-	glm::vec2				gas_wind = glm::vec2(0.6f, 0.25f);
 
 	/* entities (walkers of the ECS) */
 	int						entities_count = 100;

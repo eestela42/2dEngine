@@ -3,7 +3,6 @@
 #include <algorithm>
 #include <cmath>
 
-#include <classes/Params.hpp>
 #include <classes/World/AChunk.hpp>
 #include <classes/ECS/ECS.hpp>
 #ifndef HEADLESS
@@ -11,20 +10,11 @@
 # include "../../../imgui/imgui.h"
 #endif
 
-Player::Player(Window *window, Camera &camera)
-	: window(window), camera(camera)
+Player::Player(Window *window, Camera &camera, const t_player_settings &settings, const t_gun_info *guns)
+	: window(window), camera(camera), settings(settings)
 {
-	guns_init(&guns);
-}
-
-void Player::ApplyParams(const Params &params)
-{
-	speed = params.player_speed;
-	collisionRadius = params.player_collision_radius;
-	enableColision = params.player_collision;
-	sprint = params.player_sprint;
-	guns_init(&guns, params.guns);
-	SetPosition(glm::vec3(params.player_start.x, 0.0f, params.player_start.y));
+	guns_init(&this->guns, guns);
+	SetPosition(glm::vec3(settings.start.x, 0.0f, settings.start.y));
 }
 
 void Player::SetPosition(const glm::vec3 &newPosition)
@@ -133,10 +123,10 @@ void Player::DrawUI()
 	if (!ImGui::CollapsingHeader("Player"))
 		return;
 
-	ImGui::SliderFloat("Movement speed", &speed, 0.01f, 0.5f, "%.2f");
-	ImGui::SliderFloat("Collision radius", &collisionRadius, 0.1f, 0.5f, "%.2f");
+	ImGui::SliderFloat("Movement speed", &settings.speed, 0.01f, 0.5f, "%.2f");
+	ImGui::SliderFloat("Collision radius", &settings.collision_radius, 0.1f, 0.5f, "%.2f");
 	ImGui::Text("Position: (%.2f, %.2f, %.2f)", position.x, position.y, position.z);
-	ImGui::SliderFloat("Sprint", &sprint, 1, 40, "x %.1f");
+	ImGui::SliderFloat("Sprint", &settings.sprint, 1, 40, "x %.1f");
 	if (ImGui::TreeNode("Gun in the hands"))
 	{
 		t_gun_info &gun = guns.info[guns.current];
@@ -159,7 +149,7 @@ void Player::DrawUI()
 	if (ImGui::Button("Toggle Auto Move (Q)"))
 		autoMove = !autoMove;
 	if (ImGui::Button("Toggle Collision"))
-		enableColision = !enableColision;
+		settings.collision = !settings.collision;
 #endif
 }
 
@@ -173,7 +163,7 @@ void Player::SendInput(const InputFrame &input)
 #else
 	const bool freeCamera = window && window->getCursorMode() == GLFW_CURSOR_DISABLED;
 #endif
-	const float speedMultiplier = (keyState[KEY_SPRINT] & KEY_HOLD) ? sprint : 1.0f;
+	const float speedMultiplier = (keyState[KEY_SPRINT] & KEY_HOLD) ? settings.sprint : 1.0f;
 	if (keyState[KEY_DELETE_MORE_BLOCK] & KEY_PRESS)
 		TriggerExplosion();
 	if (keyState[KEY_BOMB] & KEY_PRESS)
@@ -217,7 +207,7 @@ void Player::SendInput(const InputFrame &input)
 		{
 			const glm::vec3 direction = movementVector / movementMagnitude;
 			movementDirection = direction;
-			const float distance = speed * speedMultiplier * movementMagnitude;
+			const float distance = settings.speed * speedMultiplier * movementMagnitude;
 			moveWithCollision(direction, distance);
 		}
 	}
@@ -269,11 +259,11 @@ bool Player::findBlockingNormal(
 	const glm::vec2 &direction,
 	glm::vec2 &normal) const
 {
-	const int minBlockX = static_cast<int>(std::floor(center.x - collisionRadius));
-	const int maxBlockX = static_cast<int>(std::floor(center.x + collisionRadius));
-	const int minBlockZ = static_cast<int>(std::floor(center.z - collisionRadius));
-	const int maxBlockZ = static_cast<int>(std::floor(center.z + collisionRadius));
-	const float radiusSquared = collisionRadius * collisionRadius;
+	const int minBlockX = static_cast<int>(std::floor(center.x - settings.collision_radius));
+	const int maxBlockX = static_cast<int>(std::floor(center.x + settings.collision_radius));
+	const int minBlockZ = static_cast<int>(std::floor(center.z - settings.collision_radius));
+	const int maxBlockZ = static_cast<int>(std::floor(center.z + settings.collision_radius));
+	const float radiusSquared = settings.collision_radius * settings.collision_radius;
 	float mostInward = -0.000001f;
 	bool foundBlockingBlock = false;
 
@@ -352,7 +342,7 @@ void Player::moveWithCollision(const glm::vec3 &direction, float distance)
 	if (distance <= 0.000001f || glm::length(horizontalDirection) <= 0.000001f)
 		return;
 
-	const int steps = static_cast<int>(std::ceil(distance / (collisionRadius * 0.5f)));
+	const int steps = static_cast<int>(std::ceil(distance / (settings.collision_radius * 0.5f)));
 	const glm::vec2 step = glm::normalize(horizontalDirection) * distance / static_cast<float>(steps);
 
 	for (int i = 0; i < steps; ++i)
@@ -366,7 +356,7 @@ void Player::moveWithCollision(const glm::vec3 &direction, float distance)
 			if (allowedDistance <= 0.000001f)
 				break;
 			const glm::vec2 stepDirection = allowedStep / allowedDistance;
-			if (!enableColision || !findBlockingNormal(candidate, position, stepDirection, normal))
+			if (!settings.collision || !findBlockingNormal(candidate, position, stepDirection, normal))
 			{
 				position.x += allowedStep.x;
 				position.z += allowedStep.y;

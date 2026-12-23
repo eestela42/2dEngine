@@ -42,8 +42,8 @@ static void	bench(const char *name, int count, float radius, int stone_percent,
 	std::vector<double>	times;
 	double				total = 0;
 
-	params.world_seed = 42;
-	params.world_stone_percent = stone_percent;
+	params.world.seed = 42;
+	params.world.stone_percent = stone_percent;
 	params.ecs.chase = chase;
 	params.entities_count = count;
 	params.entities_radius = radius;
