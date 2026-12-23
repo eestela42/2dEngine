@@ -120,7 +120,7 @@ clean:
 
 fclean: clean
 	@ echo "$(_RED)[cleaning up .out, objects & library files]$(_NC)"
-	@$(RM) $(NAME) $(HEADLESS_BASE) $(HEADLESS_BASE)-* $(TEST_BASE) $(TEST_BASE)-* $(BENCH_NAME) $(CHASE_BENCH_NAME) $(STRESS_BENCH_NAME) $(GPU_BENCH_NAME) $(DRAW_BENCH_NAME)
+	@$(RM) $(NAME) $(HEADLESS_BASE) $(HEADLESS_BASE)-* $(TEST_BASE) $(TEST_BASE)-* $(GPU_TEST_NAME) $(BENCH_NAME) $(CHASE_BENCH_NAME) $(STRESS_BENCH_NAME) $(GPU_BENCH_NAME) $(DRAW_BENCH_NAME)
 
 re: fclean all
 
@@ -140,6 +140,7 @@ re: fclean all
 #
 #   make test                     build and run every test of tests/ (see tests/README.md)
 #        T=entities               only the tests whose name contains "entities"
+#   make test-gpu                 the crowd on the GPU, needs a card (docs/gpu-tests.md)
 #   make bench                    how long an ECS tick takes, in the real world
 #   make bench-chase              straight or flow field: which way to chase the player is the best
 #   make params-example           write params.example.conf: every parameter, with its default
@@ -198,7 +199,8 @@ params-example: $(HEADLESS_NAME)
 
 # The tests are built on the headless objects (no graphics), plus every .cpp of tests/.
 
-TEST_SRCS			:= $(shell find tests -name '*.cpp')
+# tests/gpu/ needs OpenGL: it is another program, make test-gpu
+TEST_SRCS			:= $(shell find tests -name '*.cpp' -not -path 'tests/gpu/*')
 TEST_OBJS			:= $(patsubst %.cpp,$(HEADLESS_OBJS_DIR)/%.o,$(TEST_SRCS))
 TEST_ENGINE_OBJS	:= $(filter-out $(HEADLESS_OBJS_DIR)/main.o,$(HEADLESS_OBJS))
 
@@ -212,6 +214,32 @@ $(TEST_NAME): $(TEST_ENGINE_OBJS) $(TEST_OBJS)
 
 test: $(TEST_NAME)
 	@./$(TEST_NAME) $(T)
+
+# The crowd on the GPU next to the one of the CPU, without a window (EGL). See docs/gpu-tests.md
+#	make test-gpu T=clear			only the tests whose name contains "clear"
+#	make test-gpu GPU=AMD			on another card
+# No such card: it says so, and nothing fails. It has its own objects, with room for a million entities
+GPU_TEST_NAME		:= run_tests_gpu
+GPU_TEST_DIR		:= $(OBJS_DIR)/test-gpu
+GPU_TEST_SRCS		:= $(wildcard tests/gpu/*.cpp tests/framework/*.cpp $(SRCS_DIR)/classes/Gpu/*.cpp) bench/gpu/Context.cpp \
+						$(filter-out %/Terrain.cpp,$(shell find $(SRCS_DIR)/classes/ECS -name '*.cpp')) \
+						$(addprefix $(SRCS_DIR)/classes/, Params.cpp Game/GunList.cpp Game/Parts.cpp)
+GPU_TEST_OBJS		:= $(patsubst %.cpp,$(GPU_TEST_DIR)/%.o,$(GPU_TEST_SRCS)) $(GPU_TEST_DIR)/glad.o
+GPU = NVIDIA
+
+$(GPU_TEST_DIR)/%.o: %.cpp
+	@mkdir -p $(dir $@)
+	@$(CC) -std=c++17 -g3 $(OPT) -Iincludes -Itests -Ibench/gpu -MMD -MP -DHEADLESS -DECS_MAX_ENTITIES=1048576 -c $< -o $@
+
+$(GPU_TEST_DIR)/glad.o: $(SRCS_DIR)/glad.c
+	@mkdir -p $(dir $@)
+	@$(CC) -g3 $(OPT) -Iincludes -c $< -o $@
+
+$(GPU_TEST_NAME): $(GPU_TEST_OBJS)
+	@$(CC) $(GPU_TEST_OBJS) -lEGL -ldl -lpthread -o $(GPU_TEST_NAME)
+
+test-gpu: $(GPU_TEST_NAME)
+	@TEST_GPU=$(GPU) ./$(GPU_TEST_NAME) $(T)
 
 ################################################################################
 #                                   Benchmark                                  #
@@ -292,9 +320,10 @@ bench-draw: $(DRAW_BENCH_NAME)
 # no command is printed
 .SILENT:
 
-.PHONY: all clean fclean re headless headless-run params-example test bench bench-chase bench-stress bench-gpu bench-draw
+.PHONY: all clean fclean re headless headless-run params-example test test-gpu bench bench-chase bench-stress bench-gpu bench-draw
 
 -include $(DEP_FILES)
 -include $(HEADLESS_OBJS:.o=.d)
 -include $(TEST_OBJS:.o=.d)
 -include $(DRAW_BENCH_OBJS:.o=.d)
+-include $(GPU_TEST_OBJS:.o=.d)
