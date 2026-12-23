@@ -166,6 +166,8 @@ std::vector<Params::Field>	Params::fields()
 			"the window waits for the screen: no more frames than it can show",	0, 1},
 		{"run.seconds",				FLOAT,		&run_seconds,
 			"the window closes after this time and prints how long its frames took, 0: never", 0, NO_LIMIT},
+		{"run.fight",				INT,		&run_fight,
+			"the window fights around the player by itself, to measure it. 1: guns, 2: bombs too", 0, 2},
 		{"run.picture",				STRING,		&run_picture,
 			"a .ppm file: the last image goes there when run.seconds is over",	0, 0},
 

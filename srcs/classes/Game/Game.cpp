@@ -243,6 +243,8 @@ void Game::Loop() {
 	inputHandler->HandleInput();
 	const glm::vec3 playerPosition = player->GetPosition();
 	ecs_set_player(ecs, glm::vec2(playerPosition.x, playerPosition.z));
+	if (params.run_fight)
+		fight();
 	tickEntities();
 
 	const glm::vec3 cameraPosition = camera->GetPosition(playerPosition);
@@ -607,6 +609,34 @@ void Game::tickEntities()
 		gpu += pass / 1000;
 	tickTimes.push_back(std::chrono::duration<float, std::milli>(std::chrono::steady_clock::now() - start).count());
 	gpuTickTimes.push_back(gpu);
+}
+
+/*
+run.fight: 20 shotgun shots per second all around the player, and with 2, 4 bombs: their smoke hides nearly everything. As in bench/stress_bench.cpp.
+*/
+void Game::fight()
+{
+	const std::chrono::duration<float> age = std::chrono::steady_clock::now() - runStart;
+
+	if (age.count() < fightTicks * ECS_DT)
+		return;
+	const int		tick = fightTicks++;
+	const glm::vec3	position = player->GetPosition();
+	const glm::vec2	center(position.x, position.z);
+	const float		turn = tick * 0.37f, bomb_turn = tick * 1.11f;
+	t_shot			shot = {};
+
+	shot.pos = center;
+	shot.dir = glm::vec2(std::cos(turn), std::sin(turn));
+	shot.muzzle = glm::vec3(shot.dir.x, GUN_HEIGHT, shot.dir.y);
+	shot.bullets = 8;
+	shot.spread = 0.2f;
+	shot.speed = 60;
+	shot.range = 40;
+	shot.damage = 30;
+	ecs_send_shot(ecs, &shot);
+	if (params.run_fight > 1 && tick % 5 == 0)
+		ecs_send_bomb(ecs, center + (4.0f + tick % 12) * glm::vec2(std::cos(bomb_turn), std::sin(bomb_turn)));
 }
 
 /*

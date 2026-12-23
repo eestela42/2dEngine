@@ -69,18 +69,30 @@ and it is for the computers without a good GPU (on the integrated GPU of the Ryz
 
 ### In the real window
 
-RTX 4070 SUPER, 1440x900, no vsync, a million walkers alive, the second half of a 20 s run:
+RTX 4070 SUPER, 1440x900, no vsync, a million walkers alive, 43 chunks around, the second half of a 20 s run:
 
-| camera | frame | drawn |
+| camera | one draw call for each chunk | **all the chunks in one call** |
 |---|---|---|
-| of the game (the crowd has not arrived yet) | 7.9 ms, 95% 12.1 | 0 |
-| 250 blocks away, almost no fog, 43 chunks around | 30 ms, 95% 33 | 173,000 walkers, 1,194 chunks |
-| the same without any walker | 39 ms, 95% 54 | 1,194 chunks |
-| the same as the second one, 16 chunks around | 12 ms, 95% 14 | 151,000 walkers, 620 chunks |
+| of the game (the crowd has not arrived yet) | 7.9 ms, 95% 12.1 | **4.8 ms**, 95% 9.1 |
+| 250 blocks away, almost no fog, 180,000 walkers drawn | 30 ms, 95% 33 | **5.2 ms**, 95% 6.6 |
+| the same without any walker | 36 to 39 ms | **5.2 ms**, 95% 5.8 |
 
-- **The walkers are not what is slow: the chunks are.** Each one is a draw call, for the camera then for the 4 shadow maps.
-- A tick takes 8 ms of the GPU here and 2.6 ms in the benchmark: the card is at 38% and lowers its clocks (450 to 810 MHz
-  instead of 2,800). It is still under 10 ms.
+- The walkers were never what was slow: 1,194 chunks were 1,194 calls, for the camera then for the 4 shadow maps.
+  Now their meshes share one buffer (`ChunkMeshes.hpp`), and a view is one `glMultiDrawElementsIndirect`.
+  The image is the same: 0.007% of the pixels change, on edges where the order of the chunks matters.
+- A tick takes 2.5 to 6 ms of the GPU, 2.6 in the benchmark: when the card has not much to do it lowers its clocks
+  (990 MHz instead of 2,800).
+
+A fight around the player (`run.fight`, 20 shotgun shots per second, 2: and 4 bombs per second):
+
+| walkers | fight | frame | dead |
+|---|---|---|---|
+| 6,000 | guns | 6.6 ms, 95% 8.0, worst 15.1 | 2,659 in 9 s |
+| 30,000 | guns and bombs | 8.7 ms, 95% 10.5, worst 13.3 | 18,152 in 20 s |
+
+The frames take the same time with the walkers on the CPU (`entities.gpu = 0`), and the images show the same fight:
+bullets, blood, bodies, shadows. Not measured yet: a fight in the middle of a million. They start further than 210 blocks
+from the player, and need more than a minute to arrive.
 
 To do it again, in a parameters file: `entities.count = 1000000`, `entities.radius = 675`, `world.render_distance = 43`,
 `run.vsync = 0`, `run.seconds = 20`, `run.picture = image.ppm`.

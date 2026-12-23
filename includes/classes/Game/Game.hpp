@@ -139,6 +139,8 @@ private :
 	void setupECS();
 	void createGpuCrowd();
 	void tickEntities();
+	void fight();
+	int fightTicks = 0;
 	const t_snapshot *readEntities(float *blend);
 	/* run.seconds: how long each frame and each tick took */
 	std::vector<float> frameTimes, tickTimes, gpuTickTimes;
