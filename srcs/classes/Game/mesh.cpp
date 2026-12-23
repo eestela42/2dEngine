@@ -53,14 +53,6 @@ namespace
 mesh::~mesh()
 {}
 
-mesh::mesh()
-{}
-
-mesh::mesh(const mesh &copy)
-{
-	*this = copy;
-}
-
 mesh::mesh(std::string file_name)
 {
 	std::cout << std::endl;
@@ -268,112 +260,6 @@ void	mesh::parseFromFile(std::string file_name)
 	hasTexture = hasTextureCoordinates && !texturePath.empty();
 }
 
-
-std::vector<t_triangle> mesh::facesToTriangles()
-{
-	std::vector<t_triangle> new_triangles;
-	for (std::vector<std::vector<unsigned int>>::iterator it = this->base_faces.begin(); it != this->base_faces.end(); ++it)
-	{
-		if (it->size() < 3)
-		{
-			std::cout << "Error : face with less than 3 vertexes" << std::endl;
-			exit(1);
-		}
-
-		std::size_t i = 2;
-		while (i < it->size())
-		{
-			t_triangle triangle;
-			triangle.v[0] = it->at(0) - 1;
-			triangle.v[1] = it->at(i - 1) - 1;
-			triangle.v[2] = it->at(i) - 1;
-			new_triangles.push_back(triangle);
-			i++;
-		}
-	}
-	return (new_triangles);
-}
-
-void mesh::facesToTrianglesDupVertexes()
-{
-	std::vector<glm::vec3> new_vertexes;
-	std::vector<t_triangle> new_triangles;
-	for (std::vector<std::vector<unsigned int>>::iterator it = this->base_faces.begin(); it != this->base_faces.end(); ++it)
-	{
-		if (it->size() < 3)
-		{
-			std::cout << "Error : face with less than 3 vertexes" << std::endl;
-			exit(1);
-		}
-
-		std::size_t i = 2;
-		while (i < it->size())
-		{
-			glm::vec3 vert[3];
-			vert[0] = base_vertexes[it->at(0) - 1];
-			vert[1] = base_vertexes[it->at(i - 1) - 1];
-			vert[2] = base_vertexes[it->at(i) - 1];
-			new_vertexes.push_back(vert[0]);
-			new_vertexes.push_back(vert[1]);
-			new_vertexes.push_back(vert[2]);
-			i++;
-		}
-	}
-	this->vertexes = new_vertexes;
-	
-	int i = 0;
-	int max = this->vertexes.size();
-	while (i < max)
-	{
-		t_triangle triangle;
-		triangle.v[0] = i;
-		triangle.v[1] = i + 1;
-		triangle.v[2] = i + 2;
-		new_triangles.push_back(triangle);
-		i += 3;
-	}
-	
-	this->triangles = new_triangles;
-}
-
-void mesh::addInfoToVertexesDup()
-{
-	std::vector<glm::vec3> new_vbo;
-	glm::vec3 colors[] = {
-		{1.0f, 0.0f, 0.0f}, // red
-		{0.0f, 1.0f, 0.0f}, // green
-		{0.0f, 0.0f, 1.0f}  // blue
-	};
-	glm::vec3 textureCoo[] = {
-		{1.0f, 1.0f, 0.0f},
-		{1.0f, 0.0f, 0.0f},
-		{0.0f, 0.0f, 1.0f},
-	};
-	int colorIndex = 0;
-	std::size_t face = 0;
-	int last_face = -1;
-	for (std::size_t i = 0; i < this->vertexes.size(); i++)
-	{
-		
-		new_vbo.push_back(this->vertexes[i]);
-		new_vbo.push_back(colors[colorIndex]);
-
-		new_vbo.push_back(textureCoo[i % 2]);
-		if (face < base_faces.size() && (i - last_face) == (base_faces[face].size() - 2) * 3)
-		{
-			// std::cout << "face : " << face << std::endl;
-			// std::cout << "size face : " << base_faces[face].size() << std::endl;
-			// std::cout << "i : " << i << std::endl;
-			// std::cout << "last_face : " << last_face << std::endl << std::endl;
-			face++;
-			last_face = i;
-			colorIndex = (colorIndex + 1) % 3;
-		}
-	}
-	this->vertexes = new_vbo;
-}
-
-
 void mesh::EcoDupVertex()
 {
 	materialRanges.clear();
@@ -534,8 +420,6 @@ t_triangle mesh::getSemioptiVerticesTriangle(t_triangle &triangle, std::size_t p
 }
 
 
-glm::vec3 sub_vec(glm::vec3& a, glm::vec3& b);
-
 std::vector<t_triangle> mesh::createTriangleFromFace(std::vector<unsigned int> face)
 {
 	std::vector<t_triangle> new_triangles;
@@ -550,44 +434,6 @@ std::vector<t_triangle> mesh::createTriangleFromFace(std::vector<unsigned int> f
 		i++;
 	}
 	return (new_triangles);
-}
-
-void mesh::addInfoToVertexesEco()
-{
-	std::vector<glm::vec3> new_vbo;
-	glm::vec3 colors[] = {
-		{0.1f, 0.1f, 0.1f}, // red
-		{0.2f, 0.2f, 0.2f}, // green
-		{0.3f, 0.3f, 0.3f}  // blue
-	};
-	glm::vec3 textureCoo[] = {
-		{1.0f, 1.0f, 1.0f},
-		{1.0f, 0.0f, 1.0f},
-		{0.0f, 0.0f, 1.0f},
-		{0.0f, 1.0f, 1.0f}
-	};
-
-
-	int pos = 0;
-	
-	for (std::size_t face = 0; face < this->vertByFace.size(); face++)
-	{
-		for (std::size_t vertInFace = 0; vertInFace < this->vertByFace[face].size(); vertInFace++)
-		{
-			// std::cout << "face : " << face << " | vertInFace : " << vertInFace << std::endl;
-			new_vbo.push_back(this->vertexes[this->vertByFace[face][vertInFace]]);
-			//new_vbo.push_back(colors[face % 3]);
-			float clor = (face % 50) * 0.01 ;
-			glm::vec3 tmp = { clor, clor,clor};
-			// glm::vec3 tmp = colors[face % 3];
-			new_vbo.push_back(tmp);
-			new_vbo.push_back(textureCoo[vertInFace % 4]);
-			pos++;
-		}
-	}
-
-
-	this->vertexes = new_vbo;
 }
 
 void mesh::min_max_bounds(glm::vec3& min_bound, glm::vec3& max_bound)
@@ -606,8 +452,10 @@ void mesh::min_max_bounds(glm::vec3& min_bound, glm::vec3& max_bound)
 
 void	mesh::center_around_orgin()
 {
-	glm::vec3 min_bound = {0, 0, 0};
-	glm::vec3 max_bound = {0, 0, 0};
+	if (vertexes.empty())
+		return;
+	glm::vec3 min_bound = vertexes[0];
+	glm::vec3 max_bound = vertexes[0];
 
 	min_max_bounds(min_bound, max_bound);
 
@@ -627,25 +475,3 @@ void	mesh::center_around_orgin()
 	}
 }
 
-
-mesh &mesh::operator=(const mesh &copy)
-{
-	this->base_vertexes = copy.base_vertexes;
-	this->base_texture_coordinates = copy.base_texture_coordinates;
-	this->base_faces = copy.base_faces;
-	this->base_face_texture_coordinates = copy.base_face_texture_coordinates;
-	this->base_face_materials = copy.base_face_materials;
-	this->vertexes = copy.vertexes;
-	this->textureCoordinates = copy.textureCoordinates;
-	this->triangles = copy.triangles;
-	this->base_triangles = copy.base_triangles;
-	this->vertByFace = copy.vertByFace;
-	this->shapeAssemblyData = copy.shapeAssemblyData;
-	this->texturePath = copy.texturePath;
-	this->materialTexturePaths = copy.materialTexturePaths;
-	this->materialRanges = copy.materialRanges;
-	this->hasTextureCoordinates = copy.hasTextureCoordinates;
-	this->hasTexture = copy.hasTexture;
-	buildVertexData();
-	return (*this);
-}

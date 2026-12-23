@@ -166,7 +166,7 @@ static Simulation::Input	play(Simulation &sim, int frame, t_logs &logs)
 	{
 		const glm::vec2 pos = sim.playerPosition();
 		log_line(logs, logs.events, "explosion at %.1f %.1f", pos.x, pos.y);
-		input.press.push_back(KEY_DELETE_MORE_BLOCK);
+		input.press.push_back(KEY_EXPLOSION);
 	}
 	if (frame % (3 * fps) == fps)
 	{

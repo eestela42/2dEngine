@@ -36,19 +36,6 @@ Chunk2D::~Chunk2D()
 }
 
 /*
-Decrease the shared-holder count and delete the chunk only on the final reference.
-This allows neighbour or instanciator cleanup to share ownership safely.
-*/
-void Chunk2D::deleter()
-{
-	if (this->sharedHolder == 1)
-		delete this;
-	else
-		this->sharedHolder--;
-}
-
-
-/*
 Fill the 2D block map with stones: stonePercent % of the blocks, placed from the world seed.
 The raw generated buffer is freed after the map has taken ownership of the block data.
 THIS IS SUPPOSED TO TAKE A RAW DATA ARRAY FROM THE GENERATOR, BUT FOR THIS simple 2D IMPLEMENTATION WE IGNORE IT.

@@ -47,8 +47,6 @@ float skyboxVertices[] = {
          1.0f, -1.0f,  1.0f
     };
 
-unsigned int skyShape[] = {0, 1, 2, 2, 3, 0};
-
 unsigned int loadCubemap(std::vector<std::string> faces)
 {
     unsigned int textureID;
@@ -146,14 +144,3 @@ void SkyBox::drawSkybox(glm::mat4 view, glm::mat4 proj, __attribute__((unused)) 
 
 }
 
-
-
-void SkyBox::setRenderDistance(__attribute__((unused)) unsigned int renderDistance)
-{
-
-}
-
-void SkyBox::replace(__attribute__((unused)) int x, __attribute__((unused)) int y)
-{
-	
-}

@@ -10,7 +10,7 @@ Simulation::Simulation(const Params &params)
 	_chunks = new ChunkInstanciator(params.world,
 		_player.GetPosition(), _player.GetPositionMutex(),
 		_meshesAdded, _meshesAddedMutex, _meshesRemoved, _meshesRemovedMutex,
-		_stop, _stopMutex, _breakBlock, _displayDistance);
+		_stop, _stopMutex);
 	_player.SetupChunks(_chunks->getTabChunks(), _chunks->getTabChunks_mutex());
 
 	_chunkMap.tab = &_chunks->getTabChunks();
@@ -44,7 +44,7 @@ Simulation::~Simulation()
 
 void	Simulation::frame(const Input &input)
 {
-	unsigned char	state[KEY_LAST + 1] = {0};
+	unsigned char	state[KEY_COUNT] = {0};
 	InputFrame		frameInput = {state, 0, 0, 0, input.scroll, 1.0f / std::max(1, _params.run_fps)};
 
 	for (int key : input.hold)
@@ -92,7 +92,7 @@ void	Simulation::explode()
 {
 	Input input;
 
-	input.press.push_back(KEY_DELETE_MORE_BLOCK);
+	input.press.push_back(KEY_EXPLOSION);
 	frame(input);
 }
 

@@ -19,10 +19,8 @@ class Chunk2D : public AChunk {
 		Chunk2D(int x, int y, int z, int seed, int stonePercent);
 		~Chunk2D();
 
-		void deleter() override;
 
 
-		u_int VBO, EBO, VAO;
 
 		void privGenerate(u_char *data) override;
 		void privCompile() override;

@@ -17,21 +17,6 @@
 # define NEIGHB_EAST 2
 # define NEIGHB_WEST 3
 
-struct IVec2Hash {
-    std::size_t operator()(const glm::ivec2& v) const {
-        // std::size_t h1 = std::hash<int>{}(v.x);
-        // std::size_t h2 = std::hash<int>{}(v.y);
-        // return h1 ^ (h2 << 1); // Combine hashes
-		return (std::size_t)v.x * 1000000 + v.y;
-    }
-};
-
-struct IVec2Equal {
-    bool operator()(const glm::ivec2& lhs, const glm::ivec2& rhs) const {
-        return lhs.x == rhs.x && lhs.y == rhs.y;
-    }
-};
-
 int mod_floor(int a, int n);
 
 class AChunk;
@@ -46,10 +31,6 @@ typedef struct t_neighbours
 
 
 class AChunk {
-
-protected :
-
-	u_int sharedHolder = 1;
 
 private:
 	
@@ -103,7 +84,6 @@ public :
 	
 	AChunk(int x, int y, int z);
 	virtual ~AChunk();
-	virtual void deleter() = 0;
 
 	
 	/*Public Functions*/
@@ -120,7 +100,6 @@ public :
 	*/
 	t_bounds pubGetBounds();
 	
-	bool pubIsFilled(int x, int y, int z);
 	u_char pubBlockType(int x, int y, int z);
 
 	bool pubChangeBlock(int x, int y, int z, u_char type);
@@ -131,17 +110,13 @@ public :
 
 	/*Public Setter and Getters*/
 
-	void borrow();
 
 	glm::ivec2 getPos();
 
 	u_char *getData();
 	void setData(u_char *data);
 
-	u_char *getDataMutex();
-	void setDataMutex(u_char *data);
 
-	void setIsGenerated(bool isGenerated);
 	bool getIsGenerated();
 	bool getIsGeneratedMutex();
 
@@ -153,7 +128,6 @@ public :
 	bool getToUpdate();
 
 	s_neighbours getNeighbours();
-	void setNeighbours(s_neighbours neighbours);
 	void setNeighbour(int direction, AChunk* chunk);
 
 };

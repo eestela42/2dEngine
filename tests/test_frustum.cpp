@@ -215,7 +215,7 @@ TEST(frustum_3d_chunk)
 	/* level with the ground: the chunk is in this direction, but far above the screen */
 	CHECK(!sees(glm::vec3(35, 1, 0), glm::vec3(35, 1, -40)));
 	CHECK(sees(glm::vec3(35, 120, 0), glm::vec3(35, 120, -40)));
-	chunk->deleter();
+	delete chunk;
 }
 
 /* A chunk which does not say how high it is: the whole column */
@@ -226,5 +226,5 @@ TEST(frustum_3d_chunk_default_box)
 
 	CHECK(box.min == glm::vec3(-16, 0, 32));
 	CHECK(box.max == glm::vec3(0, 256, 48));
-	chunk->deleter();
+	delete chunk;
 }

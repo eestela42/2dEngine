@@ -19,13 +19,8 @@ public:
     void Bind();
     void Unbind();
 	unsigned int GetVAO();
-    VertexBufferObject *GetVBO();
-    ElementBufferObject *GetEBO();
 	size_t GetIndicesSize();
-    size_t GetIndicesDataSize();
 	t_bounds bounds;	// not drawn when the camera does not see this box
-	float posX;
-	float posY;
 
 	~VertexArrayObject();
 private:
@@ -34,8 +29,6 @@ private:
     ElementBufferObject *EBO;
 	Shader *shader;
 	size_t indicesSize;
-    size_t indicesDataSize;
-    std::vector<glm::uvec4> locationList;
     int totalStride = 0;
 
 	void AddVertexAttributes(std::vector<t_vertexAttribute> &vertexAttributes);

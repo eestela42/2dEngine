@@ -6,12 +6,10 @@
 
 class VertexBufferObject {
 public:
-    VertexBufferObject(t_vbo_data& vertexData);
+    VertexBufferObject(const t_vbo_data &vertexData);
 
 	void Bind();
 	void DeleteBuffers();
-    int GetSize() const;
 private:
     unsigned int index;
-    int verticesSize;
 };

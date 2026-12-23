@@ -2,7 +2,6 @@
 # define GAME_HPP
 
 #include <iostream>
-#include <iostream>
 #include <map>
 #include <chrono>
 #include <deque>
@@ -24,6 +23,7 @@
 #include <classes/World/ChunkInstanciator.hpp>
 
 #include <classes/Game/SkyBox.hpp>
+#include <classes/VAO/VertexArrayObjectHandler.hpp>
 
 #include <classes/types.hpp>
 
@@ -40,24 +40,6 @@
 #include <classes/Game/mesh.hpp>
 #include <classes/Params.hpp>
 
-
-struct DrawInfo
-{
-	u_int VAO;
-	size_t indices_size;
-	glm::ivec2 pos;
-};
-
-
-
-struct pair_hash {
-    template <class T1, class T2>
-    std::size_t operator () (const std::pair<T1,T2> &p) const {
-        auto h1 = std::hash<T1>{}(p.first);
-        auto h2 = std::hash<T2>{}(p.second);
-        return h1 ^ h2; 
-    }
-};
 
 /*
 The game with its window: owns everything, and draws it. docs/README.md has the big picture.
@@ -80,9 +62,6 @@ private :
 	ChunkInstanciator *chunkInstanciator;
 	VertexArrayObjectHandler *vertexArrayObjectHandler;
 
-	std::vector<std::vector<AChunk*>> *tabChunks;
-	std::mutex *tabChunks_mutex;
-
 	/* the entities, on their own thread: only use ecs_send_... and ecs_read_snapshot on it */
 	t_chunk_map chunkMap;
 	t_ecs *ecs;
@@ -90,9 +69,6 @@ private :
 	t_ragdolls *ragdolls;		// the bodies of the dead walkers
 	int spawnCount;				// in the menu
 
-	bool casse_block = false;
-	
-	//config
 	int renderDistance;			// in the menu
 
 	/* the style: fog, colors, ground and blocks */
@@ -100,13 +76,9 @@ private :
 	t_look_renderer lookRenderer;
 
 
-	void tmpSetupComputeShader();
-	void tmpuseComputeShader();
-
 	/* the character of the player */
 	t_player_anim playerAnim = {};
 	t_body playerBody = {};
-	std::chrono::steady_clock::time_point playerAnimTime = std::chrono::steady_clock::now();
 
 	/* or a 3D object in its place, null for the character */
 	mesh *model_mesh = nullptr;
@@ -131,14 +103,14 @@ private :
 	std::mutex					endThreads_mutex;
 	bool 						endThreads = false;
 
-	std::vector<DrawInfo> Vao_draw;
 	
 	
 	/* --- the steps of a frame, see Loop */
 	/* the new meshes go to the GPU, the old ones leave it */
 	void manageVAO();
-	/* the chunks */
-	void draw();
+	/* frameTime, for all the steps below */
+	void measureFrame();
+	void sendLight(Shader *shader, const glm::vec3 &playerPosition);
 	void updateGas();
 	void animatePlayer(const glm::vec3 &playerPosition);
 	void updateRagdolls();
@@ -165,8 +137,6 @@ private :
 	long int seedUI;
 	bool instantChange = false;
 
-	std::unordered_map<std::pair<int, int>, u_int, pair_hash> map_VAO;
-
 
 	int vao_counter = 0;
 	int vao_drawn = 0;
@@ -180,26 +150,21 @@ private :
 
 	t_gas *gas;
 	t_gas_renderer *gasRenderer;
-	std::chrono::steady_clock::time_point gasTime = std::chrono::steady_clock::now();
-	std::chrono::steady_clock::time_point ragdollTime = std::chrono::steady_clock::now();
 	/* the Gas menu */
 	int gasType = GAS_SMOKE;
 	float gasSize = 1;
 	bool gasSource = false;
 	glm::vec3 gasSourcePosition;
 
+	std::chrono::steady_clock::time_point frameStart;
+	float frameTime = 0;		// seconds since the last frame, 0.1 at most
 	int fpsCounter = 0;
 
-	GLuint frontGroundFBO, frontColorTexture, frontDepthTexture;
-	GLuint backgroundFBO, backColorTexture,  backDepthTexture;
-	GLuint outFBO, outTexture;
-	int displayDistance = 0;
-	float currentDisplayDistance = 0;
-	float minDisplaySpeed = 0.2f;
-	float maxDisplaySpeed = 160;
-	float displayDist_f = 0.f;
-	int sizeFog = 100;
+	/* the scene is drawn there, then on the screen */
+	GLuint sceneFBO, sceneColor, sceneDepth;
+	void createSceneBuffer();
 
+	SkyBox *skyBox;
 
 public :
 
@@ -208,10 +173,6 @@ public :
 
 	void StartLoop();
 	void Loop();
-	std::vector<AChunk*> chunks;
-
-	SkyBox *skyBox;
-
 
 };
 

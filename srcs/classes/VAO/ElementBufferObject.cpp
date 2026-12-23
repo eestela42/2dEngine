@@ -4,10 +4,9 @@
 // Parameterized constructor
 ElementBufferObject::ElementBufferObject(const std::vector<unsigned int>& indices){
 	indicesSize = indices.size();
-    indicesDataSize = indicesSize * sizeof(indices[0]);
     glGenBuffers(1, &index);
 	glBindBuffer(GL_ARRAY_BUFFER, index);
-	glBufferData(GL_ARRAY_BUFFER, indicesDataSize, indices.data(), GL_STATIC_DRAW);
+	glBufferData(GL_ARRAY_BUFFER, indicesSize * sizeof(indices[0]), indices.data(), GL_STATIC_DRAW);
 }
 
 void ElementBufferObject::Bind() {
@@ -22,6 +21,3 @@ std::size_t  ElementBufferObject::GetSize() const {
     return indicesSize;
 }
 
-std::size_t  ElementBufferObject::GetDataSize() const {
-    return indicesDataSize;
-}

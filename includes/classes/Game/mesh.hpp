@@ -65,17 +65,15 @@ public:
 	bool hasTexture = false;
 
 	~mesh();
-	mesh();
-	mesh(const mesh &copy);
+	/* dataStruct points inside of it */
+	mesh(const mesh &copy) = delete;
+	mesh &operator=(const mesh &copy) = delete;
 	mesh(std::string file_name);
 
 	void	parseFromFile(std::string file_name);
 	void	buildVertexData();
 
 
-	std::vector<t_triangle> facesToTriangles();
-	void	facesToTrianglesDupVertexes();
-	void	addInfoToVertexesDup();
 
 
 
@@ -84,13 +82,11 @@ public:
 	t_triangle 				getSemioptiVerticesTriangle(t_triangle &triangle, std::size_t pos,  std::vector<glm::vec3> *new_vertexes,
 												std::vector<t_triangle> *base_face_triangles, std::vector<t_triangle> *new_face_triangles);
 	std::vector<t_triangle> createTriangleFromFace(std::vector<unsigned int> face);
-	void 					addInfoToVertexesEco();
 
 
 	void 	center_around_orgin();
 	void	min_max_bounds(glm::vec3& min_bound, glm::vec3& max_bound);
 
-	mesh&	operator=(const mesh &copy);
 };
 
 

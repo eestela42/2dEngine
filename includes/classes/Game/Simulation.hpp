@@ -118,8 +118,6 @@ private:
 	std::mutex							_meshesRemovedMutex;
 	bool								_stop = false;
 	std::mutex							_stopMutex;
-	bool								_breakBlock = false;
-	int									_displayDistance = 0;
 
 	Camera								_camera;
 	Player								_player;

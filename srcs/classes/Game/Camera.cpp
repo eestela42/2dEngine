@@ -74,7 +74,7 @@ void Camera::SendInput(const InputFrame &input)
 		if (keyState[KEY_MOVE_DOWNWARD] & KEY_HOLD)
 			freePosition -= cameraUp * speed * speedMultiplier;
 
-		if (keyState[KEY_DELETE_ONE_BLOCK] & KEY_PRESS)
+		if (keyState[KEY_AUTO_MOVE] & KEY_PRESS)
 			autoMove = !autoMove;
 		if (autoMove)
 			freePosition += 2.0f * speed * speedMultiplier * horizontalForward;

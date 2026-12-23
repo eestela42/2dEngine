@@ -21,8 +21,6 @@ Window::Window(const char *name, DrawMode drawMode) {
     glfwWindowHint(GLFW_CONTEXT_VERSION_MAJOR, 4);  //OpenGL version ->4.6
     glfwWindowHint(GLFW_CONTEXT_VERSION_MINOR, 5);  //OpenGL version   4.6<-
     glfwWindowHint(GLFW_OPENGL_PROFILE, GLFW_OPENGL_CORE_PROFILE); //We use the core profile because we want to use the modulable part of OpenGL
-	int count;
-	GLFWmonitor **monitors = glfwGetMonitors(&count);
     window = glfwCreateWindow(DEFAULT_WINDOW_WIDTH, DEFAULT_WINDOW_HEIGHT, name, NULL, NULL); // Create a window
     if (window == NULL)
     {
@@ -79,10 +77,6 @@ void Window::SendInput(const InputFrame &input) {
 	if(input.keyState[KEY_ESCAPE] & KEY_PRESS)
         glfwSetWindowShouldClose(window, true);
 }
-
-void Window::setCursorMode(int mode) {
-	glfwSetInputMode(window, GLFW_CURSOR, mode);
-};
 
 void Window::switchCursorMode() {
 	int currentMode = glfwGetInputMode(window, GLFW_CURSOR);

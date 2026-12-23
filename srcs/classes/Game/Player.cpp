@@ -164,7 +164,7 @@ void Player::SendInput(const InputFrame &input)
 	const bool freeCamera = window && window->getCursorMode() == GLFW_CURSOR_DISABLED;
 #endif
 	const float speedMultiplier = (keyState[KEY_SPRINT] & KEY_HOLD) ? settings.sprint : 1.0f;
-	if (keyState[KEY_DELETE_MORE_BLOCK] & KEY_PRESS)
+	if (keyState[KEY_EXPLOSION] & KEY_PRESS)
 		TriggerExplosion();
 	if (keyState[KEY_BOMB] & KEY_PRESS)
 		PlaceBomb();
@@ -197,7 +197,7 @@ void Player::SendInput(const InputFrame &input)
 
 		glm::vec3 movementVector =
 			horizontalRight * inputVector.x + horizontalForward * inputVector.y;
-		if (keyState[KEY_DELETE_ONE_BLOCK] & KEY_PRESS)
+		if (keyState[KEY_AUTO_MOVE] & KEY_PRESS)
 			autoMove = !autoMove;
 		if (autoMove)
 			movementVector += 2.0f * horizontalForward;

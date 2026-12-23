@@ -6,16 +6,12 @@ ChunkInstanciator::ChunkInstanciator(const t_world_settings &settings,
 										glm::vec3 &playerPos,					std::mutex &playerPos_mutex,
 										std::deque<info_VAO*> &to_VAO, 			std::mutex &to_VAO_mutex,
 										std::deque<vao_delete_operation> &toDeleteVAO, 	std::mutex &toDeleteVAO_mutex,
-										bool &endThread, 						std::mutex &endThread_mutex,
-										bool& casse_block,
-										int &displayDistance)
+										bool &endThread, 						std::mutex &endThread_mutex)
 	: renderDistance(settings.render_distance),
 		realPlayerPos(playerPos), realPlayerPos_mutex(playerPos_mutex),
 		to_VAO(to_VAO), to_VAO_mutex(to_VAO_mutex),
 		toDeleteVAO(toDeleteVAO), toDeleteVAO_mutex(toDeleteVAO_mutex),
 		endThread(endThread), endThread_mutex(endThread_mutex),
-		casse_block(casse_block),
-		displayDistance(displayDistance),
 		_stonePercent(settings.stone_percent)
 {
 
@@ -39,7 +35,7 @@ ChunkInstanciator::ChunkInstanciator(const t_world_settings &settings,
 	std::cout << "seed " << _currentSeed << std::endl;
 
 	/*
-	The chunk generator uses a static list of PerlinNoise objects to generate terrain.
+	The chunk generator uses a list of PerlinNoise objects to generate terrain.
 	This is only used in 3D for now
 	*/
 	generator.initNoise(_currentSeed);
@@ -217,7 +213,7 @@ void ChunkInstanciator::deleteBadChunk(glm::ivec2 chunkTabPos)
 	if (tabChunks[chunkTabPos.x][chunkTabPos.y]->getIsGeneratedMutex())
 	{
 		tabChunks_mutex.lock();
-		tabChunks[chunkTabPos.x][chunkTabPos.y]->deleter();	
+		delete tabChunks[chunkTabPos.x][chunkTabPos.y];
 		tabChunks[chunkTabPos.x][chunkTabPos.y] = NULL;
 		AChunk::worldVersion++;
 		tabChunks_mutex.unlock();
@@ -416,8 +412,6 @@ void ChunkInstanciator::update()
 
 void ChunkInstanciator::deleteAllChunks()
 {
-	displayDistance = 0;
-
 	for (int i = 0; i < tabChunks.size(); i++)
 	{
 		for (int j = 0; j < tabChunks[i].size(); j++)

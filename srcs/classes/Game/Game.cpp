@@ -94,9 +94,7 @@ Game::Game(const Params &params)
 													player->GetPosition(), player->GetPositionMutex(),
 													dequeueVAO, dequeueVAO_mutex,
 													dequeueDeleteVAO, dequeueDeleteVAO_mutex,
-													endThreads, endThreads_mutex,
-													casse_block,
-													displayDistance);
+													endThreads, endThreads_mutex);
 
 
 	player->SetupChunks(chunkInstanciator->getTabChunks(), chunkInstanciator->getTabChunks_mutex());
@@ -108,14 +106,10 @@ Game::Game(const Params &params)
 
 
 
-	/*
-	This setup creates the framebuffer targets and OpenGL state used by the
-	compute-shader post-processing pass.
-	*/
-	tmpSetupComputeShader();
+	createSceneBuffer();
 
 	gas = gas_create(&params.gas);
-	gasRenderer = gas_renderer_create(shaderHandler->GetShader("gas"), frontColorTexture, frontDepthTexture);
+	gasRenderer = gas_renderer_create(shaderHandler->GetShader("gas"), sceneColor, sceneDepth);
 
 	/*
 	The player is an animated character (EntityRenderer), or an OBJ model.
@@ -146,17 +140,9 @@ Game::~Game() {
 		if (texture.second)
 			glDeleteTextures(1, &texture.second);
 	}
-	if (frontGroundFBO)
-		glDeleteFramebuffers(1, &frontGroundFBO);
-	if (backgroundFBO)
-		glDeleteFramebuffers(1, &backgroundFBO);
-	if (outFBO)
-		glDeleteFramebuffers(1, &outFBO);
-	glDeleteTextures(1, &frontColorTexture);
-	glDeleteTextures(1, &frontDepthTexture);
-	glDeleteTextures(1, &backColorTexture);
-	glDeleteTextures(1, &backDepthTexture);
-	glDeleteTextures(1, &outTexture);
+	glDeleteFramebuffers(1, &sceneFBO);
+	glDeleteTextures(1, &sceneColor);
+	glDeleteTextures(1, &sceneDepth);
 
 	entity_renderer_free(entityRenderer);
 	ragdolls_free(ragdolls);
@@ -178,26 +164,12 @@ Game::~Game() {
 }
 
 void Game::StartLoop() {
-	std::chrono::steady_clock::time_point begin = std::chrono::steady_clock::now();
-	u_int fps = 0;
-
 	std::thread chunkThread(&ChunkInstanciator::update, chunkInstanciator);
 	std::thread ecsThread(ecs_run, ecs);
-	
-	static auto lastTime = std::chrono::steady_clock::now();
 
-	while(window->ShouldContinue())
-	{
-		fps++;
+	frameStart = std::chrono::steady_clock::now();
+	while (window->ShouldContinue())
 		Loop();
-
-		//fps
-		auto now = std::chrono::steady_clock::now();
-		float deltaSeconds = std::chrono::duration<float>(now - lastTime).count();
-		lastTime = now;
-
-		fpsCounter = 1.0f / deltaSeconds;
-	}
 
 	/*
 	Signal the worker before joining so it has a chance to finish safely,
@@ -219,12 +191,37 @@ void Game::drawUI()
 }
 
 /*
+The time since the last frame, the same for everything that moves in this one.
+*/
+void Game::measureFrame()
+{
+	const auto	now = std::chrono::steady_clock::now();
+	const float	seconds = std::chrono::duration<float>(now - frameStart).count();
+
+	frameStart = now;
+	if (seconds > 0)
+		fpsCounter = 1.0f / seconds;
+	/* not more than 0.1 s at once, after a freeze */
+	frameTime = std::min(0.1f, seconds);
+}
+
+/*
+The sun, its shadows and the fog: what every shader of the scene needs.
+*/
+void Game::sendLight(Shader *shader, const glm::vec3 &playerPosition)
+{
+	sun_send(&shadows, &sun, shader);
+	look_send(&look, shader, camera->GetPosition(playerPosition), playerPosition);
+}
+
+/*
 One frame. The order matters:
 - the aim comes before the input, so a click shoots at what is under the cursor now
 - the frustum comes before the shadows, which only cover what the camera sees
 - the gas comes after everything solid, it reads their depth
 */
 void Game::Loop() {
+	measureFrame();
 	ImGui_ImplOpenGL3_NewFrame();
 	ImGui_ImplGlfw_NewFrame();
 	ImGui::NewFrame();
@@ -256,7 +253,7 @@ void Game::Loop() {
 	manageVAO();
 	drawShadows(playerPosition, proj);
 
-	glBindFramebuffer(GL_FRAMEBUFFER, frontGroundFBO);
+	glBindFramebuffer(GL_FRAMEBUFFER, sceneFBO);
     glViewport(0, 0, DEFAULT_WINDOW_WIDTH, DEFAULT_WINDOW_HEIGHT);
     glClearColor(0.0f, 0.0f, 0.0f, 1.0f);
 	glDepthMask(GL_TRUE);
@@ -279,43 +276,34 @@ void Game::Loop() {
     }
 
 	// shaderHandler->Use("RLE-Geometry");
-	shaderHandler->Use("default_texture");
-	if (Shader::GetActiveShader()) {
-		Shader::GetActiveShader()->Setmat4("matrix", matrix);
-		look_send(&look, Shader::GetActiveShader(), cameraPosition, playerPosition);
-		look_send_blocks(&lookRenderer, &look, Shader::GetActiveShader());
-		sun_send(&shadows, &sun, Shader::GetActiveShader());
-	}
-	draw();
+	Shader *blocks = shaderHandler->GetShader("default_texture");
+	sendLight(blocks, playerPosition);
+	look_send_blocks(&lookRenderer, &look, blocks);
+	blocks->Setmat4("matrix", matrix);
+	vao_drawn = vertexArrayObjectHandler->DrawAllElements(frustum);
 
-	sun_send(&shadows, &sun, entityRenderer->shader);
-	look_send(&look, entityRenderer->shader, cameraPosition, playerPosition);
+	sendLight(entityRenderer->shader, playerPosition);
 	entity_renderer_draw(entityRenderer, ecs, view, proj, &frustum);
-	sun_send(&shadows, &sun, entityRenderer->ragdoll_shader);
-	look_send(&look, entityRenderer->ragdoll_shader, cameraPosition, playerPosition);
+	sendLight(entityRenderer->ragdoll_shader, playerPosition);
 	entity_renderer_draw_ragdolls(entityRenderer, ragdolls, matrix, &frustum);
 	if (model_mesh)
 		drawPlayerObject(playerPosition, view, proj);
 	else
 	{
-		sun_send(&shadows, &sun, entityRenderer->player_shader);
-		look_send(&look, entityRenderer->player_shader, cameraPosition, playerPosition);
+		sendLight(entityRenderer->player_shader, playerPosition);
 		entity_renderer_draw_player(entityRenderer, &playerBody, view, proj);
 	}
 
 	/* after everything solid: we see through it */
 	updateGas();
-	sun_send(&shadows, &sun, gasRenderer->shader);
-	look_send(&look, gasRenderer->shader, cameraPosition, playerPosition);
+	sendLight(gasRenderer->shader, playerPosition);
 	gas_renderer_draw(gasRenderer, gas, &frustum, view, proj, cameraPosition,
 		glm::normalize(camera->GetDirection()));
-
-	//tmpuseComputeShader();
 
 	/* from the light to the colors of the screen: exposure, contrast, grain... */
 	glBindFramebuffer(GL_FRAMEBUFFER, 0);
 	glDrawBuffer(GL_BACK);
-	look_finish(&lookRenderer, &look, shaderHandler->GetShader("post"), frontColorTexture);
+	look_finish(&lookRenderer, &look, shaderHandler->GetShader("post"), sceneColor);
 
 	drawUI();
 	window->SwapBuffersAndPollEvents();
@@ -327,7 +315,6 @@ Load the 3D object drawn in place of the character.
 void Game::loadPlayerObject()
 {
 	model_mesh = new mesh(params.objects_player_model.c_str());
-	// model_mesh = new mesh("object3d/big-objects-ignore/ship_pinnace_4k.obj");
 	for (const mesh_material_range &range : model_mesh->materialRanges)
 	{
 		if (!range.texturePath.empty())
@@ -350,8 +337,7 @@ void Game::drawPlayerObject(const glm::vec3 &playerPosition, const glm::mat4 &vi
 		Shader::GetActiveShader()->Setmat4("view", view);
 		Shader::GetActiveShader()->Setmat4("proj", proj);
 	}
-	sun_send(&shadows, &sun, Shader::GetActiveShader());
-	look_send(&look, Shader::GetActiveShader(), camera->GetPosition(playerPosition), playerPosition);
+	sendLight(Shader::GetActiveShader(), playerPosition);
 	player_model_VAO->Bind();
 	if (model_mesh->hasTexture)
 	{
@@ -399,31 +385,24 @@ void Game::aimWithMouse()
 }
 
 /*
-Move the body of the character, with the time since the last frame.
+Move the body of the character.
 */
 void Game::animatePlayer(const glm::vec3 &playerPosition)
 {
-	const auto	now = std::chrono::steady_clock::now();
-	const float	dt = std::min(0.1f, std::chrono::duration<float>(now - playerAnimTime).count());
-
-	playerAnimTime = now;
-	player_anim_update(&playerAnim, playerPosition, player->GetFacingDirection(), player->GetBombsPlaced(), dt);
-	player_anim_guns(&playerAnim, &player->GetGuns(), player->IsAiming(), dt);
+	player_anim_update(&playerAnim, playerPosition, player->GetFacingDirection(), player->GetBombsPlaced(), frameTime);
+	player_anim_guns(&playerAnim, &player->GetGuns(), player->IsAiming(), frameTime);
 	player_anim_body(&playerAnim, &playerBody);
 }
 
 /*
-The bodies of the dead walkers fall, with the time since the last frame.
+The bodies of the dead walkers fall.
 */
 void Game::updateRagdolls()
 {
-	const auto	now = std::chrono::steady_clock::now();
-	const float	dt = std::min(0.1f, std::chrono::duration<float>(now - ragdollTime).count());
-	float		blend;
+	float blend;
 
-	ragdollTime = now;
 	ragdolls_follow_ecs(ragdolls, ecs_read_snapshot(ecs, &blend));
-	ragdolls_update(ragdolls, dt);
+	ragdolls_update(ragdolls, frameTime);
 }
 
 /*
@@ -500,7 +479,7 @@ void Game::drawShadows(const glm::vec3 &playerPosition, const glm::mat4 &proj)
 		shadow_map_begin(&shadows, i);
 		shader->Use();
 		shader->Setmat4("matrix", map.matrix * chunkToWorld);
-		vertexArrayObjectHandler->DrawAll(0, map.frustum);
+		vertexArrayObjectHandler->DrawAllElements(map.frustum);
 
 		if (model_mesh)
 		{
@@ -519,31 +498,21 @@ void Game::drawShadows(const glm::vec3 &playerPosition, const glm::mat4 &proj)
 }
 
 /*
-Move the gas, with the time since the last frame.
+Move the gas.
 */
 void Game::updateGas()
 {
-	const auto	now = std::chrono::steady_clock::now();
-	/* not more than 0.1 s at once, after a freeze */
-	const float	dt = std::min(0.1f, std::chrono::duration<float>(now - gasTime).count());
-	float		blend;
+	float blend;
 
-	gasTime = now;
-	gas_follow_ecs(gas, ecs_read_snapshot(ecs, &blend), dt);
+	gas_follow_ecs(gas, ecs_read_snapshot(ecs, &blend), frameTime);
 	/* the number of shots changed: there was one in this frame */
 	const t_guns &guns = player->GetGuns();
 	if (guns.shots != shotsSeen)
 		gas_gunshot(gas, playerBody.muzzle, player->GetFacingDirection());
 	shotsSeen = guns.shots;
 	if (gasSource)
-		gas_source(gas, gasType, gasSourcePosition, gasSize, 15, dt);
-	gas_update(gas, dt);
-}
-
-void Game::draw()
-{
-	vao_drawn = vertexArrayObjectHandler->DrawAll(0, frustum);
-
+		gas_source(gas, gasType, gasSourcePosition, gasSize, 15, frameTime);
+	gas_update(gas, frameTime);
 }
 
 /*
@@ -771,18 +740,8 @@ void Game::drawGunUI()
 
 void Game::manageUI()
 {
-	/*
-		Render distance
-		Seed
-		Speed
-		Number of Entities
-		Chunk Type
-		
-	
-	
-	*/
 	drawGunUI();
-	ImGui::Begin("This is nice UI", nullptr, ImGuiWindowFlags_AlwaysAutoResize);;
+	ImGui::Begin("This is nice UI", nullptr, ImGuiWindowFlags_AlwaysAutoResize);
 
 	ImGui::Text("FPS: %d", fpsCounter);
 	const glm::vec3 cameraPosition = camera->GetPosition(player->GetPosition());
@@ -811,7 +770,6 @@ void Game::manageUI()
 		ImGui::DragInt("Render distance", &renderDistance, 0.1f, 1, 100);
 		if (ImGui::Button("Change render distance"))
 		{
-			// currentDisplayDistance = 0.f;
 			chunkInstanciator->changeRenderDistance(renderDistance);
 		}
 		
@@ -923,171 +881,37 @@ void Game::manageUI()
 }
 
 
-void Game::tmpSetupComputeShader()
+/*
+A texture as large as the window, to draw in it.
+*/
+static GLuint	create_target(GLint internal_format, GLenum format)
 {
-	// configure compute shader
+	GLuint texture;
 
-	/*
-	The front target stores the scene color and depth before post-processing.
-	THIS IS NOT USED ANYMORE
-	*/
-    glGenFramebuffers(1, &frontGroundFBO);
-    glBindFramebuffer(GL_FRAMEBUFFER, frontGroundFBO);
-
-    glGenTextures(1, &frontColorTexture);
-    glBindTexture(GL_TEXTURE_2D, frontColorTexture);
-    glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA32F, DEFAULT_WINDOW_WIDTH, DEFAULT_WINDOW_HEIGHT, 0, GL_RGBA, GL_FLOAT, nullptr);
-    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_NEAREST);
-    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_NEAREST);
-    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
-    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
-    glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, frontColorTexture, 0);
-
-    glGenTextures(1, &frontDepthTexture);
-    glBindTexture(GL_TEXTURE_2D, frontDepthTexture);
-    glTexImage2D(GL_TEXTURE_2D, 0, GL_DEPTH_COMPONENT,  DEFAULT_WINDOW_WIDTH, DEFAULT_WINDOW_HEIGHT, 0, GL_DEPTH_COMPONENT, GL_FLOAT, nullptr);
-    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_NEAREST);
-    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_NEAREST);
-    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
-    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
-    glFramebufferTexture2D(GL_FRAMEBUFFER, GL_DEPTH_ATTACHMENT, GL_TEXTURE_2D, frontDepthTexture, 0);
-
-    GLenum drawBuffers[] = { GL_COLOR_ATTACHMENT0 };
-    glDrawBuffers(1, drawBuffers);
-
-    GLenum status = glCheckFramebufferStatus(GL_FRAMEBUFFER);
-  
-
-    glBindTexture(GL_TEXTURE_2D, 0);
-    glBindFramebuffer(GL_FRAMEBUFFER, 0);
-
-    // Setup backgroundFBO (backColorTexture, backDepthTexture)
-	/*
-	The background target provides the second depth/color reference used by
-	the compute pass when deciding how to blend the frame.
-	*/
-    glGenFramebuffers(1, &backgroundFBO);
-    glBindFramebuffer(GL_FRAMEBUFFER, backgroundFBO);
-
-    glGenTextures(1, &backColorTexture);
-    glBindTexture(GL_TEXTURE_2D, backColorTexture);
-    glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA32F,  DEFAULT_WINDOW_WIDTH, DEFAULT_WINDOW_HEIGHT, 0, GL_RGBA, GL_FLOAT, nullptr);
-    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_NEAREST);
-    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_NEAREST);
-    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
-    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
-    glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, backColorTexture, 0);
-
-    glGenTextures(1, &backDepthTexture);
-    glBindTexture(GL_TEXTURE_2D, backDepthTexture);
-    glTexImage2D(GL_TEXTURE_2D, 0, GL_DEPTH_COMPONENT,  DEFAULT_WINDOW_WIDTH, DEFAULT_WINDOW_HEIGHT, 0, GL_DEPTH_COMPONENT, GL_FLOAT, nullptr);
-    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_NEAREST);
-    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_NEAREST);
-    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
-    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
-    glFramebufferTexture2D(GL_FRAMEBUFFER, GL_DEPTH_ATTACHMENT, GL_TEXTURE_2D, backDepthTexture, 0);
-
-    glDrawBuffers(1, drawBuffers);
-
-    status = glCheckFramebufferStatus(GL_FRAMEBUFFER);
-    if (status != GL_FRAMEBUFFER_COMPLETE) {
-        std::cerr << "backgroundFBO incomplete: " << status << std::endl;
-    } else {
-        std::cout << "backgroundFBO complete!" << std::endl;
-    }
-
-	glGenFramebuffers(1, &outFBO);
-    glBindFramebuffer(GL_FRAMEBUFFER, outFBO);
-
-	/*
-	The output texture is an image bound to the compute shader, so it can be
-	written as a grid of pixels independently of the regular raster pipeline.
-	*/
-    glGenTextures(1, &outTexture);
-    glBindTexture(GL_TEXTURE_2D, outTexture);
-    glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA32F,  DEFAULT_WINDOW_WIDTH, DEFAULT_WINDOW_HEIGHT, 0, GL_RGBA, GL_FLOAT, nullptr);
-    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_NEAREST);
-    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_NEAREST);
-    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
-    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
-    glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, outTexture, 0);
-
-
-    glDrawBuffers(1, drawBuffers);
-
-    status = glCheckFramebufferStatus(GL_FRAMEBUFFER);
-    if (status != GL_FRAMEBUFFER_COMPLETE) {
-        std::cerr << "outFBO incomplete: " << status << std::endl;
-    } else {
-        std::cout << "outFBO complete!" << std::endl;
-    }
-
-
-    glBindTexture(GL_TEXTURE_2D, 0);
-    glBindFramebuffer(GL_FRAMEBUFFER, 0);
-
-
-	/*
-	Query the GPU limits before using the compute shader.
-	The arrays and values are kept here as runtime information for the temporary setup.
-	*/
-	shaderHandler->Use("compute");
-	int work_grp_cnt[3];
-	glGetIntegeri_v(GL_MAX_COMPUTE_WORK_GROUP_COUNT, 0, &work_grp_cnt[0]);
-	glGetIntegeri_v(GL_MAX_COMPUTE_WORK_GROUP_COUNT, 1, &work_grp_cnt[1]);
-	glGetIntegeri_v(GL_MAX_COMPUTE_WORK_GROUP_COUNT, 2, &work_grp_cnt[2]);
-
-
-	int work_grp_size[3];
-	glGetIntegeri_v(GL_MAX_COMPUTE_WORK_GROUP_SIZE, 0, &work_grp_size[0]);
-	glGetIntegeri_v(GL_MAX_COMPUTE_WORK_GROUP_SIZE, 1, &work_grp_size[1]);
-	glGetIntegeri_v(GL_MAX_COMPUTE_WORK_GROUP_SIZE, 2, &work_grp_size[2]);
-
-	int work_grp_inv;
-	glGetIntegerv(GL_MAX_COMPUTE_WORK_GROUP_INVOCATIONS, &work_grp_inv);
+	glGenTextures(1, &texture);
+	glBindTexture(GL_TEXTURE_2D, texture);
+	glTexImage2D(GL_TEXTURE_2D, 0, internal_format, DEFAULT_WINDOW_WIDTH, DEFAULT_WINDOW_HEIGHT, 0, format, GL_FLOAT, nullptr);
+	glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_NEAREST);
+	glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_NEAREST);
+	glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
+	glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
+	glBindTexture(GL_TEXTURE_2D, 0);
+	return texture;
 }
 
-
-void Game::tmpuseComputeShader()
+/*
+The scene is drawn in there first: the gas reads its depth, then look_finish makes the final image from its light.
+*/
+void Game::createSceneBuffer()
 {
-	
-	glBindFramebuffer(GL_FRAMEBUFFER, outFBO);
-    glViewport(0, 0, DEFAULT_WINDOW_WIDTH, DEFAULT_WINDOW_HEIGHT);
-    glClearColor(0.0f, 0.0f, 0.0f, 1.0f);
-    glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
+	sceneColor = create_target(GL_RGBA32F, GL_RGBA);
+	sceneDepth = create_target(GL_DEPTH_COMPONENT, GL_DEPTH_COMPONENT);
 
-	
-    /*
-    The fog distance is scaled for the current compute-shader coordinate system.
-    Multiplying by 1000 here is used because THIS IS SHIT
-    */
-	currentDisplayDistance += (float)renderDistance/360.f * 16;
-	
-	// int startFog = currentDisplayDistance;
-	int startFog = currentDisplayDistance * 1000; // this is because the compute shader is SHIT
-	sizeFog = renderDistance * AChunk::sizeX; //this is bad
-	
-	
-
-	
-	shaderHandler->Use("compute");
-	if (Shader::GetActiveShader())
-	{
-		Shader::GetActiveShader()->SetTexture("frontTex", frontColorTexture, GL_TEXTURE0);
-		Shader::GetActiveShader()->SetTexture("depthTex", frontDepthTexture, GL_TEXTURE1);
-		Shader::GetActiveShader()->SetTexture("backTex", backColorTexture, GL_TEXTURE2);
-		Shader::GetActiveShader()->SetInt("startFog", startFog);
-		Shader::GetActiveShader()->SetInt("endFog", startFog + sizeFog);
-	}
-
-	/*
-	Bind the post-process result as an image and dispatch one 16x16 work group
-	for each region needed to cover the full window.
-	*/
-	glBindImageTexture(0, outTexture, 0, GL_FALSE, 0, GL_WRITE_ONLY, GL_RGBA32F);
-	glDispatchCompute((DEFAULT_WINDOW_WIDTH + 15) / 16, (DEFAULT_WINDOW_HEIGHT + 15) / 16, 1);
-	glMemoryBarrier(GL_SHADER_IMAGE_ACCESS_BARRIER_BIT);
-
-	glBindFramebuffer(GL_READ_FRAMEBUFFER, outFBO);
-	// glBindFramebuffer(GL_READ_FRAMEBUFFER, frontGroundFBO);
+	glGenFramebuffers(1, &sceneFBO);
+	glBindFramebuffer(GL_FRAMEBUFFER, sceneFBO);
+	glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, sceneColor, 0);
+	glFramebufferTexture2D(GL_FRAMEBUFFER, GL_DEPTH_ATTACHMENT, GL_TEXTURE_2D, sceneDepth, 0);
+	if (glCheckFramebufferStatus(GL_FRAMEBUFFER) != GL_FRAMEBUFFER_COMPLETE)
+		std::cerr << "scene: incomplete framebuffer" << std::endl;
+	glBindFramebuffer(GL_FRAMEBUFFER, 0);
 }

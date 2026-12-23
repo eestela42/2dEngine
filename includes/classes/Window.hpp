@@ -28,7 +28,6 @@ class Window : I_Input
         void SwapBuffersAndPollEvents();
 		void SendInput(const InputFrame &input) override;
 		void switchCursorMode();
-		void setCursorMode(int mode);
 		int getCursorMode();
     private:
         GLFWwindow *window;
