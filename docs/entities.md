@@ -67,7 +67,7 @@ A bullet that stopped stays one more tick, so it is drawn up to the point where 
 ## From the ECS to the screen
 
 At the end of a tick, `write_snapshot` copies what is needed to draw. The game is faster than 20 frames per
-second, so `EntityRenderer` draws each entity between its last two ticks.
+second, so each entity is drawn between its last two ticks, by the GPU: [draw-crowd.md](draw-crowd.md).
 
 What happens once (an explosion, a death, a bullet on a wall) would be missed if a snapshot is not read. So these
 events are numbered, the last ones stay in the snapshot, and the reader remembers the last number it saw

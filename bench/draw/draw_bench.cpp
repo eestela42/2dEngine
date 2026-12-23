@@ -213,14 +213,19 @@ typedef struct s_view
 	float		distance;
 	float		pitch;
 	float		fog;
+	float		near;		// 0.1 in the game
 	const char	*what;
 }	t_view;
 
+/*
+With 0.1, the depth is only exact to 2 blocks at 1700 blocks: the ground hides nearly everybody. The last camera
+needs a further near plane to really show the million.
+*/
 static const t_view	g_views[] = {
-	{"near",	11,		42,	0.022f,		"the camera and the fog of the game"},
-	{"horizon",	11,		8,	0.002f,		"low, nearly no fog: many behind each other"},
-	{"far",		250,	30,	0.0005f,	"far away, no fog: a big part of the crowd"},
-	{"all",		1700,	50,	0,			"a million walkers, all on the screen"},
+	{"near",	11,		42,	0.022f,		0.1f,	"the camera and the fog of the game"},
+	{"horizon",	11,		8,	0.002f,		0.1f,	"low, nearly no fog: many behind each other"},
+	{"far",		250,	30,	0.0005f,	0.1f,	"far away, no fog: a big part of the crowd"},
+	{"all",		1700,	50,	0,			10,		"a million walkers, all on the screen"},
 };
 
 /*** The scene ***/
@@ -314,7 +319,7 @@ static void	place_camera(t_scene *scene, const t_view *view)
 	scene->camera = camera.GetPosition(glm::vec3(0));
 	scene->direction = glm::normalize(camera.GetDirection());
 	scene->view = camera.GetViewMatrix(glm::vec3(0));
-	scene->proj = glm::perspective(glm::radians(settings.fov), WIDTH / (float)HEIGHT, 0.1f, 16000.0f);
+	scene->proj = glm::perspective(glm::radians(settings.fov), WIDTH / (float)HEIGHT, view->near, 16000.0f);
 	scene->frustum = frustum_from_matrix(scene->proj * scene->view);
 	scene->look.fog_density = view->fog;
 }
