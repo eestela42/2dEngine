@@ -101,6 +101,7 @@ typedef struct s_chase
 	float		stuck_time;		// how long it has been against a wall without moving (CHASE_FLOW)
 	int			attack;			// ticks since it started one, 0: it does not attack
 	bool		fights;			// it touches somebody of the other camp
+	uint8_t		healers;		// of its camp, that it touches
 }	t_chase;
 
 /*
@@ -233,6 +234,8 @@ typedef struct s_ecs_settings
 	/* two camps: they all want the player, and hurt each other when they meet */
 	int			rivals = 0;							// % in the second camp
 	float		rival_damage = 10;					// per second, to each enemy that it touches. More for the brutes
+	int			healers = 0;						// %, they give life to the ones of their camp that they touch
+	float		heal_power = 10;					// per second, from each healer
 	/* the GPU only: the dead that are too far, or too many, for a ragdoll also stay on the ground */
 	float		bodies_time = 0;					// seconds, 0: they disappear at once
 	int			threads = 0;						// that share a tick. 0: as many as the CPU has. Changes nothing else
@@ -314,6 +317,17 @@ inline int		camp_of(const t_ecs_settings *settings, uint32_t id)
 	return (int)(id * 73 % 100) < settings->rivals;
 }
 
+inline bool		heals(const t_ecs_settings *settings, uint32_t id)
+{
+	return (int)(id * 37 % 100) < settings->healers;
+}
+
+/* For the display. 1: the second camp, 2: a healer */
+inline int		clothes_of(const t_ecs_settings *settings, uint32_t id)
+{
+	return camp_of(settings, id) | (heals(settings, id) ? 2 : 0);
+}
+
 /* It swells and shrinks: this is how the player knows */
 inline float	exploder_swell(int tick, int id)
 {
@@ -349,7 +363,7 @@ typedef struct s_pose
 	float		scale;
 	float		flash;		// 0..1
 	float		raise;		// of the arms of a walker that attacks, 0..1
-	int			camp;		// 1: another color
+	int			clothes;	// see clothes_of
 }	t_pose;
 
 /* A bomb that blew up, for the smoke and the sounds */
@@ -377,7 +391,7 @@ typedef struct s_death
 	float		raise;			// of its arms, see t_pose
 	bool		burst;			// it exploded
 	bool		has_body;		// the GPU draws it: no ragdoll
-	bool		camp;			// see camp_of
+	int			clothes;		// see clothes_of
 }	t_death;
 
 /* A bullet that touched something, for the dust and the sounds */
@@ -545,6 +559,7 @@ int		ecs_spawn(t_ecs *ecs, uint32_t mask, glm::vec2 pos);	// -1 if full
 int		ecs_spawn_walker(t_ecs *ecs, glm::vec2 pos);
 /* A dice from 0 to 100 gives this kind when it is under this number, and not under the one of the kind before */
 float	walker_kind_dice(const t_ecs_settings *settings, int kind);
+float	walker_full_health(const t_ecs_settings *settings, float radius);		// its kind is known by its radius
 void	ecs_spawn_walkers(t_ecs *ecs, int count, glm::vec2 pos, float radius);
 int		ecs_spawn_bomb(t_ecs *ecs, glm::vec2 pos);
 void	ecs_spawn_bullets(t_ecs *ecs, const t_shot *shot);

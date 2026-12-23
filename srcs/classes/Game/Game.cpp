@@ -1044,6 +1044,7 @@ void Game::manageUI()
 		changed |= ImGui::SliderInt("Spitters, %", &params.ecs.spitters, 0, 100, "%d");
 		changed |= ImGui::SliderFloat("Puddles, seconds", &params.ecs.puddle_time, 0, 20);
 		changed |= ImGui::SliderInt("Rivals, %", &params.ecs.rivals, 0, 100, "%d");
+		changed |= ImGui::SliderInt("Healers, %", &params.ecs.healers, 0, 100, "%d");
 		changed |= ImGui::SliderInt("Exploders, %", &params.ecs.exploders, 0, 100, "%d");
 		changed |= ImGui::SliderFloat("Fire, seconds", &params.ecs.burn_time, 0, 20);
 		changed |= ImGui::SliderFloat("Fire, spread", &params.ecs.burn_spread, 0, 20);

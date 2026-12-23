@@ -6,7 +6,7 @@ in vec3 position;
 flat in vec4 cell;
 flat in vec4 towards;
 flat in vec3 flash;
-flat in float camp;
+flat in float clothes;
 flat in vec4 leaning;
 
 // the real depth: the models go through each other and into the ground like the full ones

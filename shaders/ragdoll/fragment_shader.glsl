@@ -11,11 +11,11 @@ uniform sampler2D entityTexture;
 
 #include "dissolve.glsl"
 #include "../entity/shade.glsl"
-#include "../entity/camp.glsl"
+#include "../entity/clothes.glsl"
 
 void main()
 {
 	if (is_gone(entityTexture, TexCoord, effect.a))
 		discard;
-	FragColor = vec4(shade(camp_color(texture(entityTexture, TexCoord).rgb, effect.x), position, normal, vec3(0.0)), 1.0);
+	FragColor = vec4(shade(dress(texture(entityTexture, TexCoord).rgb, effect.x), position, normal, vec3(0.0)), 1.0);
 }

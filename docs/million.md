@@ -178,6 +178,15 @@ when they meet. The second one has clothes of another color.
   This is not slower than one camp, because the dead leave holes in the crowd.
 - They do not look for each other: they fight who is on their way to the player.
 
+The healers (`walkers.healers`, %, and `walkers.heal_power`; `--healers`: 10%), in light clothes: they give life to the ones of their camp that
+they touch, up to the full life of their kind. Never to themselves.
+- The life has a limit, so giving it one healer after another would depend on the order. The healers are counted first (`count_healers`
+  on the CPU, `healed` in `push.glsl`), after the wounds of the same tick, and who has just died stays dead.
+- They are found with the fights, by the first pass of the pushes: 0.2 ms more for a million. 329 ticks/s with them alone, 355 without.
+  With two camps: 8.7 million deaths in the benchmark instead of 10.7, 370 ticks/s. With everything on: 373 ticks/s.
+- The full life is not stored: the radius of a walker says its kind.
+- For the display it is the last bit of the yaw, next to the one of the camp (`clothes_of`, `shaders/entity/clothes.glsl`).
+
 The bodies (`walkers.bodies_time`, seconds, `--bodies`; only with the walkers on the GPU): the ragdolls of the CPU are 512 at most, and a chain
 kills thousands of walkers in a tick. The others disappeared.
 - Closer than 24 blocks from the player it is still a ragdoll. Further, or when the list of the deaths is full, the GPU keeps a body

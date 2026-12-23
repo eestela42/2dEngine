@@ -115,6 +115,14 @@ float	walker_kind_dice(const t_ecs_settings *settings, int kind)
 	return sum;
 }
 
+float	walker_full_health(const t_ecs_settings *settings, float radius)
+{
+	for (const t_walker_kind &kind : g_walker_kinds)
+		if (kind.radius == radius)
+			return kind.health * settings->walker_health;
+	return settings->walker_health;
+}
+
 /* No random number is used when there is only one kind */
 static const t_walker_kind	*choose_kind(t_ecs *ecs)
 {
@@ -261,7 +269,7 @@ static t_pose	get_pose(const t_ecs *ecs, int id)
 	{
 		pose.flash = ecs->health[id].hurt_time > 0 ? 1 : ecs->health[id].burn > 0 ? burn_light(ecs->tick, id) : 0;
 		pose.raise = attack_raise(ecs->chase[id].attack);
-		pose.camp = camp_of(&ecs->settings, id);
+		pose.clothes = clothes_of(&ecs->settings, id);
 		if (explodes(&ecs->settings, id))
 			pose.scale *= exploder_swell(ecs->tick, id);
 	}

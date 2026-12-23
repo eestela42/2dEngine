@@ -21,7 +21,7 @@ vec4 iPlace;				// world position, yaw
 vec4 iAnim;					// walk phase, swing, scale
 vec3 iFlash;				// its own light
 float iRaise;				// of the arms, 0..1
-float iCamp;				// 1: in the second one
+float iClothes;				// see clothes.glsl
 float iLean;				// of the whole body: an angle
 
 void load_instance()
@@ -30,7 +30,7 @@ void load_instance()
 
 	iRaise = split_raise(placed.place, attacks);
 	iLean = split_lean(placed.place, placed.anim, iRaise, lying);
-	iCamp = float(now[iEntity].angles >> 16 & 1u) * attacks;
+	iClothes = float((now[iEntity].angles >> 16 & 1u) | (now[iEntity].angles & 1u) << 1) * attacks;
 	iPlace = placed.place;
 	iAnim = placed.anim;
 	iFlash = (attacks > 0.0f && placed.anim.w < FLASH_FIRE ? FIRE_COLOR : flashColor.rgb) * placed.anim.w;

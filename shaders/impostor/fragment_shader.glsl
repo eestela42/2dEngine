@@ -4,7 +4,7 @@ out vec4 FragColor;
 
 #include "fragment.glsl"
 #include "../entity/shade.glsl"
-#include "../entity/camp.glsl"
+#include "../entity/clothes.glsl"
 
 void main()
 {
@@ -12,5 +12,5 @@ void main()
 
 	if (!read_picture(color, normal, at))
 		discard;
-	FragColor = vec4(shade(camp_color(color, camp), at, normal, flash), 1.0);
+	FragColor = vec4(shade(dress(color, clothes), at, normal, flash), 1.0);
 }

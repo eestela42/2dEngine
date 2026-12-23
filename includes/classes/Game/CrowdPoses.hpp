@@ -20,7 +20,7 @@ A simulation that runs on the GPU writes the same t_crowd_pose, see crowd_render
 typedef struct s_crowd_pose
 {
 	glm::vec2	pos;
-	uint32_t	angles;		// 2 x 16 bits, 32767: half a turn. Yaw, phase of the walk. The last bit of the phase: its camp
+	uint32_t	angles;		// 2 x 16 bits, 32767: half a turn. Yaw, phase of the walk. Their last bits: a healer, its camp
 	uint32_t	looks;		// 4 x 8 bits. Swing, flash (0..1), scale, height (0..CROWD_POSE_MAX). Of a walker, raise (0..1) and no height
 }	t_crowd_pose;
 

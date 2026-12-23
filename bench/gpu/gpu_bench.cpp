@@ -5,7 +5,7 @@ What can the GPU do for the crowd ? The scenario of bench/stress_bench.cpp, in c
 	make bench-gpu ARGS=check							compares it with the ECS of the CPU
 	make bench-gpu ARGS="sweep --ticks 600 16384"		the same, then other ways to push. 600 ticks: the crowd is around the player
 	make bench-gpu ARGS="driver --gpu AMD"				the problems of the driver, see Driver.hpp
-Options: --kinds (runners and brutes too), --giants (1%), --puddles (--spit, and they stay 5 s), --fire, --rivals (two camps that fight), --burst (20% explode when they die), --bodies (the dead stay 20 s), --bullets N (in each tick, 8), --far RADIUS, --all (all of these), --ticks N, --passes N, --relax X, --average X, --resort, --parallel-bullets, --no-timers, --sync
+Options: --kinds (runners and brutes too), --giants (1%), --puddles (--spit, and they stay 5 s), --fire, --rivals (two camps that fight), --healers (10%), --burst (20% explode when they die), --bodies (the dead stay 20 s), --bullets N (in each tick, 8), --far RADIUS, --all (all of these), --ticks N, --passes N, --relax X, --average X, --resort, --parallel-bullets, --no-timers, --sync
 What the numbers say: docs/gpu.md
 */
 #include "Context.hpp"
@@ -164,6 +164,7 @@ static void	tick_war(t_ecs *ecs, const t_war *war, int tick, int dead)
 static bool	g_kinds = false;		// --kinds
 static int	g_bodies = 0;			// --bodies, seconds
 static int	g_rivals = 0;			// --rivals, % in the second camp
+static int	g_healers = 0;			// --healers, %
 static int	g_burst = 0;			// --burst, % of exploders
 static int	g_giants = 0;			// --giants, %
 static bool	g_fire = false;			// --fire
@@ -214,6 +215,7 @@ static t_ecs	*make_ecs(t_land *land, int count, float radius)
 	ecs->settings.burn_damage = 0.1f;			// they burn for a long time: more fires at once
 	ecs->settings.walker_giants = g_giants;
 	ecs->settings.exploders = g_burst;
+	ecs->settings.healers = g_healers;
 	ecs->settings.rivals = g_rivals;
 	ecs->settings.bodies_time = g_bodies;
 	if (g_kinds)
@@ -767,13 +769,15 @@ static t_options	read_options(int argc, char **argv)
 		else if (name == "--no-timers")
 			options.crowd.timers = false;
 		else if (name == "--all")
-			g_kinds = g_spit = g_fire = true, g_giants = 1, g_burst = 20, g_rivals = 50, g_bodies = 20, g_puddles = 5, g_far = FLOW_FAR_RADIUS;
+			g_kinds = g_spit = g_fire = true, g_giants = 1, g_burst = 20, g_rivals = 50, g_healers = 10, g_bodies = 20, g_puddles = 5, g_far = FLOW_FAR_RADIUS;
 		else if (name == "--bullets" && i + 1 < argc)
 			g_bullets = std::max(0, atoi(argv[++i]));
 		else if (name == "--bodies")
 			g_bodies = 20;
 		else if (name == "--rivals")
 			g_rivals = 50;
+		else if (name == "--healers")
+			g_healers = 10;
 		else if (name == "--burst")
 			g_burst = 20;
 		else if (name == "--giants")

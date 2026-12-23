@@ -589,6 +589,8 @@ static void	send_tick(t_gpu_crowd *crowd, const t_ecs *ecs)
 	tick->bursts_on |= tick->exploders > 0;
 	tick->rivals = ecs->settings.rivals;
 	tick->rival_damage = (int)glm::min(ecs->settings.rival_damage * ECS_DT * HP_UNIT + 0.5f, (float)HP_MOST);
+	tick->healers = ecs->settings.healers;
+	tick->heal_power = (int)glm::min(ecs->settings.heal_power * ECS_DT * HP_UNIT + 0.5f, (float)HP_MOST / 256);
 	tick->body_ticks = (int)(ecs->settings.bodies_time * ECS_TICK_RATE + 0.5f);
 	tick->walker_speed = ecs->settings.walker_speed;
 	tick->walker_hp = hp_units(ecs->settings.walker_health);
@@ -647,7 +649,7 @@ static void	give_events(t_gpu_crowd *crowd, t_ecs *ecs)
 	for (const t_gpu_death &from : deaths)
 		ecs->deaths[ecs->death_count++ % ECS_MAX_DEATHS] = {from.pos, from.yaw, from.phase, from.swing, from.scale,
 			from.velocity, from.hit, from.raise, explodes(&ecs->settings, from.id & ~HAS_BODY),
-			(from.id & HAS_BODY) != 0, camp_of(&ecs->settings, from.id & ~HAS_BODY) != 0};
+			(from.id & HAS_BODY) != 0, clothes_of(&ecs->settings, from.id & ~HAS_BODY)};
 	crowd->deaths_seen = events->death_count;
 
 	const uint32_t	hits = events->impact_count - crowd->impacts_seen;
@@ -793,7 +795,7 @@ static void	push_all(t_gpu_crowd *crowd)
 			sort_in_cells(crowd);
 			list_giants(crowd);
 		}
-		run(i == 0 && (crowd->tick.burn_ticks > 0 || crowd->tick.rivals > 0) ? crowd->push_first : crowd->push, count, 128);
+		run(i == 0 && (crowd->tick.burn_ticks > 0 || crowd->tick.rivals + crowd->tick.healers > 0) ? crowd->push_first : crowd->push, count, 128);
 		swap_buffers(crowd, BUF_BODIES, BUF_BODIES_OUT);
 	}
 	glBindBufferBase(GL_SHADER_STORAGE_BUFFER, BUF_BULLETS, crowd->buffers[BUF_BULLETS]);

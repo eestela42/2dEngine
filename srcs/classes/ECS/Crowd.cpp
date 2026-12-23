@@ -462,6 +462,29 @@ static void	fight(t_ecs *ecs, int stripe)
 	}
 }
 
+static void	count_healers(t_ecs *ecs, int stripe)
+{
+	const t_crowd	*crowd = &ecs->crowd;
+	const t_pair	*pairs = crowd->pairs[stripe].data();
+
+	for (int i = 0; i < crowd->pair_count[stripe]; i++)
+	{
+		const int		a = pairs[i].a, b = pairs[i].b, id_a = crowd->body[a].id, id_b = crowd->body[b].id;
+		const bool		a_heals = heals(&ecs->settings, id_a), b_heals = heals(&ecs->settings, id_b);
+
+		if (!a_heals && !b_heals)
+			continue;
+		const glm::vec2	diff = crowd->pos[b] - crowd->pos[a];
+		const float		radius = crowd->room[a] + crowd->room[b] + FIGHT_REACH;
+
+		if (camp_of(&ecs->settings, id_a) != camp_of(&ecs->settings, id_b) || diff.x * diff.x + diff.y * diff.y >= radius * radius
+			|| !ecs_has(ecs, id_a, COMP_CHASE | COMP_HEALTH) || !ecs_has(ecs, id_b, COMP_CHASE | COMP_HEALTH))
+			continue;
+		ecs->chase[id_a].healers += b_heals;
+		ecs->chase[id_b].healers += a_heals;
+	}
+}
+
 /* Before the pushes: they do not touch any more after. The even then the odd stripes, as push_stripes */
 static void	each_stripe(t_ecs *ecs, void (*work)(t_ecs *ecs, int stripe))
 {
@@ -484,6 +507,32 @@ void	crowd_fight(t_ecs *ecs)
 {
 	if (ecs->settings.rivals > 0)
 		each_stripe(ecs, fight);
+}
+
+/*
+After the fights. The healers are counted first: the life has a limit, so what each one gives would depend on the order.
+Who has just died stays dead.
+*/
+void	crowd_heal(t_ecs *ecs)
+{
+	if (ecs->settings.healers <= 0)
+		return;
+	each_stripe(ecs, count_healers);
+	workers_for(&ecs->workers, ecs->crowd.count, 8192, [=](int begin, int end) {
+		for (int i = begin; i < end; i++)
+		{
+			const int	id = ecs->crowd.body[i].id;
+
+			if (!ecs_has(ecs, id, COMP_CHASE | COMP_HEALTH) || ecs->chase[id].healers == 0)
+				continue;
+			const float	most = walker_full_health(&ecs->settings, ecs->crowd.body[i].radius);
+			float		*hp = &ecs->health[id].hp;
+
+			if (*hp > 0 && *hp < most)
+				*hp = glm::min(most, *hp + ecs->chase[id].healers * ecs->settings.heal_power * ECS_DT);
+			ecs->chase[id].healers = 0;
+		}
+	});
 }
 
 void	crowd_push(t_ecs *ecs)

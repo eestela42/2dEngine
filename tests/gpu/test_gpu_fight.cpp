@@ -838,7 +838,8 @@ same on both sides, see docs/gpu.md
 */
 TEST(gpu_rivals_fight_as_the_cpu)
 {
-	const struct { int rivals, brutes; float gap, health; }	crowds[] = {{50, 0, 0.72f, 20}, {10, 0, 0.72f, 20}, {50, 100, 0.92f, 4}};
+	const struct { int rivals, brutes; float gap, health; int healers; }	crowds[] = {{50, 0, 0.72f, 20, 0}, {10, 0, 0.72f, 20, 0}, {50, 100, 0.92f, 4, 0},
+		{50, 0, 0.72f, 20, 20}, {50, 100, 0.92f, 4, 40}};
 
 	for (const auto &crowd : crowds)
 	{
@@ -846,8 +847,10 @@ TEST(gpu_rivals_fight_as_the_cpu)
 		int		died;
 
 		twins_make(&twins, 60, crowd.gap, crowd.health, 1, 0, crowd.brutes);
+		for (t_scene *scene : {&twins.cpu, &twins.gpu})
+			scene->ecs->settings.healers = crowd.healers;
 		CHECK_EQ(fight_of(&twins, crowd.rivals, &died), 0);
-		test_log("%d%% of rivals, %d%% of brutes: %d died", crowd.rivals, crowd.brutes, died);
+		test_log("%d%% of rivals, %d%% of brutes, %d%% of healers: %d died", crowd.rivals, crowd.brutes, crowd.healers, died);
 		CHECK_GT(died, 100);
 	}
 }
@@ -875,7 +878,7 @@ TEST(gpu_rivals_of_two_sizes_as_the_cpu)
 	CHECK_GT(died, 50);
 }
 
-/* The camp goes to the display in the last bit of the phase */
+/* The camp goes to the display in the last bit of the phase, the healers in the one of the yaw */
 TEST(gpu_rivals_are_seen)
 {
 	t_twins	twins;
@@ -883,6 +886,7 @@ TEST(gpu_rivals_are_seen)
 
 	twins_make(&twins, 10, 2, 100);
 	twins.gpu.ecs->settings.rivals = 50;
+	twins.gpu.ecs->settings.healers = 30;
 	twins_tick(&twins);
 	twins_tick(&twins);
 	const auto poses = gpu_crowd_read<t_gpu_pose>(twins.gpu.crowd, BUF_POSE, 100);
@@ -890,7 +894,7 @@ TEST(gpu_rivals_are_seen)
 	{
 		const int camp = poses[id].angles >> 16 & 1;
 
-		CHECK_EQ(camp, camp_of(&twins.gpu.ecs->settings, id));
+		CHECK_EQ(camp | (int)(poses[id].angles & 1) << 1, clothes_of(&twins.gpu.ecs->settings, id));
 		second += camp;
 	}
 	CHECK_EQ(second, 50);

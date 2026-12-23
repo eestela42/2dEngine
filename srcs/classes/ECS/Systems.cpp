@@ -191,6 +191,7 @@ static void	sys_push(t_ecs *ecs)
 	crowd_find_pairs(ecs);
 	crowd_spread_fire(ecs);
 	crowd_fight(ecs);
+	crowd_heal(ecs);
 	crowd_push(ecs);
 }
 
@@ -446,7 +447,7 @@ static void	die(t_ecs *ecs, int id)
 	ecs->deaths[ecs->death_count++ % ECS_MAX_DEATHS] = {ecs->position[id], ecs->rotation[id].yaw,
 		render->phase, render->swing, render->scale, glm::vec3(v.x, health->up, v.y), health->hit,
 		ecs_has(ecs, id, COMP_CHASE) ? attack_raise(ecs->chase[id].attack) : 0, burst, false,
-		ecs_has(ecs, id, COMP_CHASE) && camp_of(&ecs->settings, id)};
+		ecs_has(ecs, id, COMP_CHASE) ? clothes_of(&ecs->settings, id) : 0};
 	ecs_kill(ecs, id);
 }
 

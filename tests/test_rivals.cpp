@@ -1,4 +1,4 @@
-/* Two camps: they hurt each other when they meet */
+/* Two camps: they hurt each other when they meet. And the healers */
 #include "framework/test.hpp"
 
 #include <classes/ECS/ECS.hpp>
@@ -83,12 +83,59 @@ TEST(rivals_fight_to_the_death)
 
 		ecs_tick(ecs);
 		for (int i = before; i < ecs->death_count; i++)
-			camps[ecs->deaths[i % ECS_MAX_DEATHS].camp]++;
+			camps[ecs->deaths[i % ECS_MAX_DEATHS].clothes]++;
 	}
 	CHECK_GT(camps[0], 0);
 	CHECK_GT(camps[1], 0);
 	for (int id = 0; id + 1 < 40; id++)
 		CHECK(!ecs_has(ecs, id, COMP_CHASE) || !ecs_has(ecs, id + 1, COMP_CHASE)
 			|| camp_of(&ecs->settings, id) == camp_of(&ecs->settings, id + 1));
+	ecs_free(ecs);
+}
+
+/* Each healer that it touches gives 1 per tick, of its camp only, and never to itself. Nobody gets more than its full life */
+TEST(healers_give_life_to_their_camp)
+{
+	t_ecs *ecs = line_of_rivals(100, 50);
+
+	ecs->settings.healers = 30;
+	ecs->settings.heal_power = ECS_TICK_RATE;
+	ecs->settings.rival_damage = 0;
+	for (int id = 0; id < 100; id++)
+		ecs->health[id].hp = 50;
+	ecs->health[99].hp = 100;
+	ecs_tick(ecs);
+	int healed = 0;
+	for (int id = 0; id < 99; id++)
+	{
+		int healers = 0;
+
+		for (int other : {id - 1, id + 1})
+			healers += other >= 0 && camp_of(&ecs->settings, id) == camp_of(&ecs->settings, other) && heals(&ecs->settings, other);
+		CHECK_NEAR(ecs->health[id].hp, 50 + healers, 0.001);
+		healed += healers;
+	}
+	CHECK_GT(healed, 10);
+	for (int tick = 0; tick < 100; tick++)
+		ecs_tick(ecs);
+	for (int id = 0; id < 100; id++)
+		CHECK(ecs->health[id].hp <= 100);
+	ecs_free(ecs);
+}
+
+/* The dead stay dead, and a brute has more life to get back */
+TEST(healers_and_the_limits)
+{
+	t_ecs *ecs = line_of_rivals(3, 0);
+
+	ecs->settings.healers = 100;
+	ecs->settings.heal_power = 100000;
+	ecs->health[0].hp = 1;
+	ecs->health[1].hp = -1;
+	ecs->collider[2].radius = 0.45f;					// a brute, 5 times the health
+	ecs_tick(ecs);
+	CHECK(ecs->health[0].hp == 100);
+	CHECK(!ecs_has(ecs, 1, COMP_CHASE));
+	CHECK(ecs->health[2].hp == 500);
 	ecs_free(ecs);
 }

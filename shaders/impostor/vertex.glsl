@@ -11,7 +11,7 @@ out vec3 position;				// on the square, which goes through the middle of the mod
 flat out vec4 cell;				// first texel, then cosinus and sinus of what turns a normal of the picture
 flat out vec4 towards;			// the view, as long as the radius
 flat out vec3 flash;
-flat out float camp;
+flat out float clothes;
 flat out vec4 leaning;			// the axis that a body falls around (x, z), then cosinus and sinus. See lean.glsl
 
 uniform usampler2D pictureEdges;	// the part of each picture that is not empty
@@ -42,7 +42,7 @@ void main()
 	cell = vec4(picture * float(IMPOSTOR_CELL), cos(turned), sin(turned));
 	towards = vec4(turn_around(from * radius, leaning.xy, leaning.z, leaning.w), 0.0);
 	flash = iFlash;
-	camp = iCamp;
+	clothes = iClothes;
 
 	vec4 edges = vec4(texelFetch(pictureEdges, ivec2(picture), 0));
 	texel = mix(edges.xy, edges.zw, vec2(gl_VertexID & 1, gl_VertexID >> 1));

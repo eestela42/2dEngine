@@ -94,8 +94,8 @@ layout (std140, binding = 0) uniform Tick
 
 	int		rivals;					// % in the second camp
 	int		rival_damage;			// in a tick, HP_UNIT
-	int		unused_1;
-	int		unused_2;
+	int		healers;				// %
+	int		heal_power;				// of each one in a tick, HP_UNIT
 
 	Blast	blasts[MAX_BLASTS];
 	Batch	batches[MAX_BATCHES];
@@ -333,10 +333,15 @@ uint	camp_of(uint id)
 	return int(id * 73u % 100u) < rivals ? 1u : 0u;
 }
 
-/* The camp takes the last bit of the phase */
+bool	heals(uint id)
+{
+	return int(id * 37u % 100u) < healers;
+}
+
+/* The camp takes the last bit of the phase, and the healers the one of the yaw */
 uint	pack_angles(vec4 anim, uint id)
 {
-	return (packSnorm2x16(anim.xz / PI) & ~(1u << 16)) | camp_of(id) << 16;
+	return (packSnorm2x16(anim.xz / PI) & ~(1u << 16 | 1u)) | camp_of(id) << 16 | uint(heals(id));
 }
 
 Pose	make_pose(uint id, vec2 pos, vec4 anim, float flash, float scale, float raise)
