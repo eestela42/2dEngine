@@ -82,9 +82,9 @@ layout (std140, binding = 0) uniform Tick
 	int		reach;					// blocks around it where a body looks for others: 2 with giants
 
 	int		puddle_ticks;			// that a spit stays on the ground
-	int		unused_1;
-	int		unused_2;
-	int		unused_3;
+	int		exploders;				// %
+	float	burst_damage;
+	int		bursts_on;				// somebody could explode since the start
 
 	Blast	blasts[MAX_BLASTS];
 	Batch	batches[MAX_BATCHES];
@@ -359,6 +359,42 @@ float	body_room(Body body)
 	return body.radius - float(body.who >> ID_BITS & SQUEEZE_MOST) / SQUEEZE_STEPS;
 }
 
+#ifdef USE_BURSTS
+
+/*
+Who exploded in the last tick, see ECS.hpp. bursts: how many, then the first one of each cell of the world (they are used again
+every BURST_SIDE cells), then 3 numbers for each burst: its place, the next one. Numbered from 1, 0 ends a list.
+finish.glsl adds, leave_grid.glsl reads in the next tick, then it is cleared. The order is luck: only sums of integers and a max.
+*/
+#define BURST_RADIUS	2.0
+#define BURST_PUSH		6.0
+#define BURST_FASTEST	20.0
+#define BURST_CELL		4.0
+#define BURST_SIDE		256
+
+layout (std430, binding = 8) buffer Bursts { uint bursts[]; };		// not the flow field: see tick in GpuCrowd.cpp
+
+uint	burst_cell(ivec2 cell)
+{
+	return uint((cell.x & (BURST_SIDE - 1)) * BURST_SIDE + (cell.y & (BURST_SIDE - 1))) + 1u;
+}
+
+uint	burst_place(uint burst)
+{
+	return uint(BURST_SIDE * BURST_SIDE) + 1u + (burst - 1u) * 3u;
+}
+
+bool	explodes(uint id)
+{
+	return int(id * 59u % 100u) < exploders;
+}
+
+float	burst_power(float dist)
+{
+	return max(0.0, 1.0 - dist / BURST_RADIUS);
+}
+#endif
+
 #ifdef USE_GIANTS
 
 /*
@@ -418,6 +454,8 @@ layout (std430, binding = 14) buffer Events
 	uint	deaths_before;			// death_count at the start of the tick
 	uint	puddle_hits;			// ticks when the player stood in a puddle
 	uint	puddle_last;			// the last one of them, + 1: many puddles count for one
+	uint	burst_hits;				// the power of the bursts on the player, BLOW_UNIT
+	uint	unused_event[3];
 	Death	deaths[MAX_DEATHS];
 	Impact	impacts[MAX_IMPACTS];
 };

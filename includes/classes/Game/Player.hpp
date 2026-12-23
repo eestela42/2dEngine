@@ -90,6 +90,7 @@ private:
 	unsigned int blowsSeen = 0;	// see FollowECS
 	unsigned int spitHitsSeen = 0;
 	unsigned int puddleHitsSeen = 0;
+	unsigned int burstHitsSeen = 0;
 	int deaths = 0;
 	t_guns guns;
 	bool hasAim = false;		// there is something to aim at: aimTarget

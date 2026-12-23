@@ -707,3 +707,81 @@ TEST(gpu_bullets_through_a_long_line)
 		hit += std::abs(walker.hp - 99) < 0.01f;
 	CHECK_EQ(hit, 40);
 }
+
+/*** Walkers that explode ***/
+
+/* A chain through 3,600 walkers. Whoever is close enough dies, so nobody moves and both sides stay the same */
+TEST(gpu_bursts_chain_as_the_cpu)
+{
+	for (int exploders : {100, 60})
+	{
+		t_twins	twins;
+		int		wrong = 0, before = 0;
+
+		twins_make(&twins, 60, 1.5f, 0.2f);
+		for (t_scene *scene : {&twins.cpu, &twins.gpu})
+		{
+			scene->ecs->settings.exploders = exploders;
+			ecs_send_bomb(scene->ecs, glm::vec2(0.5f));
+		}
+		for (int tick = 0; tick < 70; tick++)
+		{
+			twins_tick(&twins, glm::vec2(5.5f, 3.5f));
+			wrong += twins.gpu.ecs->death_count != before;		// it is one tick late
+			before = twins.cpu.ecs->death_count;
+			if (tick % 10 == 9)
+				wrong += twins_differences(&twins, 0.01f);
+		}
+		test_log("%d%%: %d died", exploders, before);
+		CHECK_EQ(wrong, 0);
+		CHECK_GT(before, exploders == 100 ? 3500 : 300);
+		CHECK_GT(twins.cpu.ecs->burst_hits, 0u);
+		CHECK_NEAR(twins.gpu.ecs->burst_hits, twins.cpu.ecs->burst_hits, 5);
+	}
+}
+
+/* What a burst does to the ones that live, one tick later */
+TEST(gpu_bursts_hurt_and_push_as_the_cpu)
+{
+	t_twins	twins;
+	t_shot	shot = make_shot(glm::vec2(-14.5f, 0.5f), glm::vec2(1, 0), 100000);
+
+	twins_make(&twins, 30, 1.0f, 1000);
+	shot.pierce = {100, 100, 100};
+	for (t_scene *scene : {&twins.cpu, &twins.gpu})
+		scene->ecs->settings.exploders = 40;
+	twins_tick(&twins);
+	for (t_scene *scene : {&twins.cpu, &twins.gpu})
+		ecs_send_shot(scene->ecs, &shot);
+	twins_tick(&twins);
+	const int before = ecs_count(twins.cpu.ecs, COMP_CHASE);
+	CHECK_LT(before, 890);
+	twins_tick(&twins);
+	int hurt = 0;
+	ECS_EACH(twins.cpu.ecs, id, COMP_CHASE)
+		hurt += twins.cpu.ecs->health[id].hurt_time > 0;
+	CHECK_GT(hurt, 40);
+	CHECK_EQ(twins_differences(&twins, 0.05f), 0);
+}
+
+TEST(gpu_bursts_forgotten_at_a_clear)
+{
+	t_scene	scene;
+	t_shot	shot = make_shot(glm::vec2(0.5f), glm::vec2(1, 0), 1000);
+
+	scene_make(&scene, glm::vec2(0), 60);
+	scene.ecs->settings.walker_health = 1;
+	scene.ecs->settings.walker_speed = glm::vec2(0);
+	scene.ecs->settings.exploders = 100;
+	scene_start(&scene);
+	ecs_send_walkers(scene.ecs, 1, glm::vec2(5.5f, 0.5f), 0);
+	tick_at(scene.ecs, FAR_PLAYER);
+	ecs_send_shot(scene.ecs, &shot);
+	tick_at(scene.ecs, FAR_PLAYER);
+	CHECK_EQ(gpu_count(scene.crowd), 0);
+	ecs_send_clear(scene.ecs);
+	ecs_send_walkers(scene.ecs, 1, glm::vec2(5.0f, 0.5f), 0);
+	for (int tick = 0; tick < 3; tick++)
+		tick_at(scene.ecs, FAR_PLAYER);
+	CHECK_EQ(gpu_count(scene.crowd), 1);
+}

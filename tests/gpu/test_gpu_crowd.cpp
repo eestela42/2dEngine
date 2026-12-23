@@ -719,6 +719,7 @@ static std::vector<uint32_t>	run_everything()
 	ecs->spitters = 50;
 	ecs->spit_range = 40;
 	ecs->puddle_time = 3;
+	ecs->exploders = 20;
 	ecs->flow_far = 256;
 	ecs->bomb_fuse = 0;
 	scene_start(&scene, settings);
@@ -742,7 +743,7 @@ static std::vector<uint32_t>	run_everything()
 		sent += back;
 		tick_at(scene.ecs, player);
 	}
-	ecs->burn_damage = 0;		// the deaths are known 2 ticks later: nobody may die in the last ones
+	ecs->burn_damage = ecs->burst_damage = 0;		// the deaths are known 2 ticks later: nobody may die in the last ones
 	for (int tick = 0; tick < 3; tick++)
 		tick_at(scene.ecs, glm::vec2(0));
 	const std::vector<t_walker> walkers = gpu_walkers(scene.crowd);
@@ -763,6 +764,7 @@ static std::vector<uint32_t>	run_everything()
 	bytes.push_back(scene.ecs->blows);
 	bytes.push_back(scene.ecs->spit_hits);
 	bytes.push_back(scene.ecs->puddle_hits);
+	bytes.push_back(scene.ecs->burst_hits);
 	return bytes;
 }
 

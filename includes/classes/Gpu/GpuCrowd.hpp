@@ -114,7 +114,9 @@ typedef struct s_gpu_tick
 	int			max_spits;
 	int			reach;
 	int			puddle_ticks;
-	int			unused[3];
+	int			exploders;
+	float		burst_damage;
+	int			bursts_on;
 	t_gpu_blast	blasts[GPU_CROWD_MAX_BLASTS];
 	t_gpu_batch	batches[GPU_CROWD_MAX_BATCHES];
 }	t_gpu_tick;
@@ -164,6 +166,8 @@ typedef struct s_gpu_events
 	uint32_t		deaths_before;
 	uint32_t		puddle_hits;
 	uint32_t		puddle_last;
+	uint32_t		burst_hits;
+	uint32_t		unused[3];
 	t_gpu_death		deaths[GPU_CROWD_MAX_DEATHS];
 	t_gpu_impact	impacts[GPU_CROWD_MAX_IMPACTS];
 }	t_gpu_events;
@@ -232,14 +236,17 @@ typedef struct s_gpu_crowd
 	uint32_t			blows_seen;
 	uint32_t			spit_hits_seen;
 	uint32_t			puddle_hits_seen;
+	uint32_t			burst_hits_seen;
 	bool				spits_on;			// somebody could spit since the start
-	GLuint				giants;				// the same, see common.glsl
-	GLuint				spits;				// not in buffers: only its shader knows it
+	/* not in buffers: all the places are used, so each one takes the place of a buffer that its shaders do not need */
+	GLuint				giants;				// see common.glsl
+	GLuint				bursts;				// the same
+	GLuint				spits;
 	GLuint				buffers[BUF_COUNT];
 	GLuint				uniforms;
 	int					tops;				// size of the last level of grid_sum.glsl
 	GLuint				sums[2];			// the levels above the cells
-	GLuint				walk, clear, count, sum_up, sum_top, sum_down, scatter, push, push_fire, giants_clear, giants_list, spit_fly, spit_start, leave, leave_sort, bullet, bullet_find, finish, spawn, empty;
+	GLuint				walk, clear, count, sum_up, sum_top, sum_down, scatter, push, push_fire, giants_clear, giants_list, burst_clear, spit_fly, spit_start, leave, leave_sort, bullet, bullet_find, finish, spawn, empty;
 	int					next_bullet;
 	int					bullets_end;		// the last tick with something to do for them
 	bool				clearing;			// everybody leaves in the next tick

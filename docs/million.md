@@ -158,6 +158,17 @@ The giants: 0.9 block of radius, 40 times the health of a walker, 6.6 times its 
   giant would stay in front of them for ever. So its sides enter the walls that it walks along.
 - `check` with 1% of giants: every walker at the same place on the CPU and on the GPU.
 
+The exploders (`walkers.exploders`, `--burst`: 20%): who dies hurts everybody 2 blocks around, and kills others that explode too.
+- The dead of a tick hurt in the next one. So a chain goes one step further per tick, whatever the order of the work, and the CPU and
+  the GPU kill the same walkers in the same ticks (`gpu_bursts_chain_as_the_cpu`, 3,600 walkers).
+- The bursts are in lists by cells of 4 blocks: a walker looks at 4 cells at most. Who is added first is luck, so only sums of
+  integers and a maximum come out of a list. The cells are the ones of the world and not of the window: the window can move in between.
+- They cost 0.05 ms per tick for a million, and nothing without exploders. With everything on, 535,000 walkers died in the benchmark: 322 ticks/s.
+- The worst case, in the window: a dense million where everybody explodes and dies at the first touch. One bomb, and a wave kills
+  914,000 of them in 14 s. The tick takes 5.10 ms on the GPU at the start of the wave (worst 5.72), 3.8 later (worst 5.1).
+- The smoke is only for 40 of them per snapshot, and the bodies for the 512 last ones: a chain kills more than that in a tick.
+- `bench-gpu check` has no exploders in its walk (nobody dies there): the comparison is the GPU test.
+
 The spitters: a part of the walkers spit where the player is. A block stops it, and the player can walk away.
 - Who spits in this tick only depends on the slot and on the tick: no state in the walker, nothing to remember.
 - A new spit takes the next place of a ring of 65,536, whoever comes first. The order is luck, but nothing depends on it:

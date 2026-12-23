@@ -253,6 +253,63 @@ static void	sys_bomb(t_ecs *ecs)
 	}
 }
 
+/*** Walkers that explode ***/
+
+static void	add_burst(t_ecs *ecs, glm::vec2 pos)
+{
+	ecs->burst_hits += (uint32_t)(BLOW_UNIT * burst_power(glm::distance(pos, ecs->player)) + 0.5f);
+	if (ecs->burst_cells.empty())
+		ecs->burst_cells.assign(BURST_SIDE * BURST_SIDE, -1);
+	int *first = &ecs->burst_cells[burst_cell(glm::ivec2(glm::floor(pos / (float)BURST_CELL)))];
+	ecs->bursts.push_back({pos, *first});
+	*first = (int)ecs->bursts.size() - 1;
+}
+
+/* All the bursts of the last tick on one walker */
+static void	hurt_by_bursts(t_ecs *ecs, int id)
+{
+	const glm::vec2		pos = ecs->position[id];
+	const glm::ivec2	low = glm::ivec2(glm::floor((pos - BURST_RADIUS) / (float)BURST_CELL));
+	const glm::ivec2	high = glm::ivec2(glm::floor((pos + BURST_RADIUS) / (float)BURST_CELL));
+	t_health			*health = &ecs->health[id];
+	glm::vec2			push(0);
+	float				total = 0, most = 0;
+
+	for (int x = low.x; x <= high.x; x++)
+	for (int y = low.y; y <= high.y; y++)
+		for (int i = ecs->burst_cells[burst_cell(glm::ivec2(x, y))]; i >= 0; i = ecs->bursts[i].next)
+		{
+			const glm::vec2	way = pos - ecs->bursts[i].pos;
+			const float		dist = glm::length(way), power = burst_power(dist);
+
+			if (power <= 0)
+				continue;
+			push += dist > 0.001f ? way / dist * (BURST_PUSH * (0.33f + power)) : glm::vec2(0);
+			total += power;
+			most = glm::max(most, power);
+		}
+	if (total <= 0)
+		return;
+	glm::vec2	*v = &ecs->velocity[id].v;
+	*v += push;
+	if (glm::length(*v) > BURST_FASTEST)
+		*v *= BURST_FASTEST / glm::length(*v);
+	health->hp -= ecs->settings.burst_damage * total;
+	health->hurt_time = 0.3f;
+	health->up = BURST_PUSH * (0.2f + 0.4f * most);
+	health->hit = 0;
+}
+
+static void	sys_burst(t_ecs *ecs)
+{
+	if (ecs->bursts.empty())
+		return;
+	ecs_each_parallel(ecs, COMP_POSITION | COMP_VELOCITY | COMP_CHASE | COMP_HEALTH, [=](int id) {
+		hurt_by_bursts(ecs, id);
+	});
+	bursts_forget(ecs);
+}
+
 /*** Bullets ***/
 
 #define BULLET_RADIUS	0.1f
@@ -379,11 +436,15 @@ static void	die(t_ecs *ecs, int id)
 	const t_render	*render = &ecs->render[id];
 	glm::vec2		v = ecs->velocity[id].v;
 
+	const bool		burst = ecs_has(ecs, id, COMP_CHASE) && explodes(&ecs->settings, id);
+
 	if (glm::length(v) > THROW_MAX)
 		v *= THROW_MAX / glm::length(v);
+	if (burst)
+		add_burst(ecs, ecs->position[id]);
 	ecs->deaths[ecs->death_count++ % ECS_MAX_DEATHS] = {ecs->position[id], ecs->rotation[id].yaw,
 		render->phase, render->swing, render->scale, glm::vec3(v.x, health->up, v.y), health->hit,
-		ecs_has(ecs, id, COMP_CHASE) ? attack_raise(ecs->chase[id].attack) : 0};
+		ecs_has(ecs, id, COMP_CHASE) ? attack_raise(ecs->chase[id].attack) : 0, burst};
 	ecs_kill(ecs, id);
 }
 
@@ -501,6 +562,7 @@ const t_system	g_systems[] = {
 	{"move",		sys_move},
 	{"push",		sys_push},
 	{"bomb",		sys_bomb},
+	{"burst",		sys_burst},
 	{"bullet",		sys_bullet},
 	{"rotate",		sys_rotate},
 	{"fire",		sys_fire},

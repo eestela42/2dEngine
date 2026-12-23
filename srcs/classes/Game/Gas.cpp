@@ -181,6 +181,22 @@ void	gas_gunshot(t_gas *gas, glm::vec3 muzzle, glm::vec3 direction)
 	smoke->life = 0.5f;
 }
 
+/* A chain can kill hundreds of them at once: only some of them make gas, or there would be no room for the rest */
+static void	burst_walkers(t_gas *gas, const t_snapshot *snapshot)
+{
+	int left = 40;
+
+	ECS_EACH_NEW(snapshot, death, ECS_MAX_DEATHS, gas->deaths_seen, i)
+	{
+		if (!snapshot->deaths[i].burst || left-- <= 0)
+			continue;
+		const glm::vec3 center(snapshot->deaths[i].pos.x, 0.7f, snapshot->deaths[i].pos.y);
+		gas_burst(gas, GAS_FIRE, center, BURST_RADIUS * 0.6f, 3);
+		gas_burst(gas, GAS_SMOKE, center, BURST_RADIUS * 0.5f, 1);
+	}
+	gas->deaths_seen = snapshot->death_count;
+}
+
 void	gas_follow_ecs(t_gas *gas, const t_snapshot *snapshot, float dt)
 {
 	for (int i = 0; i < snapshot->count; i++)
@@ -194,6 +210,7 @@ void	gas_follow_ecs(t_gas *gas, const t_snapshot *snapshot, float dt)
 		gas_explosion(gas, snapshot->explosions[i].pos, &snapshot->explosions[i].blast);
 	gas->explosions_seen = snapshot->explosion_count;
 
+	burst_walkers(gas, snapshot);
 	ECS_EACH_NEW(snapshot, impact, ECS_MAX_IMPACTS, gas->impacts_seen, i)
 	{
 		const t_impact *impact = &snapshot->impacts[i];

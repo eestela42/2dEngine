@@ -6,6 +6,7 @@
 #include <chrono>
 #include <cstdint>
 #include <mutex>
+#include <vector>
 #include <glm/glm.hpp>
 #include <classes/ECS/Blast.hpp>
 #include <classes/ECS/Crowd.hpp>
@@ -224,6 +225,9 @@ typedef struct s_ecs_settings
 	float		spit_every = 3;						// seconds
 	float		puddle_time = 0;					// seconds that a spit stays on the ground, 0: it does not
 	float		puddle_damage = 10;					// per second to a player that stands in one, or in many
+	/* some of them explode when they die, and kill others that explode too */
+	int			exploders = 0;						// %
+	float		burst_damage = 50;					// at its center, less further. To the player too
 	int			threads = 0;						// that share a tick. 0: as many as the CPU has. Changes nothing else
 }	t_ecs_settings;
 
@@ -274,6 +278,39 @@ inline float	spit_height(float left, float way)
 	return 1.3f * (1 - done) + 4 * done * (1 - done) * glm::min(1.5f, way * 0.08f);
 }
 
+/*
+Who dies in a tick hurts the ones around in the next one: a chain goes one step further per tick, whatever the order of the work.
+The bursts are kept in lists by cells of the world, as in shaders/crowd/common.glsl.
+*/
+#define BURST_RADIUS	2.0f		// blocks
+#define BURST_PUSH		6.0f		// blocks per second, at its center
+#define BURST_FASTEST	20.0f		// many bursts at once do not throw a walker faster than this
+#define BURST_CELL		4			// blocks: the ones that touch somebody are in 2 x 2 cells at most
+#define BURST_SIDE		256			// cells. Further than that the same ones are used again: the distance says who is close
+
+inline bool		explodes(const t_ecs_settings *settings, uint32_t id)
+{
+	return (int)(id * 59 % 100) < settings->exploders;
+}
+
+/* 1 at its center, 0 at its end */
+inline float	burst_power(float dist)
+{
+	return glm::max(0.0f, 1 - dist / BURST_RADIUS);
+}
+
+/* It swells and shrinks: this is how the player knows */
+inline float	exploder_swell(int tick, int id)
+{
+	return 1.08f + 0.08f * sinf((tick + id % 64) * 0.9f);
+}
+
+typedef struct s_burst
+{
+	glm::vec2	pos;
+	int			next;				// in the same cell, -1: the last one
+}	t_burst;
+
 inline int		burn_ticks(const t_ecs_settings *settings)
 {
 	return (int)(settings->burn_time * ECS_TICK_RATE + 0.5f);
@@ -322,6 +359,7 @@ typedef struct s_death
 	glm::vec3	velocity;		// blocks per second, y up
 	float		hit;			// height of the bullet, 0: its whole body was thrown
 	float		raise;			// of its arms, see t_pose
+	bool		burst;			// it exploded
 }	t_death;
 
 /* A bullet that touched something, for the dust and the sounds */
@@ -348,6 +386,7 @@ typedef struct s_snapshot
 	uint32_t								blows;				// that the player received, in BLOW_UNIT
 	uint32_t								spit_hits;
 	uint32_t								puddle_hits;
+	uint32_t								burst_hits;			// the power of all of them on the player, in BLOW_UNIT
 	int										death_count;
 	t_death									deaths[ECS_MAX_DEATHS];
 }	t_snapshot;
@@ -360,6 +399,7 @@ enum e_command
 	CMD_BOMB,
 	CMD_SHOT,
 	CMD_CHASE,
+	CMD_SETTINGS,
 	CMD_CLEAR
 };
 
@@ -384,6 +424,7 @@ typedef struct s_command
 	glm::vec2	pos;
 	float		radius;
 	t_shot		shot;
+	t_ecs_settings	settings;
 }	t_command;
 
 /*
@@ -443,6 +484,9 @@ typedef struct s_ecs
 	uint32_t	blows;							// that the player received since the start, in BLOW_UNIT
 	uint32_t	spit_hits;						// the same, one for each
 	uint32_t	puddle_hits;					// ticks when the player stood in a puddle
+	uint32_t	burst_hits;						// the power of all the bursts on the player, in BLOW_UNIT
+	std::vector<t_burst>	bursts;				// of the last tick
+	std::vector<int>		burst_cells;		// the first one of each cell, -1: none. Empty until the first burst
 	int			death_count;
 	t_death		deaths[ECS_MAX_DEATHS];
 	float		system_us[ECS_MAX_SYSTEMS + 1];		// how long each one took in the last tick, then the snapshot
@@ -489,6 +533,11 @@ void	ecs_spawn_bullets(t_ecs *ecs, const t_shot *shot);
 /* way: how far it goes, blocks */
 void	ecs_spawn_spit(t_ecs *ecs, glm::vec2 from, glm::vec2 dir, float way);
 void	ecs_kill(t_ecs *ecs, int id);
+inline int	burst_cell(glm::ivec2 cell)
+{
+	return (cell.x & (BURST_SIDE - 1)) * BURST_SIDE + (cell.y & (BURST_SIDE - 1));
+}
+void	bursts_forget(t_ecs *ecs);
 int		ecs_count(const t_ecs *ecs, uint32_t mask);
 float	ecs_random(t_ecs *ecs, float min, float max);
 /* The same for a system that runs on several threads: only depends on the entity and the tick. salt: when one needs several */
@@ -531,6 +580,8 @@ bool	ecs_send_walkers(t_ecs *ecs, int count, glm::vec2 pos, float radius);
 bool	ecs_send_bomb(t_ecs *ecs, glm::vec2 pos);
 bool	ecs_send_shot(t_ecs *ecs, const t_shot *shot);
 bool	ecs_send_chase(t_ecs *ecs, int chase, int flow_radius);		// e_chase
+/* All of them, in the middle of a game. The threads and what a walker is born with only count for what comes later */
+bool	ecs_send_settings(t_ecs *ecs, const t_ecs_settings &settings);
 bool	ecs_send_clear(t_ecs *ecs);
 
 /*

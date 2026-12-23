@@ -36,6 +36,44 @@ float	blast_power(Blast blast, vec2 at, out vec2 way)
 	return max(disc, max(on_x, on_y));
 }
 
+#ifdef USE_BURSTS
+#define PUSH_UNIT	1024.0
+
+/* The same as hurt_by_bursts in Systems.cpp */
+void	hurt_by_bursts(uint id, vec2 pos, inout vec2 v)
+{
+	const ivec2	low = ivec2(floor((pos - BURST_RADIUS) / BURST_CELL)), high = ivec2(floor((pos + BURST_RADIUS) / BURST_CELL));
+	ivec2		push = ivec2(0);
+	int			hp = max(health[id].hp, -int(HP_MOST));
+	float		most = 0.0;
+
+	for (int x = low.x; x <= high.x; x++)
+	for (int y = low.y; y <= high.y; y++)
+		for (uint burst = bursts[burst_cell(ivec2(x, y))]; burst != 0u;)
+		{
+			const uint	place = burst_place(burst);
+			const vec2	way = pos - vec2(uintBitsToFloat(bursts[place]), uintBitsToFloat(bursts[place + 1u]));
+			const float	dist = length(way), power = burst_power(dist);
+
+			burst = bursts[place + 2u];
+			if (power <= 0.0)
+				continue;
+			if (dist > 0.001)
+				push += ivec2(round(way / dist * (BURST_PUSH * (0.33 + power) * PUSH_UNIT)));
+			hp = max(hp - hp_units(burst_damage * power * HP_UNIT), -int(HP_MOST));
+			most = max(most, power);
+		}
+	if (most <= 0.0)
+		return;
+	v += vec2(push) / PUSH_UNIT;
+	if (length(v) > BURST_FASTEST)
+		v *= BURST_FASTEST / length(v);
+	health[id].hp = hp;
+	health[id].hurt_time = 0.3;
+	health[id].fall = packHalf2x16(vec2(BURST_PUSH * (0.2 + 0.4 * most), 0.0));
+}
+#endif
+
 void main()
 {
 	const uint i = gl_GlobalInvocationID.x;
@@ -61,6 +99,8 @@ void main()
 		catches_fire = catches_fire || burn_ticks > 0;
 		health[id].fall = packHalf2x16(vec2(blast.push * (0.2 + 0.4 * power), 0.0));
 	}
+	if (bursts_on != 0 && bursts[0] != 0u)
+		hurt_by_bursts(id, me.pos, v);
 #endif
 	if (catches_fire)
 		chase[id].hit = (chase[id].hit & ~BURN_MASK) | uint(burn_ticks) << BURN_BITS;

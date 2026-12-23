@@ -50,11 +50,30 @@ float	burn_light(uint id)
 	return 0.45 + 0.2 * sin(float(tick + int(id % 64u)) * 1.9);
 }
 
+void	explode(uint id)
+{
+	const uint	burst = atomicAdd(bursts[0], 1u) + 1u;
+	const uint	place = burst_place(burst);
+
+	bursts[place] = floatBitsToUint(position[id].x);
+	bursts[place + 1u] = floatBitsToUint(position[id].y);
+	bursts[place + 2u] = atomicExchange(bursts[burst_cell(ivec2(floor(position[id] / BURST_CELL)))], burst);
+	atomicAdd(burst_hits, uint(BLOW_UNIT * burst_power(distance(position[id], player)) + 0.5));
+}
+
+/* As in ECS.hpp */
+float	exploder_swell(uint id)
+{
+	return 1.08 + 0.08 * sin(float(tick + int(id % 64u)) * 0.9);
+}
+
 void	die(uint id, vec2 v, vec4 a, float scale)
 {
 	free_slots[atomicAdd(free_count, 1u) % capacity] = id;
 	health[id].hp = NOBODY;
 	pose[id] = Pose(vec2(0), 0u, 0u);
+	if (explodes(id))
+		explode(id);
 	const uint n = atomicAdd(death_count, 1u);
 	const vec2 fall = unpackHalf2x16(health[id].fall);		// up, hit
 
@@ -97,5 +116,6 @@ void main()
 	a.w += (min(1.0, speed / 2.5) - a.w) * min(1.0, 8.0 * DT);
 	a.z = wrap_angle(a.z + min(speed, 5.0) * 4.2 / scale * DT);
 	anim[id] = a;
-	pose[id] = make_pose(position[id], a, hurt > DT ? 1.0 : burns ? burn_light(id) : 0.0, scale, attack_player(id));
+	pose[id] = make_pose(position[id], a, hurt > DT ? 1.0 : burns ? burn_light(id) : 0.0,
+		explodes(id) ? scale * exploder_swell(id) : scale, attack_player(id));
 }

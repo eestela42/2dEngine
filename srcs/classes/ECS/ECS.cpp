@@ -29,9 +29,18 @@ void	ecs_free(t_ecs *ecs)
 	delete ecs;
 }
 
+/* The cells are only cleaned where there was something */
+void	bursts_forget(t_ecs *ecs)
+{
+	for (const t_burst &burst : ecs->bursts)
+		ecs->burst_cells[burst_cell(glm::ivec2(glm::floor(burst.pos / (float)BURST_CELL)))] = -1;
+	ecs->bursts.clear();
+}
+
 void	ecs_set_driver(t_ecs *ecs, const t_driver *driver)
 {
 	ecs->driver = driver;
+	bursts_forget(ecs);
 	ECS_EACH(ecs, id, 0)
 		if (ecs->mask[id] & (COMP_CHASE | COMP_BULLET | COMP_SPIT))
 			ecs->mask[id] = 0;
@@ -252,6 +261,8 @@ static t_pose	get_pose(const t_ecs *ecs, int id)
 	{
 		pose.flash = ecs->health[id].hurt_time > 0 ? 1 : ecs->health[id].burn > 0 ? burn_light(ecs->tick, id) : 0;
 		pose.raise = attack_raise(ecs->chase[id].attack);
+		if (explodes(&ecs->settings, id))
+			pose.scale *= exploder_swell(ecs->tick, id);
 	}
 	else if (render->model == MODEL_BOMB)
 	{
@@ -295,6 +306,11 @@ static void	run_command(t_ecs *ecs, const t_command *command)
 	case CMD_SHOT:
 		ecs_spawn_bullets(ecs, &command->shot);
 		break;
+	case CMD_SETTINGS:
+		ecs->chase_changes += command->settings.chase != ecs->settings.chase
+			|| command->settings.flow_radius != ecs->settings.flow_radius;
+		ecs->settings = command->settings;
+		break;
 	case CMD_CHASE:
 		ecs->settings.chase = command->count;
 		ecs->settings.flow_radius = (int)command->radius;
@@ -305,6 +321,7 @@ static void	run_command(t_ecs *ecs, const t_command *command)
 	case CMD_CLEAR:
 		for (int id = 0; id < ecs->end; id++)
 			ecs_kill(ecs, id);
+		bursts_forget(ecs);
 		if (ecs->driver)
 			ecs->driver->clear(ecs->driver->ctx);
 		break;
@@ -386,6 +403,7 @@ static void	write_snapshot(t_ecs *ecs)
 	snapshot->blows = ecs->blows;
 	snapshot->spit_hits = ecs->spit_hits;
 	snapshot->puddle_hits = ecs->puddle_hits;
+	snapshot->burst_hits = ecs->burst_hits;
 	snapshot->death_count = ecs->death_count;
 	std::copy(ecs->deaths, ecs->deaths + ECS_MAX_DEATHS, snapshot->deaths);
 	snapshot->time = std::chrono::steady_clock::now();
@@ -484,12 +502,19 @@ bool	ecs_send_shot(t_ecs *ecs, const t_shot *shot)
 
 bool	ecs_send_chase(t_ecs *ecs, int chase, int flow_radius)
 {
-	return send_command(ecs, {CMD_CHASE, chase, glm::vec2(0), (float)flow_radius, {}});
+	return send_command(ecs, {CMD_CHASE, chase, glm::vec2(0), (float)flow_radius, {}, {}});
+}
+
+bool	ecs_send_settings(t_ecs *ecs, const t_ecs_settings &settings)
+{
+	t_command command = {CMD_SETTINGS, 0, glm::vec2(0), 0, {}, settings};
+
+	return send_command(ecs, command);
 }
 
 bool	ecs_send_clear(t_ecs *ecs)
 {
-	return send_command(ecs, {CMD_CLEAR, 0, glm::vec2(0), 0, {}});
+	return send_command(ecs, {CMD_CLEAR, 0, glm::vec2(0), 0, {}, {}});
 }
 
 const t_snapshot	*ecs_read_snapshot(t_ecs *ecs, float *blend)

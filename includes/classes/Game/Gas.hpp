@@ -91,6 +91,7 @@ typedef struct s_gas
 	float		time;
 	uint32_t	random;
 	int			explosions_seen;	// see gas_follow_ecs
+	int			deaths_seen;
 	int			impacts_seen;
 }	t_gas;
 

@@ -1041,11 +1041,12 @@ void Game::manageUI()
 		changed |= ImGui::SliderInt("Flow radius", &params.ecs.flow_radius, FLOW_MIN_RADIUS, FLOW_MAX_RADIUS);
 		changed |= ImGui::SliderInt("Spitters, %", &params.ecs.spitters, 0, 100, "%d");
 		changed |= ImGui::SliderFloat("Puddles, seconds", &params.ecs.puddle_time, 0, 20);
+		changed |= ImGui::SliderInt("Exploders, %", &params.ecs.exploders, 0, 100, "%d");
 		changed |= ImGui::SliderFloat("Fire, seconds", &params.ecs.burn_time, 0, 20);
 		changed |= ImGui::SliderFloat("Fire, spread", &params.ecs.burn_spread, 0, 20);
 		changed |= ImGui::SliderInt("Far flow radius", &params.ecs.flow_far, 0, FLOW_FAR_RADIUS);
 		if (changed)
-			ecs_send_chase(ecs, params.ecs.chase, params.ecs.flow_radius);
+			ecs_send_settings(ecs, params.ecs);
 	}
 
 	player->DrawUI();
