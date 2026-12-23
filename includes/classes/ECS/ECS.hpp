@@ -8,9 +8,11 @@
 #include <mutex>
 #include <glm/glm.hpp>
 #include <classes/ECS/Blast.hpp>
+#include <classes/ECS/Crowd.hpp>
 #include <classes/ECS/Flow.hpp>
 #include <classes/ECS/Pierce.hpp>
 #include <classes/ECS/Tiles.hpp>
+#include <classes/ECS/Workers.hpp>
 
 /*
 2D ECS, written C style : plain structs, flat arrays and functions.
@@ -34,7 +36,7 @@ The ground is read through ecs->tiles (Tiles.hpp), never from the chunks directl
 */
 
 #ifndef ECS_MAX_ENTITIES				// bench/chase_bench.cpp needs more
-# define ECS_MAX_ENTITIES	4096
+# define ECS_MAX_ENTITIES	65536
 #endif
 #define ECS_MAX_COMMANDS	64
 #define ECS_MAX_SYSTEMS	32
@@ -151,6 +153,7 @@ typedef struct s_ecs_settings
 	t_blast		bomb_blast = {3.5f, 8, 3};			// disc, length and width of the cross
 	float		bomb_damage = 200;					// at its center, less further
 	float		bomb_push = 12;						// blocks per second, at its center
+	int			threads = 0;						// that share a tick. 0: as many as the CPU has. Changes nothing else
 }	t_ecs_settings;
 
 /*** What the render thread sees ***/
@@ -249,16 +252,6 @@ typedef struct s_command
 	t_shot		shot;
 }	t_command;
 
-/* Cells of 1 block, each one is a linked list : who is near who (sys_push) */
-#define GRID_SIDE			128		// power of 2
-
-typedef struct s_grid
-{
-	int			head[GRID_SIDE * GRID_SIDE];
-	int			next[ECS_MAX_ENTITIES];
-	glm::ivec2	cell[ECS_MAX_ENTITIES];
-}	t_grid;
-
 typedef struct s_ecs
 {
 	/*** only the ECS thread touches these ***/
@@ -285,7 +278,9 @@ typedef struct s_ecs
 	uint32_t	random;
 	t_tiles		tiles;
 	t_flow		flow;
-	t_grid		grid;
+	t_crowd		crowd;
+	t_workers	workers;
+	uint32_t	tick;							// how many were done
 	int			explosion_count;
 	t_explosion	explosions[ECS_MAX_EXPLOSIONS];
 	int			impact_count;
@@ -332,6 +327,8 @@ void	ecs_spawn_bullets(t_ecs *ecs, const t_shot *shot);
 void	ecs_kill(t_ecs *ecs, int id);
 int		ecs_count(const t_ecs *ecs, uint32_t mask);
 float	ecs_random(t_ecs *ecs, float min, float max);
+/* The same for a system that runs on several threads: only depends on the entity and the tick. salt: when one needs several */
+float	ecs_random_of(const t_ecs *ecs, int id, int salt, float min, float max);
 
 /* Alive, with all these components */
 static inline bool	ecs_has(const t_ecs *ecs, int id, uint32_t mask)
@@ -343,6 +340,23 @@ static inline bool	ecs_has(const t_ecs *ecs, int id, uint32_t mask)
 #define ECS_EACH(ecs, id, components) \
 	for (int id = 0; id < (ecs)->end; id++) \
 		if (ecs_has(ecs, id, components))
+
+/*
+The same on all the threads, for the systems where an entity only writes its own components:
+
+	ecs_each_parallel(ecs, COMP_POSITION | COMP_BOMB, [=](int id) { ... });
+*/
+#define ECS_GRAIN	8192		// entities in a task
+
+template <typename F>
+void	ecs_each_parallel(t_ecs *ecs, uint32_t components, F work)
+{
+	workers_for(&ecs->workers, ecs->end, ECS_GRAIN, [&](int begin, int end) {
+		for (int id = begin; id < end; id++)
+			if (ecs_has(ecs, id, components))
+				work(id);
+	});
+}
 
 /*** Main thread ***/
 

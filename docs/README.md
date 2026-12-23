@@ -4,6 +4,8 @@
 |---|---|
 | this page | commands, controls, threads, what happens in a frame |
 | [entities.md](entities.md) | the ECS: walkers, bombs, bullets, bodies of the dead |
+| [crowd.md](crowd.md) | many bodies that push each other: sorted by block, on several threads |
+| [million.md](million.md) | the goal of a million monsters: how it is measured, where we are |
 | [pathfinding.md](pathfinding.md) | how the monsters find the player: the two ways, compared |
 | [player.md](player.md) | the character, its animations, the guns |
 | [light.md](light.md) | culling, the sun and its shadows |

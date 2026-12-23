@@ -1,0 +1,71 @@
+#ifndef ECS_CROWD_HPP
+#define ECS_CROWD_HPP
+
+#include <cstdint>
+#include <vector>
+#include <glm/glm.hpp>
+
+/*
+The entities that have a body, sorted by the block they stand on: who is near who.
+docs/crowd.md explains it, with pictures.
+
+	crowd_sort(ecs);			copies the bodies here, sorted
+	crowd_push(ecs);			pushes them out of each other, and writes the entities back
+	crowd_first_on_line(...)	who a bullet meets
+
+The neighbours of a body are next to it in memory: this is what makes it fast, much more than the threads.
+*/
+
+struct s_ecs;
+
+#define CROWD_ROWS		16			// rows of blocks in a stripe, 2 at least: a stripe also writes on the row after it
+#define CROWD_MIN_SIDE	64			// 2 stripes at least, and an even number of them
+
+enum e_body
+{
+	BODY_PUSHED		= 1 << 0,		// COMP_PUSH: the others ignore it without this
+	BODY_NEAR_WALL	= 1 << 1		// something solid or not loaded around its block
+};
+
+/* What is read or written only when two bodies touch */
+typedef struct s_crowd_body
+{
+	int			id;
+	uint32_t	slot;				// its block, see slot_of
+	glm::vec2	v;
+	float		radius;				// against the walls
+	uint32_t	flags;				// e_body
+}	t_crowd_body;
+
+typedef struct s_crowd
+{
+	int						count;
+	int						side;		// blocks on the side of the grid, power of 2. It wraps around
+	int						drift;		// how many blocks away from its slot a body can be, after the pushes
+	std::vector<int>		start;		// start[slot] to start[slot + 1]: who is on this block
+
+	/* what is read for each pair is alone in its arrays */
+	std::vector<glm::vec2>	pos;
+	std::vector<float>		room;		// its radius for the other bodies
+	std::vector<t_crowd_body>		body;
+
+	/* first step of the sort: by stripe */
+	std::vector<glm::vec2>	loose_pos;
+	std::vector<float>		loose_room;
+	std::vector<t_crowd_body>		loose_body;
+	std::vector<int>		stripe_start;
+	std::vector<int>		block_counts;
+}	t_crowd;
+
+void	crowd_sort(struct s_ecs *ecs);
+void	crowd_push(struct s_ecs *ecs);
+
+/*
+The closest body that a disc of this radius touches when it goes from `after` to *distance on a line.
+Returns its id, and *distance becomes how far it is. -1 if there is none.
+wanted(id) says if it counts. Same distance: the smallest id.
+*/
+int		crowd_first_on_line(const t_crowd *crowd, glm::vec2 from, glm::vec2 dir, float radius, float after,
+			float *distance, bool (*wanted)(const void *ctx, int id), const void *ctx);
+
+#endif

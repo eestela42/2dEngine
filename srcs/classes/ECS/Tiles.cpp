@@ -17,33 +17,56 @@ void	tiles_init(t_tiles *tiles, t_terrain terrain)
 {
 	tiles->terrain = terrain;
 	tiles->version = terrain.version(terrain.ctx);
-	tiles->stamp = 1;			// the chunks start at 0 : none is up to date
+	tiles->stamp = 1;
+	tiles->turn = 2;			// the chunks start at 0 : none is up to date. They are never at 1 : see LOADING
 }
 
 /* The version is read before the chunks : a change in between only costs one more reload. */
 void	tiles_refresh(t_tiles *tiles)
 {
-	const uint32_t version = tiles->terrain.version(tiles->terrain.ctx);
+	const uint32_t	version = tiles->terrain.version(tiles->terrain.ctx);
+	const bool		changed = version != tiles->version;
 
-	if (version == tiles->version)
+	if (!changed && !tiles->crowded)
 		return;
 	tiles->version = version;
-	tiles->stamp++;
+	tiles->stamp += changed;
+	tiles->turn++;
+	tiles->crowded = false;
 }
 
-/* Two chunks 64 chunks apart share a slot : then they reload each other, it stays right. */
-static const t_tile_chunk	*get_chunk(t_tiles *tiles, int x, int y)
-{
-	const int		slot = (x & (TILES_CACHE - 1)) * TILES_CACHE + (y & (TILES_CACHE - 1));
-	t_tile_chunk	*chunk = &tiles->chunks[slot];
+#define LOADING		1u
 
-	if (chunk->stamp == tiles->stamp && chunk->x == x && chunk->y == y)
-		return chunk;
+/*
+Two chunks TILES_CACHE apart share a slot, and two threads can want the same one: the first takes it,
+the other loads a copy for itself, valid until its next call.
+*/
+static const t_tile_chunk	*load_chunk(t_tiles *tiles, t_tile_chunk *slot, int x, int y)
+{
+	static thread_local t_tile_chunk	mine;
+	uint32_t							turn = slot->turn.load(std::memory_order_acquire);
+	const bool							taken = turn != LOADING && turn != tiles->turn
+		&& slot->turn.compare_exchange_strong(turn, LOADING, std::memory_order_acquire);
+	t_tile_chunk						*chunk = taken ? slot : &mine;
+
 	chunk->x = x;
 	chunk->y = y;
-	chunk->stamp = tiles->stamp;
 	chunk->loaded = tiles->terrain.load(tiles->terrain.ctx, x, y, &chunk->solid);
+	if (taken)
+		slot->turn.store(tiles->turn, std::memory_order_release);
+	else if (turn == tiles->turn)
+		tiles->crowded = true;
 	return chunk;
+}
+
+static const t_tile_chunk	*get_chunk(t_tiles *tiles, int x, int y)
+{
+	const int		place = (x & (TILES_CACHE - 1)) * TILES_CACHE + (y & (TILES_CACHE - 1));
+	t_tile_chunk	*slot = &tiles->chunks[place];
+
+	if (slot->turn.load(std::memory_order_acquire) == tiles->turn && slot->x == x && slot->y == y)
+		return slot;
+	return load_chunk(tiles, slot, x, y);
 }
 
 const t_tile_rows	*tiles_of_chunk(t_tiles *tiles, int chunk_x, int chunk_y)

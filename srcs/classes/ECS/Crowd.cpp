@@ -1,0 +1,394 @@
+#include <classes/ECS/ECS.hpp>
+
+#include <cmath>
+
+#define PLAYER_RADIUS	0.3f		// for the entities. Against the blocks it is player.collision_radius, smaller
+#define PUSH_PASSES		4
+#define ID_BLOCK		16384		// entities read by one task
+#define STRIPE_BODIES	1024		// a task pushes about this many bodies, or more
+
+/*** Sorting ***/
+
+/* The slot of a block. Blocks `side` apart share one: it is right too, they are too far to touch. */
+static uint32_t	slot_of(int side, int x, int y)
+{
+	return (uint32_t)(x & (side - 1)) * side + (y & (side - 1));
+}
+
+/* As many blocks as bodies, or more: then a slot nearly never mixes blocks far from each other */
+static int	side_for(int count)
+{
+	int side = CROWD_MIN_SIDE;
+
+	while (side * side < 2 * count && side < 4096)
+		side *= 2;
+	return side;
+}
+
+/*
+First by stripe, then by block inside of each stripe: each step writes in few places at once, which the cache likes.
+The order of the ids is kept in a slot, so the result is the same with any number of threads.
+*/
+static void	sort_by_stripe(t_ecs *ecs)
+{
+	t_crowd		*crowd = &ecs->crowd;
+	const int	stripes = crowd->side / CROWD_ROWS;
+	const int	blocks = (ecs->end + ID_BLOCK - 1) / ID_BLOCK;
+	const int	stripe_size = crowd->side * CROWD_ROWS;
+
+	/* how many bodies each block of ids has in each stripe */
+	crowd->block_counts.assign(blocks * stripes, 0);
+	workers_for(&ecs->workers, ecs->end, ID_BLOCK, [=](int begin, int end) {
+		int *counts = &crowd->block_counts[begin / ID_BLOCK * stripes];
+
+		for (int id = begin; id < end; id++)
+			if (ecs_has(ecs, id, COMP_POSITION | COMP_COLLIDER))
+				counts[(floor_int(ecs->position[id].x) & (crowd->side - 1)) / CROWD_ROWS]++;
+	});
+	/* so where each of them writes */
+	int total = 0;
+	crowd->stripe_start.resize(stripes + 1);
+	for (int stripe = 0; stripe < stripes; stripe++)
+	{
+		crowd->stripe_start[stripe] = total;
+		for (int block = 0; block < blocks; block++)
+		{
+			int *count = &crowd->block_counts[block * stripes + stripe];
+			const int first = total;
+			total += *count;
+			*count = first;
+		}
+	}
+	crowd->stripe_start[stripes] = total;
+	crowd->count = total;
+	if ((int)crowd->pos.size() < total)
+	{
+		const int room = total + total / 4;
+		crowd->pos.resize(room), crowd->room.resize(room), crowd->body.resize(room);
+		crowd->loose_pos.resize(room), crowd->loose_room.resize(room), crowd->loose_body.resize(room);
+	}
+	workers_for(&ecs->workers, ecs->end, ID_BLOCK, [=](int begin, int end) {
+		int *next = &crowd->block_counts[begin / ID_BLOCK * stripes];
+
+		for (int id = begin; id < end; id++)
+		{
+			if (!ecs_has(ecs, id, COMP_POSITION | COMP_COLLIDER))
+				continue;
+			const glm::vec2		pos = ecs->position[id];
+			const t_collider	*collider = &ecs->collider[id];
+			const uint32_t		slot = slot_of(crowd->side, floor_int(pos.x), floor_int(pos.y));
+			const int			i = next[slot / stripe_size]++;
+
+			crowd->loose_pos[i] = pos;
+			crowd->loose_room[i] = collider->radius - collider->squeeze;
+			crowd->loose_body[i] = {id, slot, ecs->velocity[id].v, collider->radius,
+				ecs_has(ecs, id, COMP_PUSH) ? (uint32_t)BODY_PUSHED : 0u};
+		}
+	});
+}
+
+/* Around its block, is there something that can stop a body ? If not, no need to look at the walls to push it */
+static void	find_walls(t_ecs *ecs, int begin, int end)
+{
+	t_crowd		*crowd = &ecs->crowd;
+	glm::ivec2	last(INT32_MAX);
+	uint32_t	near_wall = 0;
+
+	for (int i = begin; i < end; i++)
+	{
+		const glm::ivec2 tile(floor_int(crowd->pos[i].x), floor_int(crowd->pos[i].y));
+
+		if (tile != last)
+			near_wall = tiles_under_box(&ecs->tiles, glm::vec2(tile) + 0.5f, 1.5f) ? BODY_NEAR_WALL : 0;
+		last = tile;
+		crowd->body[i].flags |= near_wall;
+	}
+}
+
+static void	sort_stripe(t_ecs *ecs, int stripe)
+{
+	t_crowd		*crowd = &ecs->crowd;
+	const int	size = crowd->side * CROWD_ROWS;
+	const int	first = crowd->stripe_start[stripe], last = crowd->stripe_start[stripe + 1];
+	int			*start = &crowd->start[stripe * size];
+
+	std::fill_n(start, size, 0);
+	for (int i = first; i < last; i++)
+		start[crowd->loose_body[i].slot - stripe * size]++;
+	/* start becomes the end of each slot, then goes back to its start as the slot is filled from its end */
+	for (int slot = 0, total = first; slot < size; slot++)
+		start[slot] = total += start[slot];
+	for (int i = last - 1; i >= first; i--)
+	{
+		const int to = --start[crowd->loose_body[i].slot - stripe * size];
+
+		crowd->pos[to] = crowd->loose_pos[i];
+		crowd->room[to] = crowd->loose_room[i];
+		crowd->body[to] = crowd->loose_body[i];
+	}
+	find_walls(ecs, first, last);
+}
+
+void	crowd_sort(t_ecs *ecs)
+{
+	t_crowd *crowd = &ecs->crowd;
+
+	crowd->side = side_for(ecs->end);
+	crowd->drift = 0;
+	crowd->start.resize(crowd->side * crowd->side + 1);
+	sort_by_stripe(ecs);
+	const int stripes = crowd->side / CROWD_ROWS;
+	workers_for(&ecs->workers, stripes, 1 + STRIPE_BODIES * stripes / (crowd->count + 1), [=](int begin, int end) {
+		for (int stripe = begin; stripe < end; stripe++)
+			sort_stripe(ecs, stripe);
+	});
+	crowd->start[crowd->side * crowd->side] = crowd->count;
+}
+
+/*** Pushing : the bodies are circles between each other ***/
+
+/* Returns the vector that gets b out of a. They touch: dist2 < radius * radius */
+static glm::vec2	overlap(glm::vec2 diff, float dist2, float radius, int seed)
+{
+	const float dist = sqrtf(dist2);
+
+	if (dist < 0.0001f)		// same place : any direction, but not the same for everybody
+		return radius * glm::vec2(cosf(seed * 2.4f), sinf(seed * 2.4f));
+	return diff * ((radius - dist) / dist);
+}
+
+/* Stop walking toward what we touch. dir goes from the obstacle to the entity. */
+static void	stop_toward(glm::vec2 *v, glm::vec2 dir)
+{
+	const float	speed = glm::dot(*v, dir);
+
+	if (speed < 0)
+		*v -= dir * speed;
+}
+
+/* Moves a body out of what it touches, as far as the walls let it */
+static void	push_out(t_ecs *ecs, int i, glm::vec2 push)
+{
+	t_crowd			*crowd = &ecs->crowd;
+	const t_crowd_body	*body = &crowd->body[i];
+	const glm::vec2	to = crowd->pos[i] + push;
+	glm::bvec2		hit;
+
+	/* still on its own block, with nothing around: nearly always */
+	if (!(body->flags & BODY_NEAR_WALL) && slot_of(crowd->side, floor_int(to.x), floor_int(to.y)) == body->slot
+		&& fabsf(push.x) < 1 && fabsf(push.y) < 1)
+		crowd->pos[i] = to;
+	else
+		tiles_move_box(&ecs->tiles, &crowd->pos[i], push, body->radius, &hit);
+}
+
+static void	push_pair(t_ecs *ecs, int a, int b, glm::vec2 diff, float dist2, float radius)
+{
+	t_crowd_body *body_a = &ecs->crowd.body[a], *body_b = &ecs->crowd.body[b];
+
+	if (!(body_a->flags & body_b->flags & BODY_PUSHED))
+		return;
+	const glm::vec2	push = overlap(diff, dist2, radius, body_a->id + body_b->id);
+	const glm::vec2	dir = glm::normalize(push);
+
+	push_out(ecs, a, push * -0.5f);
+	push_out(ecs, b, push * 0.5f);
+	stop_toward(&body_a->v, -dir);
+	stop_toward(&body_b->v, dir);
+}
+
+/* a against everybody from begin to end */
+static bool	push_range(t_ecs *ecs, int a, int begin, int end)
+{
+	const t_crowd	*crowd = &ecs->crowd;
+	bool			pushed = false;
+
+	for (int b = begin; b < end; b++)
+	{
+		const glm::vec2	diff = crowd->pos[b] - crowd->pos[a];
+		const float		dist2 = diff.x * diff.x + diff.y * diff.y;
+		const float		radius = crowd->room[a] + crowd->room[b];
+
+		if (dist2 >= radius * radius)
+			continue;
+		push_pair(ecs, a, b, diff, dist2, radius);
+		pushed = true;
+	}
+	return pushed;
+}
+
+/*
+Each pair once: a block looks at itself, the next one on its row, and 3 on the next row.
+In memory it is only two ranges, except on the sides of the grid.
+*/
+static bool	push_block(t_ecs *ecs, int x, int y)
+{
+	const t_crowd	*crowd = &ecs->crowd;
+	const int		*start = crowd->start.data();
+	const int		side = crowd->side;
+	const int		row = x * side, next_row = ((x + 1) & (side - 1)) * side;
+	bool			pushed = false;
+
+	for (int a = start[row + y]; a < start[row + y + 1]; a++)
+	{
+		if (y > 0 && y < side - 1)
+		{
+			pushed |= push_range(ecs, a, a + 1, start[row + y + 2]);
+			pushed |= push_range(ecs, a, start[next_row + y - 1], start[next_row + y + 2]);
+			continue;
+		}
+		const int left = (y - 1) & (side - 1), right = (y + 1) & (side - 1);
+		pushed |= push_range(ecs, a, a + 1, start[row + y + 1]);
+		pushed |= push_range(ecs, a, start[row + right], start[row + right + 1]);
+		for (const int slot : {next_row + left, next_row + y, next_row + right})
+			pushed |= push_range(ecs, a, start[slot], start[slot + 1]);
+	}
+	return pushed;
+}
+
+/* The player is never pushed */
+static bool	push_from_player(t_ecs *ecs)
+{
+	t_crowd		*crowd = &ecs->crowd;
+	const int	player_x = floor_int(ecs->player.x), player_y = floor_int(ecs->player.y);
+	bool		pushed = false;
+
+	/* 2 blocks around: they can have been pushed out of their slot */
+	for (int x = player_x - 2; x <= player_x + 2; x++)
+	for (int y = player_y - 2; y <= player_y + 2; y++)
+	{
+		const uint32_t slot = slot_of(crowd->side, x, y);
+
+		for (int i = crowd->start[slot]; i < crowd->start[slot + 1]; i++)
+		{
+			const glm::vec2	diff = crowd->pos[i] - ecs->player;
+			const float		dist2 = diff.x * diff.x + diff.y * diff.y;
+			const float		radius = PLAYER_RADIUS + crowd->room[i];
+
+			if (dist2 >= radius * radius || !(crowd->body[i].flags & BODY_PUSHED))
+				continue;
+			const glm::vec2 push = overlap(diff, dist2, radius, crowd->body[i].id);
+			push_out(ecs, i, push);
+			stop_toward(&crowd->body[i].v, glm::normalize(push));
+			pushed = true;
+		}
+	}
+	return pushed;
+}
+
+/*
+A stripe writes on its rows and on the first row of the next stripe. So all the even stripes
+can work at the same time, then all the odd ones: no lock, and always the same result.
+*/
+static bool	push_stripes(t_ecs *ecs, int parity)
+{
+	t_crowd				*crowd = &ecs->crowd;
+	const int			stripes = crowd->side / CROWD_ROWS;
+	const int			grain = 1 + STRIPE_BODIES * stripes / (crowd->count + 1);
+	std::atomic<bool>	pushed(false);
+
+	workers_for(&ecs->workers, stripes / 2, grain, [&](int begin, int end) {
+		for (int i = begin; i < end; i++)
+		{
+			const int	stripe = 2 * i + parity;
+			bool		mine = false;
+
+			if (crowd->stripe_start[stripe] == crowd->stripe_start[stripe + 1])
+				continue;
+			for (int x = stripe * CROWD_ROWS; x < (stripe + 1) * CROWD_ROWS; x++)
+				for (int y = 0; y < crowd->side; y++)
+					mine |= push_block(ecs, x, y);
+			if (mine)
+				pushed.store(true, std::memory_order_relaxed);
+		}
+	});
+	return pushed;
+}
+
+/* Back to the entities */
+static void	write_back(t_ecs *ecs)
+{
+	t_crowd				*crowd = &ecs->crowd;
+	std::atomic<int>	drift(0);
+
+	workers_for(&ecs->workers, crowd->count, 8192, [&](int begin, int end) {
+		int furthest = 0;
+
+		for (int i = begin; i < end; i++)
+		{
+			const int		id = crowd->body[i].id;
+			const glm::vec2	pos = crowd->pos[i], before = ecs->position[id];
+
+			furthest = std::max(furthest, std::abs(floor_int(pos.x) - floor_int(before.x)));
+			furthest = std::max(furthest, std::abs(floor_int(pos.y) - floor_int(before.y)));
+			ecs->position[id] = pos;
+			ecs->velocity[id].v = crowd->body[i].v;
+		}
+		int known = drift;
+		while (known < furthest && !drift.compare_exchange_weak(known, furthest))
+			;
+	});
+	crowd->drift = drift;
+}
+
+void	crowd_push(t_ecs *ecs)
+{
+	bool pushed = true;
+
+	for (int pass = 0; pushed && pass < PUSH_PASSES; pass++)
+	{
+		pushed = push_stripes(ecs, 0);
+		pushed |= push_stripes(ecs, 1);
+		pushed |= push_from_player(ecs);
+	}
+	write_back(ecs);
+}
+
+/*** Looking for somebody ***/
+
+int	crowd_first_on_line(const t_crowd *crowd, glm::vec2 from, glm::vec2 dir, float radius, float after,
+		float *distance, bool (*wanted)(const void *ctx, int id), const void *ctx)
+{
+	const float		reach = 0.5f + radius + crowd->drift;		// 0.5: the biggest body
+	const glm::vec2	to = from + dir * *distance;
+	const glm::vec2	low = glm::min(from, to), high = glm::max(from, to);
+	int				target = -1;
+
+	for (int x = floor_int(low.x - reach); x <= floor_int(high.x + reach); x++)
+	{
+		/* the part of the line that is close to this row */
+		float y0 = low.y, y1 = high.y;
+		if (fabsf(dir.x) > 0.001f)
+		{
+			const float a = from.y + dir.y * (x - reach - from.x) / dir.x;
+			const float b = from.y + dir.y * (x + 1 + reach - from.x) / dir.x;
+			y0 = glm::max(y0, glm::min(a, b));
+			y1 = glm::min(y1, glm::max(a, b));
+		}
+		for (int y = floor_int(y0 - reach); y <= floor_int(y1 + reach); y++)
+		{
+			const uint32_t slot = slot_of(crowd->side, x, y);
+
+			for (int i = crowd->start[slot]; i < crowd->start[slot + 1]; i++)
+			{
+				/* the center of the body, seen from the start: how far forward, and how far on the side */
+				const int		id = crowd->body[i].id;
+				const glm::vec2	way = crowd->pos[i] - from;
+				const float		along = glm::dot(way, dir);
+				const float		side = way.x * dir.y - way.y * dir.x;
+				const float		touch = crowd->body[i].radius + radius;
+
+				if (along < -touch || fabsf(side) >= touch)
+					continue;
+				/* where the line enters the circle */
+				const float entry = glm::max(0.0f, along - sqrtf(touch * touch - side * side));
+				if (entry < after || entry > *distance || (entry == *distance && (target < 0 || id > target))
+					|| (along < 0 && glm::length(way) >= touch) || !wanted(ctx, id))
+					continue;
+				*distance = entry;
+				target = id;
+			}
+		}
+	}
+	return target;
+}

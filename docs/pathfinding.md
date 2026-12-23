@@ -44,7 +44,7 @@ Two problems found on the way, and their solutions:
 ## The method
 
 `make bench-chase` (`bench/chase_bench.cpp`, about 40 s). The ECS alone, without the game or the graphics, compiled with
-room for 65,536 monsters (4,096 in the game). Same seed, same maps, same start for both ways.
+room for 65,536 monsters. Same seed, same maps, same start for both ways.
 
 The lands are 544x544 blocks, what the game loads by default:
 
@@ -169,7 +169,7 @@ The player who does not move costs nothing: the field is not made again.
 
 To really have many more monsters, in this order:
 
-1. raise `ECS_MAX_ENTITIES` (4,096 now). The ECS has room for about 16,000 in 12% of a tick;
+1. raise `ECS_MAX_ENTITIES` (65,536 now). The ECS has room for about 16,000 in 12% of a tick;
 2. check the graphics: each monster is about 1,400 triangles, and nothing here measures it;
 3. make `push` faster (several threads, or fewer passes for the far ones).
 

@@ -27,6 +27,19 @@ Ryzen 7 7700X, one thread, in microseconds per tick:
 - **push**: the grid has 128 x 128 cells and wraps around. On a big land, walkers far from each other share a cell.
 - **bullet**: each bullet looks at every walker.
 
+## Now
+
+16 threads, "everything at once", in microseconds per tick:
+
+| what changed | 4,096 | 65,536 | 262,144 | 1,000,000 | ticks/s with a million |
+|---|---|---|---|---|---|
+| before | 3,092 | 105,763 | 910,832 | too long | |
+| crowd sorted by block, threads ([crowd.md](crowd.md)) | 1,047 | 5,474 | 13,923 | 42,949 | 23 |
+
+The crowd is as good as before: with 65,536 walkers, the mean overlap is 0.0188 block (it was 0.0191), nobody in a wall.
+
+With a million: push 27,489, snapshot 4,732, chase 2,992, move 2,464, unstick 1,511, the rest 3,761.
+
 ## The branches
 
 | branch | what |

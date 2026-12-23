@@ -25,6 +25,7 @@ t_ecs	*ecs_create(t_terrain terrain)
 
 void	ecs_free(t_ecs *ecs)
 {
+	workers_stop(&ecs->workers);
 	delete ecs;
 }
 
@@ -151,6 +152,17 @@ float	ecs_random(t_ecs *ecs, float min, float max)
 	return min + (max - min) * (float)(ecs->random % 65536) / 65536.0f;
 }
 
+/* A hash of the entity and of the tick */
+float	ecs_random_of(const t_ecs *ecs, int id, int salt, float min, float max)
+{
+	uint32_t h = (uint32_t)id * 374761393u + ecs->tick * 668265263u + (uint32_t)salt * 2246822519u;
+
+	h = (h ^ (h >> 15)) * 2246822519u;
+	h = (h ^ (h >> 13)) * 3266489917u;
+	h ^= h >> 16;
+	return min + (max - min) * (float)(h % 65536) / 65536.0f;
+}
+
 /* Everything the renderer needs to draw an entity right now */
 static t_pose	get_pose(const t_ecs *ecs, int id)
 {
@@ -237,21 +249,46 @@ static void	remove_dead(t_ecs *ecs)
 	}
 }
 
+/* First how many each block of entities has, so each one knows where to write. Returns how many in all. */
+static int	write_poses(t_ecs *ecs, t_snapshot *snapshot)
+{
+	const uint32_t	drawn = COMP_POSITION | COMP_RENDER;
+	int				first[ECS_MAX_ENTITIES / ECS_GRAIN + 2] = {};
+	int				count = 0;
+
+	workers_for(&ecs->workers, ecs->end, ECS_GRAIN, [&](int begin, int end) {
+		for (int id = begin; id < end; id++)
+			first[begin / ECS_GRAIN] += ecs_has(ecs, id, drawn);
+	});
+	for (int block = 0; block * ECS_GRAIN < ecs->end; block++)
+	{
+		const int in_block = first[block];
+		first[block] = count;
+		count += in_block;
+	}
+	workers_for(&ecs->workers, ecs->end, ECS_GRAIN, [&](int begin, int end) {
+		int i = first[begin / ECS_GRAIN];
+
+		for (int id = begin; id < end; id++)
+		{
+			if (!ecs_has(ecs, id, drawn))
+				continue;
+			const t_pose pose = get_pose(ecs, id);
+			snapshot->model[i] = ecs->render[id].model;
+			snapshot->prev[i] = ecs->last_pose[id];
+			snapshot->curr[i] = pose;
+			ecs->last_pose[id] = pose;
+			i++;
+		}
+	});
+	return count;
+}
+
 static void	write_snapshot(t_ecs *ecs)
 {
 	t_snapshot	*snapshot = &ecs->snapshots[ecs->write_slot];
-	int			count = 0;
 
-	ECS_EACH(ecs, id, COMP_POSITION | COMP_RENDER)
-	{
-		const t_pose pose = get_pose(ecs, id);
-		snapshot->model[count] = ecs->render[id].model;
-		snapshot->prev[count] = ecs->last_pose[id];
-		snapshot->curr[count] = pose;
-		ecs->last_pose[id] = pose;
-		count++;
-	}
-	snapshot->count = count;
+	snapshot->count = write_poses(ecs, snapshot);
 	snapshot->explosion_count = ecs->explosion_count;
 	std::copy(ecs->explosions, ecs->explosions + ECS_MAX_EXPLOSIONS, snapshot->explosions);
 	snapshot->impact_count = ecs->impact_count;
@@ -272,6 +309,8 @@ static float	us_since(std::chrono::steady_clock::time_point start)
 
 void	ecs_tick(t_ecs *ecs)
 {
+	ecs->workers.wanted = ecs->settings.threads;
+	ecs->tick++;
 	read_input(ecs);
 	tiles_refresh(&ecs->tiles);
 	for (int i = 0; i < g_system_count; i++)

@@ -2,9 +2,7 @@
 
 #include <cmath>
 
-#define PLAYER_RADIUS	0.3f		// for the entities. Against the blocks it is player.collision_radius, smaller
 #define UNSTICK_RANGE	8
-#define PUSH_PASSES		4
 
 /* To [-PI, PI]. The angles are nearly always less than one turn away : no libm call. */
 static float	wrap_angle(float angle)
@@ -23,14 +21,13 @@ static float	wrap_angle(float angle)
 /* Entities placed in a wall (the chunk was generated after them) go to the nearest hole. */
 static void	sys_unstick(t_ecs *ecs)
 {
-	ECS_EACH(ecs, id, COMP_POSITION | COMP_COLLIDER)
-	{
+	ecs_each_parallel(ecs, COMP_POSITION | COMP_COLLIDER, [=](int id) {
 		const float		radius = ecs->collider[id].radius;
 		const glm::vec2	pos = ecs->position[id];
 		float			best = INFINITY;
 
 		if (!(tiles_under_box(&ecs->tiles, pos, radius) & TILE_SOLID))
-			continue;
+			return;
 		for (int x = -UNSTICK_RANGE; x <= UNSTICK_RANGE; x++)
 		for (int y = -UNSTICK_RANGE; y <= UNSTICK_RANGE; y++)
 		{
@@ -42,7 +39,7 @@ static void	sys_unstick(t_ecs *ecs)
 			ecs->position[id] = hole;
 		}
 		ecs->last_pose[id].pos = ecs->position[id];		// a jump, not a move
-	}
+	});
 }
 
 /* Blocked by the terrain : go around it for a moment. dir is the way to the player. */
@@ -54,10 +51,10 @@ static void	start_detour(t_ecs *ecs, int id, glm::vec2 dir)
 	if (collider->hit.x && collider->hit.y)
 	{
 		/* in a corner : walk back on one axis, random so it can't loop forever */
-		const int axis = ecs_random(ecs, 0, 1) < 0.5f ? 0 : 1;
+		const int axis = ecs_random_of(ecs, id, 0, 0, 1) < 0.5f ? 0 : 1;
 		chase->detour_dir = glm::vec2(0);
 		chase->detour_dir[axis] = dir[axis] > 0 ? -1 : 1;
-		chase->detour_time = ecs_random(ecs, 0.4f, 1.2f);
+		chase->detour_time = ecs_random_of(ecs, id, 1, 0.4f, 1.2f);
 		return;
 	}
 	const int side = collider->hit.x ? 1 : 0;	// the free axis
@@ -145,8 +142,7 @@ static void	sys_flow(t_ecs *ecs)
 
 static void	sys_chase(t_ecs *ecs)
 {
-	ECS_EACH(ecs, id, COMP_POSITION | COMP_VELOCITY | COMP_ROTATION | COMP_CHASE)
-	{
+	ecs_each_parallel(ecs, COMP_POSITION | COMP_VELOCITY | COMP_ROTATION | COMP_CHASE, [=](int id) {
 		const glm::vec2	to_player = ecs->player - ecs->position[id];
 		const float		dist = glm::length(to_player);
 		const glm::vec2	dir = g_chases[ecs->settings.chase](ecs, id,
@@ -157,13 +153,12 @@ static void	sys_chase(t_ecs *ecs)
 		*v += (dir * ecs->chase[id].speed - *v) * glm::min(1.0f, 6 * ECS_DT);
 		if (dist > 0.001f)
 			ecs->rotation[id].target = atan2f(dir.x, dir.y);
-	}
+	});
 }
 
 static void	sys_move(t_ecs *ecs)
 {
-	ECS_EACH(ecs, id, COMP_POSITION | COMP_VELOCITY | COMP_COLLIDER)
-	{
+	ecs_each_parallel(ecs, COMP_POSITION | COMP_VELOCITY | COMP_COLLIDER, [=](int id) {
 		t_velocity	*velocity = &ecs->velocity[id];
 		t_collider	*collider = &ecs->collider[id];
 
@@ -173,124 +168,15 @@ static void	sys_move(t_ecs *ecs)
 			velocity->v.x = 0;
 		if (collider->hit.y)
 			velocity->v.y = 0;
-	}
+	});
 }
 
-/*** Push : entities are circles between each other, the grid avoids testing every pair ***/
-
-#define PUSHED	(COMP_POSITION | COMP_COLLIDER | COMP_PUSH)
-
-/* Neighbour cells are neighbours in memory. Far cells can share a slot : grid->cell tells. */
-static int	grid_slot(int x, int y)
-{
-	return (x & (GRID_SIDE - 1)) * GRID_SIDE + (y & (GRID_SIDE - 1));
-}
-
-static void	grid_fill(t_ecs *ecs)
-{
-	t_grid *grid = &ecs->grid;
-
-	for (int i = 0; i < GRID_SIDE * GRID_SIDE; i++)
-		grid->head[i] = -1;
-	ECS_EACH(ecs, id, PUSHED)
-	{
-		grid->cell[id] = glm::ivec2(floor_int(ecs->position[id].x), floor_int(ecs->position[id].y));
-		const int slot = grid_slot(grid->cell[id].x, grid->cell[id].y);
-		grid->next[id] = grid->head[slot];
-		grid->head[slot] = id;
-	}
-}
-
-/* Returns the vector that gets b out of a, 0 if they don't touch */
-static glm::vec2	overlap(glm::vec2 a, glm::vec2 b, float radius, int seed)
-{
-	const glm::vec2	diff = b - a;
-	const float		dist = glm::length(diff);
-
-	if (dist >= radius)
-		return glm::vec2(0);
-	if (dist < 0.0001f)		// same place : any direction, but not the same for everybody
-		return radius * glm::vec2(cosf(seed * 2.4f), sinf(seed * 2.4f));
-	return diff * ((radius - dist) / dist);
-}
-
-/* Stop walking toward what we touch. dir goes from the obstacle to the entity. */
-static void	stop_toward(t_ecs *ecs, int id, glm::vec2 dir)
-{
-	glm::vec2	*v = &ecs->velocity[id].v;
-	const float	speed = glm::dot(*v, dir);
-
-	if (speed < 0)
-		*v -= dir * speed;
-}
-
-/* Moves an entity out of what it touches, as far as the walls let it */
-static void	push_out(t_ecs *ecs, int id, glm::vec2 push)
-{
-	glm::bvec2 hit;
-
-	tiles_move_box(&ecs->tiles, &ecs->position[id], push, ecs->collider[id].radius, &hit);
-}
-
-/* The push functions return true when somebody was pushed */
-static bool	push_pair(t_ecs *ecs, int a, int b)
-{
-	const t_collider	*body_a = &ecs->collider[a], *body_b = &ecs->collider[b];
-	const glm::vec2		push = overlap(ecs->position[a], ecs->position[b],
-		body_a->radius + body_b->radius - body_a->squeeze - body_b->squeeze, a + b);
-
-	if (push == glm::vec2(0))
-		return false;
-	push_out(ecs, a, push * -0.5f);
-	push_out(ecs, b, push * 0.5f);
-	const glm::vec2 dir = glm::normalize(push);
-	stop_toward(ecs, a, -dir);
-	stop_toward(ecs, b, dir);
-	return true;
-}
-
-static bool	push_neighbours(t_ecs *ecs, int a)
-{
-	const t_grid	*grid = &ecs->grid;
-	bool			pushed = false;
-
-	for (int y = grid->cell[a].y - 1; y <= grid->cell[a].y + 1; y++)
-	for (int x = grid->cell[a].x - 1; x <= grid->cell[a].x + 1; x++)
-	{
-		/* the last ids come first in a slot : after b < a there is nobody left */
-		for (int b = grid->head[grid_slot(x, y)]; b > a; b = grid->next[b])
-			if (grid->cell[b].x == x && grid->cell[b].y == y)
-				pushed |= push_pair(ecs, a, b);
-	}
-	return pushed;
-}
-
-static bool	push_from_player(t_ecs *ecs, int id)
-{
-	const glm::vec2 push = overlap(ecs->player, ecs->position[id],
-		PLAYER_RADIUS + ecs->collider[id].radius, id);
-
-	if (push == glm::vec2(0))
-		return false;
-	push_out(ecs, id, push);
-	stop_toward(ecs, id, glm::normalize(push));
-	return true;
-}
+/*** Push : see Crowd.hpp ***/
 
 static void	sys_push(t_ecs *ecs)
 {
-	bool pushed = true;
-
-	for (int pass = 0; pushed && pass < PUSH_PASSES; pass++)
-	{
-		pushed = false;
-		grid_fill(ecs);
-		ECS_EACH(ecs, id, PUSHED)
-			pushed |= push_neighbours(ecs, id);
-		/* the player is never pushed */
-		ECS_EACH(ecs, id, PUSHED)
-			pushed |= push_from_player(ecs, id);
-	}
+	crowd_sort(ecs);
+	crowd_push(ecs);
 }
 
 /*** Bombs and life ***/
@@ -362,36 +248,18 @@ static bool	was_hit(const t_bullet *bullet, int id)
 	return false;
 }
 
-/*
-The first living entity on the way that this bullet did not hit yet, -1 if there is none.
-It is searched from after to distance, and distance becomes how far it is.
-*/
-static int	first_target(const t_ecs *ecs, const t_bullet *bullet, glm::vec2 from, glm::vec2 dir,
-				float after, float *distance)
+typedef struct s_search
 {
-	int target = -1;
+	const t_ecs		*ecs;
+	const t_bullet	*bullet;
+}	t_search;
 
-	ECS_EACH(ecs, id, TARGET)
-	{
-		/* killed in this tick by another bullet: this one is for the next entity */
-		if (ecs->health[id].hp <= 0)
-			continue;
-		/* the center of the entity, seen from the bullet: how far forward, and how far on the side */
-		const glm::vec2	to = ecs->position[id] - from;
-		const float		along = glm::dot(to, dir);
-		const float		side = to.x * dir.y - to.y * dir.x;
-		const float		radius = ecs->collider[id].radius + BULLET_RADIUS;
+/* Alive, and not hit yet by this bullet. Killed in this tick by another bullet: this one is for the next entity */
+static bool	is_target(const void *ctx, int id)
+{
+	const t_search *search = (const t_search *)ctx;
 
-		if (along < -radius || fabsf(side) >= radius)
-			continue;
-		/* where the line enters the circle */
-		const float entry = glm::max(0.0f, along - sqrtf(radius * radius - side * side));
-		if (entry < after || entry >= *distance || (along < 0 && glm::length(to) >= radius) || was_hit(bullet, id))
-			continue;
-		*distance = entry;
-		target = id;
-	}
-	return target;
+	return ecs_has(search->ecs, id, TARGET) && search->ecs->health[id].hp > 0 && !was_hit(search->bullet, id);
 }
 
 static void	hit_target(t_ecs *ecs, t_bullet *bullet, int target, glm::vec2 pos, glm::vec2 dir)
@@ -416,7 +284,8 @@ static void	sys_bullet(t_ecs *ecs)
 {
 	ECS_EACH(ecs, id, COMP_POSITION | COMP_BULLET)
 	{
-		t_bullet	*bullet = &ecs->bullet[id];
+		t_bullet		*bullet = &ecs->bullet[id];
+		const t_search	search = {ecs, bullet};
 
 		if (bullet->range <= 0)		// it stopped in the last tick, and was drawn there
 		{
@@ -437,7 +306,8 @@ static void	sys_bullet(t_ecs *ecs)
 		while (!stopped)
 		{
 			float		distance = end;
-			const int	target = first_target(ecs, bullet, from, dir, last, &distance);
+			const int	target = crowd_first_on_line(&ecs->crowd, from, dir, BULLET_RADIUS, last, &distance,
+				is_target, &search);
 
 			if (target < 0)
 				break;
@@ -457,14 +327,13 @@ static void	sys_bullet(t_ecs *ecs)
 /* Turn toward the target by the shortest way */
 static void	sys_rotate(t_ecs *ecs)
 {
-	ECS_EACH(ecs, id, COMP_ROTATION)
-	{
+	ecs_each_parallel(ecs, COMP_ROTATION, [=](int id) {
 		t_rotation	*rotation = &ecs->rotation[id];
 		const float	max = rotation->turn_speed * ECS_DT;
 		const float	diff = wrap_angle(rotation->target - rotation->yaw);
 
 		rotation->yaw = wrap_angle(rotation->yaw + glm::clamp(diff, -max, max));
-	}
+	});
 }
 
 /* Without hp, an entity leaves the ECS. Its body goes on in the main thread (Ragdoll.hpp) */
@@ -491,15 +360,14 @@ static void	sys_health(t_ecs *ecs)
 /* The legs follow the real speed : a blocked entity does not walk */
 static void	sys_animate(t_ecs *ecs)
 {
-	ECS_EACH(ecs, id, COMP_VELOCITY | COMP_RENDER)
-	{
+	ecs_each_parallel(ecs, COMP_VELOCITY | COMP_RENDER, [=](int id) {
 		t_render	*render = &ecs->render[id];
 		const float	speed = glm::length(ecs->velocity[id].v);
 		const float	swing = glm::min(1.0f, speed / 2.5f);
 
 		render->swing += (swing - render->swing) * glm::min(1.0f, 8 * ECS_DT);
 		render->phase = wrap_angle(render->phase + glm::min(speed, 5.0f) * 4.2f * ECS_DT);
-	}
+	});
 }
 
 const t_system	g_systems[] = {
