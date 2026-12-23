@@ -5,7 +5,7 @@ What can the GPU do for the crowd ? The scenario of bench/stress_bench.cpp, in c
 	make bench-gpu ARGS=check							compares it with the ECS of the CPU
 	make bench-gpu ARGS="sweep --ticks 600 16384"		the same, then other ways to push. 600 ticks: the crowd is around the player
 	make bench-gpu ARGS="driver --gpu AMD"				the problems of the driver, see Driver.hpp
-Options: --kinds (runners and brutes too), --giants (1%), --puddles (--spit, and they stay 5 s), --ticks N, --passes N, --relax X, --average X, --resort, --parallel-bullets, --no-timers, --sync
+Options: --kinds (runners and brutes too), --giants (1%), --puddles (--spit, and they stay 5 s), --fire, --far RADIUS, --all (all of these), --ticks N, --passes N, --relax X, --average X, --resort, --parallel-bullets, --no-timers, --sync
 What the numbers say: docs/gpu.md
 */
 #include "Context.hpp"
@@ -580,6 +580,9 @@ static void	check_rules(int count, int ticks, int window, bool attacked)
 		int								far = 0, far_random = 0, turned = 0;
 		for (int i = 0; i < count; i++)
 		{
+			/* nobody is pushed here: who is exactly on the player turns around it, and the last bit of a float says where */
+			if (glm::distance(ecs->position[i], player) < PLAYER_RADIUS && glm::distance(places[i], player) < PLAYER_RADIUS)
+				continue;
 			away.add(glm::length(places[i] - ecs->position[i]));
 			far += away.values.back() > 0.01;
 			far_random += away.values.back() > 0.01 && random[i];
@@ -754,6 +757,8 @@ static t_options	read_options(int argc, char **argv)
 			options.crowd.bullets_in_order = false;
 		else if (name == "--no-timers")
 			options.crowd.timers = false;
+		else if (name == "--all")
+			g_kinds = g_spit = g_fire = true, g_giants = 1, g_puddles = 5, g_far = FLOW_FAR_RADIUS;
 		else if (name == "--giants")
 			g_giants = 1;
 		else if (name == "--kinds")

@@ -648,3 +648,81 @@ TEST(gpu_giants_push_and_are_hit)
 	for (const t_walker &walker : gpu_walkers(scene.crowd))
 		CHECK_NEAR(walker.hp, health - 10, 0.01);
 }
+
+/*** Every feature at once ***/
+
+static std::vector<uint32_t>	run_everything()
+{
+	t_scene					scene;
+	t_scene_settings		settings;
+	std::vector<uint32_t>	bytes;
+	const int				count = 20000;
+	int						sent = count;
+
+	settings.capacity = count;
+	settings.crowd.delay = 2;
+	scene_make(&scene, glm::vec2(0), 130);
+	land_stones(&scene.land, 5, glm::vec2(0), 3);
+	t_ecs_settings *ecs = &scene.ecs->settings;
+	ecs->walker_runners = 25;
+	ecs->walker_brutes = 5;
+	ecs->walker_giants = 2;
+	ecs->walker_health = 150;
+	ecs->walker_damage = 1;
+	ecs->burn_time = 4;
+	ecs->burn_spread = 10;
+	ecs->spitters = 50;
+	ecs->spit_range = 40;
+	ecs->puddle_time = 3;
+	ecs->flow_far = 256;
+	ecs->bomb_fuse = 0;
+	scene_start(&scene, settings);
+	ecs_send_walkers(scene.ecs, count - 1000, glm::vec2(0), 95);
+	ecs_send_walkers(scene.ecs, 1000, glm::vec2(0), 25);		// close enough to hit and spit from the start
+	for (int tick = 0; tick < 200; tick++)
+	{
+		/* it comes back on its way, into the puddles */
+		const float		turn = std::sin(tick * 0.06f);
+		const glm::vec2	player = 6.0f * glm::vec2(std::sin(turn), std::cos(turn));
+		t_shot			shot = make_shot(player, glm::vec2(std::cos(tick * 0.37f), std::sin(tick * 0.37f)), 30);
+
+		shot.bullets = 8;
+		shot.spread = 0.2f;
+		ecs_send_shot(scene.ecs, &shot);
+		if (tick % 5 == 0)
+			ecs_send_bomb(scene.ecs, player + 12.0f * glm::vec2(std::cos(tick * 1.11f), std::sin(tick * 1.11f)));
+		/* all the dead come back: with only a part of them the runs are different, see the known bug */
+		const int back = tick > 0 ? count - gpu_crowd_alive(scene.crowd) : 0;
+		ecs_send_walkers(scene.ecs, back, glm::vec2(0), 95);
+		sent += back;
+		tick_at(scene.ecs, player);
+	}
+	for (int tick = 0; tick < 3; tick++)
+		tick_at(scene.ecs, glm::vec2(0));
+	const std::vector<t_walker> walkers = gpu_walkers(scene.crowd);
+	test_log("%u died, %u blows, %u spits hit, %u ticks in a puddle", scene.ecs->death_count, scene.ecs->blows / BLOW_UNIT,
+		scene.ecs->spit_hits, scene.ecs->puddle_hits);
+	CHECK_EQ((int)walkers.size(), sent - (int)scene.ecs->death_count);
+	CHECK_GT(scene.ecs->death_count, 200u);
+	CHECK_GT(scene.ecs->blows, 0u);					// the player walks away from most of them
+	CHECK_GT(scene.ecs->spit_hits, 20u);
+	CHECK_GT(scene.ecs->puddle_hits, 20u);
+	for (const t_walker &walker : walkers)
+		CHECK(tiles_under_box(&scene.ecs->tiles, walker.pos, wall_radius(walker.radius)) == 0);
+	for (const auto &one : {glm::ivec2(BUF_POSITION, 2), glm::ivec2(BUF_VELOCITY, 2), glm::ivec2(BUF_CHASE, 8)})
+	{
+		const std::vector<uint32_t> words = gpu_crowd_read<uint32_t>(scene.crowd, one.x, count * one.y);
+		bytes.insert(bytes.end(), words.begin(), words.end());
+	}
+	bytes.push_back(scene.ecs->blows);
+	bytes.push_back(scene.ecs->spit_hits);
+	bytes.push_back(scene.ecs->puddle_hits);
+	return bytes;
+}
+
+TEST(gpu_everything_at_once)
+{
+	const std::vector<uint32_t> first = run_everything();
+
+	CHECK(run_everything() == first);
+}

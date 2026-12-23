@@ -137,6 +137,12 @@ The puddles: a spit that misses stays on the ground, and hurts a player that sta
 All of them again, one after the other on a quiet machine: nothing 368 ticks/s, kinds 373, kinds and giants 320, fire 362,
 spitters 404, far flow field 379. One run each: less than 5% between two lines means nothing.
 
+**All of them at once** (`ARGS="--all 1000000"`): 3.4 ms, 292 ticks/s, 319,000 burning and 47,000 spits and puddles. Three runs end at the same
+places. In the window with bombs and a dense crowd of a million, all in view: 11.7 ms per frame, 7.8 ms per tick on the GPU
+(95% under 9.4, the worst 14). Close to the ground with 288,000 of them drawn: 17 ms per frame. The worst case is still
+just under the 10 ms of the goal most of the time, not always: the pushes (4.3 ms) and the bullets (2 to 8 ms) are what is left to make faster.
+Looking only at the cells along the way of a bullet was tried: the same results, no gain, so it is not there.
+
 The giants: 0.9 block of radius, 40 times the health of a walker, 6.6 times its weight and its blows.
 - The grid only looked one block around. As soon as there was a giant, everybody looks 2 blocks around (`reach`): 25 cells and not 9.
   The pushes go from 1.1 to 1.7 ms for a million, and nothing changes without giants. Another grid only for them would
