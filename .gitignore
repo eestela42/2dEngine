@@ -19,3 +19,4 @@ text.txt
 Profiler.log
 object3d/big-objects-ignore/*
 run_bench_stress
+run_bench_draw

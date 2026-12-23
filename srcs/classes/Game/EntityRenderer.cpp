@@ -4,10 +4,16 @@
 #include <classes/Game/Surface.hpp>
 
 #include <algorithm>
+#include <chrono>
 #include <cmath>
 #include <cstddef>
 #include <string>
 #include <vector>
+
+static double	now_us()
+{
+	return std::chrono::duration<double, std::micro>(std::chrono::steady_clock::now().time_since_epoch()).count();
+}
 
 static void	attribute(GLuint location, int size, size_t stride, size_t offset, GLuint divisor)
 {
@@ -156,8 +162,9 @@ Only the ones the frustum sees are sent to the GPU.
 static int	collect_instances(t_entity_renderer *renderer, const t_snapshot *snapshot, float blend,
 				int model, const t_frustum *frustum)
 {
-	const float	radius = renderer->models[model].radius;
-	int			count = 0;
+	const float		radius = renderer->models[model].radius;
+	const double	start = now_us();
+	int				count = 0;
 
 	for (int i = 0; i < snapshot->count; i++)
 	{
@@ -167,14 +174,18 @@ static int	collect_instances(t_entity_renderer *renderer, const t_snapshot *snap
 		if (frustum_sees_sphere(frustum, glm::vec3(instance.place), radius * instance.anim.z))
 			renderer->instances[count++] = instance;
 	}
+	renderer->times.fill += now_us() - start;
 	return count;
 }
 
-static void	draw_instances(const t_entity_renderer *renderer, const t_entity_model *model, Shader *shader, int count)
+static void	draw_instances(t_entity_renderer *renderer, const t_entity_model *model, Shader *shader, int count)
 {
+	const double start = now_us();
+
 	shader->SetTexture("entityTexture", renderer->atlas, GL_TEXTURE0);
 	glBindBuffer(GL_ARRAY_BUFFER, model->instance_vbo);
 	glBufferData(GL_ARRAY_BUFFER, count * sizeof(t_instance), renderer->instances, GL_STREAM_DRAW);
+	renderer->times.upload += now_us() - start;
 	glBindVertexArray(model->vao);
 	glDrawArraysInstanced(GL_TRIANGLES, 0, model->vertex_count, count);
 	glBindVertexArray(0);
@@ -183,12 +194,9 @@ static void	draw_instances(const t_entity_renderer *renderer, const t_entity_mod
 /*
 The ECS ticks 20 times per second : draw between its last two ticks to look smooth.
 */
-void	entity_renderer_draw(t_entity_renderer *renderer, t_ecs *ecs,
+void	entity_renderer_draw(t_entity_renderer *renderer, const t_snapshot *snapshot, float blend,
 			const glm::mat4 &view, const glm::mat4 &proj, const t_frustum *frustum)
 {
-	float				blend;
-	const t_snapshot	*snapshot = ecs_read_snapshot(ecs, &blend);
-
 	renderer->total = snapshot->count;
 	renderer->drawn = 0;
 	renderer->shader->Use();
@@ -205,12 +213,9 @@ void	entity_renderer_draw(t_entity_renderer *renderer, t_ecs *ecs,
 	}
 }
 
-void	entity_renderer_draw_shadows(t_entity_renderer *renderer, t_ecs *ecs,
+void	entity_renderer_draw_shadows(t_entity_renderer *renderer, const t_snapshot *snapshot, float blend,
 			const glm::mat4 &sun_matrix, const t_frustum *frustum)
 {
-	float				blend;
-	const t_snapshot	*snapshot = ecs_read_snapshot(ecs, &blend);
-
 	renderer->shadow_shader->Use();
 	renderer->shadow_shader->Setmat4("view", glm::mat4(1));
 	renderer->shadow_shader->Setmat4("proj", sun_matrix);

@@ -31,6 +31,13 @@ typedef struct s_entity_model
 	float	radius;			// no vertex goes further from the feet, whatever the animation
 }	t_entity_model;
 
+/* What the CPU did, in microseconds, since somebody put them back to 0 (bench/draw) */
+typedef struct s_entity_times
+{
+	double	fill;			// blend, cull, write the instances
+	double	upload;			// give them to OpenGL
+}	t_entity_times;
+
 typedef struct s_entity_renderer
 {
 	Shader			*shader;
@@ -47,6 +54,7 @@ typedef struct s_entity_renderer
 	GLuint			atlas;		// their materials
 	int				total;		// entities in the last frame
 	int				drawn;		// the ones the camera saw, in the last frame
+	t_entity_times	times;
 	t_instance		instances[ECS_MAX_ENTITIES];
 	t_ragdoll_look	ragdoll_looks[RAGDOLL_MAX];
 }	t_entity_renderer;
@@ -55,10 +63,11 @@ t_entity_renderer	*entity_renderer_create(Shader *shader, Shader *shadow_shader,
 						Shader *player_shader, Shader *player_shadow_shader,
 						Shader *ragdoll_shader, Shader *ragdoll_shadow_shader);
 void				entity_renderer_free(t_entity_renderer *renderer);
-void				entity_renderer_draw(t_entity_renderer *renderer, t_ecs *ecs,
+/* blend: where we are between the two ticks of the snapshot, see ecs_read_snapshot */
+void				entity_renderer_draw(t_entity_renderer *renderer, const t_snapshot *snapshot, float blend,
 						const glm::mat4 &view, const glm::mat4 &proj, const t_frustum *frustum);
 /* their depth only, seen from the sun */
-void				entity_renderer_draw_shadows(t_entity_renderer *renderer, t_ecs *ecs,
+void				entity_renderer_draw_shadows(t_entity_renderer *renderer, const t_snapshot *snapshot, float blend,
 						const glm::mat4 &sun_matrix, const t_frustum *frustum);
 
 /* The character of the player. It is not in the ECS: it comes from the main thread, each frame */

@@ -282,8 +282,10 @@ void Game::Loop() {
 	blocks->Setmat4("matrix", matrix);
 	vao_drawn = vertexArrayObjectHandler->DrawAllElements(frustum);
 
+	float				blend;
+	const t_snapshot	*snapshot = ecs_read_snapshot(ecs, &blend);
 	sendLight(entityRenderer->shader, playerPosition);
-	entity_renderer_draw(entityRenderer, ecs, view, proj, &frustum);
+	entity_renderer_draw(entityRenderer, snapshot, blend, view, proj, &frustum);
 	sendLight(entityRenderer->ragdoll_shader, playerPosition);
 	entity_renderer_draw_ragdolls(entityRenderer, ragdolls, matrix, &frustum);
 	if (model_mesh)
@@ -471,6 +473,9 @@ void Game::drawShadows(const glm::vec3 &playerPosition, const glm::mat4 &proj)
 	viewer.far = depths.y + 4;
 	shadow_maps_update(&shadows, &sun, &viewer);
 
+	float				blend;
+	const t_snapshot	*snapshot = ecs_read_snapshot(ecs, &blend);
+
 	Shader *shader = shaderHandler->GetShader("shadow");
 	for (int i = 0; i < SUN_MAPS; i++)
 	{
@@ -491,7 +496,7 @@ void Game::drawShadows(const glm::vec3 &playerPosition, const glm::mat4 &proj)
 		else
 			entity_renderer_draw_player_shadow(entityRenderer, &playerBody, map.matrix);
 
-		entity_renderer_draw_shadows(entityRenderer, ecs, map.matrix, &map.frustum);
+		entity_renderer_draw_shadows(entityRenderer, snapshot, blend, map.matrix, &map.frustum);
 		entity_renderer_draw_ragdoll_shadows(entityRenderer, ragdolls, map.matrix, &map.frustum);
 	}
 	shadow_map_end();

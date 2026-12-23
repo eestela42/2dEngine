@@ -120,7 +120,7 @@ clean:
 
 fclean: clean
 	@ echo "$(_RED)[cleaning up .out, objects & library files]$(_NC)"
-	@$(RM) $(NAME) $(HEADLESS_BASE) $(HEADLESS_BASE)-* $(TEST_BASE) $(TEST_BASE)-* $(BENCH_NAME) $(CHASE_BENCH_NAME) $(STRESS_BENCH_NAME)
+	@$(RM) $(NAME) $(HEADLESS_BASE) $(HEADLESS_BASE)-* $(TEST_BASE) $(TEST_BASE)-* $(BENCH_NAME) $(CHASE_BENCH_NAME) $(STRESS_BENCH_NAME) $(DRAW_BENCH_NAME)
 
 re: fclean all
 
@@ -247,11 +247,39 @@ $(STRESS_BENCH_NAME): $(STRESS_BENCH_SRCS) $(wildcard includes/classes/ECS/*.hpp
 bench-stress: $(STRESS_BENCH_NAME)
 	@./$(STRESS_BENCH_NAME) $(N)
 
+# How long it takes to draw a crowd, in a texture: no window is opened. See docs/draw-crowd.md
+#	make bench-draw ARGS="--gpu AMD 100000"		on this card, only this number of walkers
+# It has its own objects, with room for a million entities
+DRAW_BENCH_NAME		:= run_bench_draw
+DRAW_BENCH_DIR		:= $(OBJS_DIR)/bench-draw
+DRAW_BENCH_SRCS		:= $(wildcard bench/draw/*.cpp) $(addprefix $(SRCS_DIR)/, stb_image.cpp classes/Shader.cpp \
+						classes/ShaderHandler.cpp classes/Frustum.cpp classes/ECS/Workers.cpp classes/ECS/Tiles.cpp \
+						classes/ECS/Blast.cpp \
+						$(addprefix classes/Game/, Camera.cpp EntityRenderer.cpp LookRenderer.cpp ShadowMap.cpp Sun.cpp \
+						Surface.cpp Parts.cpp EntityModels.cpp PlayerModel.cpp GunList.cpp Ragdoll.cpp Skeleton.cpp))
+DRAW_BENCH_OBJS		:= $(patsubst %.cpp,$(DRAW_BENCH_DIR)/%.o,$(DRAW_BENCH_SRCS)) $(DRAW_BENCH_DIR)/glad.o
+ARGS				= --gpu NVIDIA
+
+$(DRAW_BENCH_DIR)/%.o: %.cpp
+	@mkdir -p $(dir $@)
+	@$(CC) -std=c++17 -g3 $(OPT) -Iincludes -MMD -MP -DHEADLESS -DECS_MAX_ENTITIES=1048576 -c $< -o $@
+
+$(DRAW_BENCH_DIR)/glad.o: $(SRCS_DIR)/glad.c
+	@mkdir -p $(dir $@)
+	@$(CC) -g3 $(OPT) -Iincludes -c $< -o $@
+
+$(DRAW_BENCH_NAME): $(DRAW_BENCH_OBJS)
+	@$(CC) $(DRAW_BENCH_OBJS) -lEGL -ldl -lpthread -o $(DRAW_BENCH_NAME)
+
+bench-draw: $(DRAW_BENCH_NAME)
+	@./$(DRAW_BENCH_NAME) $(ARGS)
+
 # no command is printed
 .SILENT:
 
-.PHONY: all clean fclean re headless headless-run params-example test bench bench-chase bench-stress
+.PHONY: all clean fclean re headless headless-run params-example test bench bench-chase bench-stress bench-draw
 
 -include $(DEP_FILES)
 -include $(HEADLESS_OBJS:.o=.d)
 -include $(TEST_OBJS:.o=.d)
+-include $(DRAW_BENCH_OBJS:.o=.d)
