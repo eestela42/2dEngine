@@ -141,11 +141,11 @@ static void	sys_flow(t_ecs *ecs)
 {
 	if (ecs->settings.chase != CHASE_FLOW)
 		return;
-	ECS_EACH(ecs, id, COMP_CHASE)
-	{
+	bool needed = ecs->driver != NULL;
+	for (int id = 0; id < ecs->end && !needed; id++)
+		needed = ecs_has(ecs, id, COMP_CHASE);
+	if (needed)
 		flow_update(&ecs->flow, &ecs->tiles, ecs->player, ecs->settings.flow_radius);
-		return;
-	}
 }
 
 static void	sys_chase(t_ecs *ecs)
@@ -212,6 +212,8 @@ static void	explode(t_ecs *ecs, int bomb)
 	ecs_kill(ecs, bomb);
 	ecs->explosions[ecs->explosion_count++ % ECS_MAX_EXPLOSIONS] = {center, blast, push};
 	dig_blast(ecs, &blast, center);
+	if (ecs->driver)
+		ecs->driver->add_blast(ecs->driver->ctx, &ecs->explosions[(ecs->explosion_count - 1) % ECS_MAX_EXPLOSIONS]);
 
 	ECS_EACH(ecs, id, COMP_POSITION)
 	{

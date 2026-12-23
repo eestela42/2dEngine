@@ -63,7 +63,7 @@ No: about 33 ms now, and no part of the tick is slow alone any more. Without the
 ### The GPU can
 
 The same war in compute shaders ([gpu.md](gpu.md)), with a million walkers, on an RTX 4070 SUPER:
-**2.2 ms per tick, 454 ticks per second**. Nobody in a wall, and the overlaps are like the CPU's.
+**2.4 ms per tick, 412 ticks per second**, through `ecs_tick` as the game does it. Nobody in a wall, and the overlaps are like the CPU's.
 So the simulation goes to the GPU. The ECS of the CPU stays: it is what the GPU is compared with in the tests,
 and it is for the computers without a good GPU (on the integrated GPU of the Ryzen, the GPU version only does 16 ticks/s).
 

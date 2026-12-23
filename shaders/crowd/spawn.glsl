@@ -1,6 +1,6 @@
 /*
-New walkers, at random in a disc, in the slots of the dead. The oldest free slots first.
-All the dead of a tick come back together, and what they are only depends on their slot: the order of the queue does not matter.
+New walkers, at random in the disc of their batch, in the free slots. The oldest free slots first.
+What they are only depends on their slot, so the order of the slots freed in the same tick only matters between two batches.
 */
 layout (local_size_x = 64) in;
 
@@ -18,17 +18,20 @@ void main()
 
 	if (n >= spawn_count)
 		return;
-	const uint	id = free_slots[(uint(spawn_first) + n) % count];
+	int b = 0;
+	while (b < batch_count - 1 && n >= uint(batches[b].end))
+		b++;
+	const uint	id = free_slots[(uint(spawn_first) + n) % capacity];
 	const float	angle = random(id, 3u, 0.0, 2.0 * PI);
-	const float	dist = spawn_radius * sqrt(random(id, 4u, 0.1, 1.0));
+	const float	dist = batches[b].radius * sqrt(random(id, 4u, 0.1, 1.0));
 	const float	yaw = random(id, 5u, -PI, PI);
-	const vec2	pos = dist * vec2(cos(angle), sin(angle));
+	const vec2	pos = batches[b].pos + dist * vec2(cos(angle), sin(angle));
 	const vec4	a = vec4(yaw, yaw, wrap_angle(random(id, 6u, 0.0, 6.0)), 0.0);
 
 	position[id] = pos;
 	velocity[id] = vec2(0);
 	anim[id] = a;
 	chase[id] = Chase(random(id, 7u, walker_speed.x, walker_speed.y), 0.0, vec2(0), 0.0, 0.0, 0.35, 0u);
-	health[id] = Health(walker_hp, 0.0, 0u, uint(count) + uint(spawn_first) + n);
+	health[id] = Health(walker_hp, 0.0, 0u, uint(spawn_first) + n);
 	pose_last[id] = make_pose(pos, a, 0.0);
 }

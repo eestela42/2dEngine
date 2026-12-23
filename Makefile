@@ -169,7 +169,7 @@ endif
 GRAPHICS_SRCS		:= $(addprefix $(SRCS_DIR)/, stb_image.cpp $(addprefix classes/, Shader.cpp ShaderHandler.cpp Window.cpp \
 						$(addprefix Game/, Game.cpp InputHandler.cpp SkyBox.cpp mesh.cpp \
 						EntityRenderer.cpp GasRenderer.cpp LookRenderer.cpp ShadowMap.cpp))) \
-						$(shell find $(SRCS_DIR)/classes/Texture $(SRCS_DIR)/classes/VAO -name '*.cpp')
+						$(shell find $(SRCS_DIR)/classes/Texture $(SRCS_DIR)/classes/VAO $(SRCS_DIR)/classes/Gpu -name '*.cpp')
 HEADLESS_SRCS		:= $(filter-out $(GRAPHICS_SRCS), $(shell find $(SRCS_DIR) -name '*.cpp'))
 HEADLESS_OBJS		:= $(patsubst $(SRCS_DIR)/%.cpp,$(HEADLESS_OBJS_DIR)/%.o,$(HEADLESS_SRCS))
 
@@ -251,10 +251,10 @@ bench-stress: $(STRESS_BENCH_NAME)
 #	make bench-gpu ARGS="--gpu AMD 65536"
 #	make bench-gpu ARGS=check					compare it with the ECS of the CPU
 GPU_BENCH_NAME		:= run_bench_gpu
-GPU_BENCH_SRCS		:= $(wildcard bench/gpu/*.cpp) $(filter-out %/Terrain.cpp,$(shell find $(SRCS_DIR)/classes/ECS -name '*.cpp'))
+GPU_BENCH_SRCS		:= $(wildcard bench/gpu/*.cpp $(SRCS_DIR)/classes/Gpu/*.cpp) $(filter-out %/Terrain.cpp,$(shell find $(SRCS_DIR)/classes/ECS -name '*.cpp'))
 ARGS =
 
-$(GPU_BENCH_NAME): $(GPU_BENCH_SRCS) $(wildcard bench/gpu/*.hpp) $(wildcard includes/classes/ECS/*.hpp)
+$(GPU_BENCH_NAME): $(GPU_BENCH_SRCS) $(wildcard bench/gpu/*.hpp includes/classes/Gpu/*.hpp) $(wildcard includes/classes/ECS/*.hpp)
 	@$(CC) -x c -g3 $(OPT) -Iincludes -c $(SRCS_DIR)/glad.c -o $(OBJS_DIR)/glad_gpu_bench.o
 	@$(CC) -std=c++17 -g3 $(OPT) -Iincludes -DHEADLESS -DECS_MAX_ENTITIES=1048576 $(GPU_BENCH_SRCS) \
 		$(OBJS_DIR)/glad_gpu_bench.o -lEGL -ldl -lpthread -o $(GPU_BENCH_NAME)

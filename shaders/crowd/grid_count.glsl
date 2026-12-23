@@ -9,6 +9,9 @@ void main()
 {
 	const uint id = gl_GlobalInvocationID.x;
 
-	if (id < count && health[id].hp != NOBODY)
-		atomicAdd(cells[cell_of(position[id])], 1u);
+	if (id >= count || health[id].hp == NOBODY)
+		return;
+	const int cell = cell_of(position[id]);
+	if (cell >= 0)
+		atomicAdd(cells[cell], 1u);
 }

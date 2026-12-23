@@ -32,6 +32,7 @@ struct Bullet
 
 layout (std430, binding = 1) buffer Velocities { vec2 velocity[]; };
 layout (std430, binding = 4) buffer Healths { Health health[]; };
+layout (std430, binding = 5) writeonly buffer Poses { Pose pose[]; };			// theirs are after the ones of the walkers
 layout (std430, binding = 9) readonly buffer Cells { uint cells[]; };
 layout (std430, binding = 10) readonly buffer Bodies { Body bodies[]; };
 layout (std430, binding = 13) buffer Bullets { Bullet bullets[]; };
@@ -176,15 +177,34 @@ void	fly(uint b)
 		add_impact(bullets[b].pos, 1u);
 }
 
+/* It glows in the shadows. A free slot has a scale of 0 */
+void	draw(uint b)
+{
+	const vec2 v = bullets[b].v;
+
+	if (bullets[b].range == FREE)
+		pose[capacity + b] = Pose(vec2(0), 0u, 0u);
+	else
+		pose[capacity + b] = Pose(bullets[b].pos, packSnorm2x16(vec2(atan(v.x, v.y) / PI, 0.0)),
+			packUnorm4x8(vec4(0.0, 0.5, 0.25, BULLET_HEIGHT / 4.0)));
+}
+
+void	tick_bullet(uint b)
+{
+	if (clear != 0)
+		bullets[b].range = FREE;
+	if (bullets[b].range != FREE)
+		fly(b);
+	draw(b);
+}
+
 void main()
 {
 #ifdef IN_ORDER
 	for (uint b = 0u; b < bullet_slots; b++)
-		if (bullets[b].range != FREE)
-			fly(b);
+		tick_bullet(b);
 #else
-	const uint b = gl_GlobalInvocationID.x;
-	if (b < bullet_slots && bullets[b].range != FREE)
-		fly(b);
+	if (gl_GlobalInvocationID.x < bullet_slots)
+		tick_bullet(gl_GlobalInvocationID.x);
 #endif
 }

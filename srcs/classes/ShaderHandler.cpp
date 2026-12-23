@@ -9,7 +9,8 @@ ShaderHandler::~ShaderHandler()
 
 ShaderHandler::ShaderHandler(const char* folderPath) {
 	for (const auto& entry : std::filesystem::directory_iterator(folderPath)) {
-		if (entry.is_directory()) {
+		/* the folders of compute shaders have no vertex shader: see classes/Gpu */
+		if (std::filesystem::exists(entry.path() / "vertex_shader.glsl")) {
 			const std::string& filePath = entry.path().string();
 			const std::string& fileName = entry.path().filename().string();
 			shaderMap[fileName] = new Shader(filePath);

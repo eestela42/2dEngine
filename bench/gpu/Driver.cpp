@@ -1,5 +1,6 @@
 #include "Driver.hpp"
 #include "Context.hpp"
+#include <classes/Gpu/Compute.hpp>
 
 #include <cstdint>
 #include <cstdio>
@@ -22,7 +23,7 @@ static GLuint	make_output(int count)
 /* GL_TIMESTAMP before and after some work, next to GL_TIME_ELAPSED on the same work */
 static void	check_timers()
 {
-	const GLuint	program = load_compute("driver.glsl", "#define WORK 3000u\n");
+	const GLuint	program = load_compute("shaders/crowd/common.glsl", "bench/gpu/driver.glsl", "#define WORK 3000u\n");
 	const GLuint	output = make_output(GROUPS * GROUP);
 	GLuint			stamps[2], elapsed;
 	GLuint64		times[3];
@@ -55,7 +56,7 @@ static void	check_timers()
 /* Each invocation counts the ones before it. 0 is expected everywhere */
 static void	check_memory(const char *name, const char *define)
 {
-	const GLuint			program = load_compute("driver.glsl", define);
+	const GLuint			program = load_compute("shaders/crowd/common.glsl", "bench/gpu/driver.glsl", define);
 	const GLuint			output = make_output(GROUPS * GROUP);
 	std::vector<uint32_t>	errors(GROUPS * GROUP);
 	int						wrong_runs = 0, wrong = 0;

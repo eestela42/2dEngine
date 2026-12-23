@@ -19,7 +19,10 @@ void main()
 
 	if (id >= count || health[id].hp == NOBODY)
 		return;
-	const uint place = atomicAdd(cells[cell_of(position[id])], uint(-1)) - 1u;
+	const int cell = cell_of(position[id]);
+	if (cell < 0)
+		return;
+	const uint place = atomicAdd(cells[cell], uint(-1)) - 1u;
 	bodies_out[place] = Body(position[id], chase[id].radius - chase[id].squeeze, id);
 	body_velocity[place] = velocity[id];
 }

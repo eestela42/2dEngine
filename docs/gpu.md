@@ -1,6 +1,23 @@
 # The crowd on the GPU
 
-A prototype (`bench/gpu/`): the war of [million.md](million.md) in OpenGL 4.6 compute shaders, without a window.
+The walkers and the bullets in OpenGL 4.5 compute shaders: `includes/classes/Gpu/GpuCrowd.hpp`, `shaders/crowd/`.
+`bench/gpu/` runs the war of [million.md](million.md) with them, without a window.
+
+## How the engine uses it
+
+`gpu_crowd_create(ecs, ...)` takes the walkers of the ECS and becomes its **driver** (`t_driver` in `ECS.hpp`).
+Nothing changes for who uses the ECS: the same `ecs_send_...`, `ecs_tick` and snapshot.
+
+| who | does what |
+|---|---|
+| the ECS, on the CPU | orders, bombs, digging, flow field, cache of the chunks, snapshot |
+| the driver, on the GPU | walkers, bullets, deaths and impacts (given back to the snapshot) |
+
+- `ecs_tick` must be called by the thread that has the OpenGL context, not by `ecs_run`.
+- The GPU knows a square of chunks around the player. A chunk keeps its slot when the player moves (its place modulo the
+  size of the square), so only the new chunks and the dug ones are sent.
+- Walkers out of the square wait, as in a chunk that is not loaded. `make bench-gpu ARGS=check` compares this with the CPU too.
+- No good GPU: `gpu_crowd_create` returns NULL and the ECS does everything.
 The engine does not use it.
 
 **1,000,000 walkers take 2.1 ms per tick on the RTX 4070 SUPER (470 ticks per second), 2.3 ms for 95% of the ticks.**
@@ -44,7 +61,7 @@ The walkers never come back to it.
 
 - A walker keeps its slot. Only a copy (place, radius, slot: 16 bytes) is sorted, for the pushes and the bullets.
 - 16 storage buffers are used, all what a shader can have. One more needs two arrays in the same buffer.
-- The events are read 3 ticks later, always 3: nobody waits, and a run can be done again.
+- The events are read `delay` ticks later (1 by default, 3 in the benchmark), always the same: a run can be done again.
 - A chunk of the ground is the 32 bytes of `t_tile_rows`. A dug chunk is sent alone.
 
 ## Times
@@ -192,7 +209,7 @@ vec4 looks = unpackUnorm4x8(pose.looks);			// swing, flash, scale / 4, height / 
 | bullets | the second one must know who the first one killed | one invocation for all the bullets, in order: 320 us. All at once: 5 us, but who hits first is luck, so the end of the war changes. Both are there (`--parallel-bullets`) |
 | events | the CPU sees them 3 ticks later: 0.15 s at 20 ticks per second | right for the blood and the sounds. If it is too much for the bodies, wait 1 tick only |
 | digging | the world is on the CPU, and the bombs too | bombs stay on the CPU, the dug chunks are sent |
-| loaded chunks | the prototype has the whole land in one buffer | the game needs a table of the loaded chunks, that moves with the player |
+| loaded chunks | done: a square of chunks that follows the player | at most 63 chunks in each direction (`TILES_CACHE`) |
 | flow field | one block after the other, by distance | on the CPU, 1.2 ms when it changes |
 | other entities | everything here is a walker | the drag is not there: it is 0 for the walkers |
 | tests | they read the arrays of the ECS, in a build without OpenGL | keep the ECS of the CPU as the reference, and compare as `check` does. It needs a GPU on the machine |
@@ -214,7 +231,7 @@ The other measures of this page are from before these fixes.
 1. ~~Fix the walkers that stop outside of the field.~~ Done.
 2. Keep the ECS of the CPU: it is the reference of the tests, and enough for the machines without a good GPU. The AMD card does 100 ticks per second
    up to about 130,000 walkers.
-3. Put the walkers of `bench/gpu` in the engine behind the functions of `ECS.hpp`, with 8 pushes and the bullets in order.
+3. Done: the walkers are in the engine behind the functions of `ECS.hpp`, with 8 pushes and the bullets in order.
 4. Draw from `Poses`, with the frustum on the GPU and simple models far away. This is where the time will go.
 5. Then the flow field: on another thread, or on the GPU, to cover the whole crowd.
 

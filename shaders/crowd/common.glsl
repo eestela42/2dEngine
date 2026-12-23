@@ -9,6 +9,8 @@ The C++ side of these structs is in GpuCrowd.cpp, in the same order.
 
 #define MAX_BLASTS	8
 
+#define MAX_BATCHES	16
+
 struct Blast
 {
 	vec2	pos;
@@ -20,23 +22,34 @@ struct Blast
 	float	unused;
 };
 
+/* New walkers in a disc */
+struct Batch
+{
+	vec2	pos;
+	float	radius;
+	int		end;					// the first one that is not in it, in the walkers of the tick
+};
+
 layout (std140, binding = 0) uniform Tick
 {
 	vec2	player;
 	int		tick;
-	int		count;					// slots, with the free ones
+	int		count;					// slots that were used once: the other ones are not looked at
 
-	int		land_chunks;			// on the side
-	int		land_corner;			// first tile, on both axes
-	int		cells_side;
-	int		flow_side;
+	int		land_chunks;			// on the side of the window that is known around the player
+	int		cells_side;				// the same in blocks
+	int		flow_side;				// 0: no flow field
+	int		blast_count;
+
+	ivec2	land_corner;			// the first block of the window
+	ivec2	land_first;				// where its first chunk is: the chunks stay in place when the window moves
 
 	ivec2	flow_corner;
-	int		blast_count;
+	int		batch_count;
 	int		spawn_count;
 
-	int		spawn_first;			// walkers that came back before: the place in the queue of the free slots too
-	float	spawn_radius;
+	int		spawn_first;			// walkers that came before: the place in the queue of the free slots too
+	int		capacity;				// slots, used or not
 	float	relax;					// how much of a push is done in one pass
 	float	average;				// 0: the pushes are added, 1: their mean
 
@@ -44,7 +57,13 @@ layout (std140, binding = 0) uniform Tick
 	int		walker_hp;
 	int		bullet_slots;
 
+	int		clear;					// 1: everybody leaves, without a death
+	int		unused0;
+	int		unused1;
+	int		unused2;
+
 	Blast	blasts[MAX_BLASTS];
+	Batch	batches[MAX_BATCHES];
 };
 
 /*** Random: there is no order between the invocations, so it only depends on who asks, when and why ***/
@@ -69,10 +88,13 @@ float	wrap_angle(float angle)
 	return angle - roundEven(angle / (2.0 * PI)) * 2.0 * PI;
 }
 
+/* -1: out of the window. Nothing is loaded there, so this walker does not move, and nobody meets it */
 int		cell_of(vec2 pos)
 {
-	const ivec2 cell = clamp(ivec2(floor(pos)) - land_corner, ivec2(0), ivec2(cells_side - 1));
+	const ivec2 cell = ivec2(floor(pos)) - land_corner;
 
+	if (cell.x < 0 || cell.y < 0 || cell.x >= cells_side || cell.y >= cells_side)
+		return -1;
 	return cell.x * cells_side + cell.y;
 }
 
@@ -85,9 +107,10 @@ int		cell_of(vec2 pos)
 #define SOLID		1u
 #define UNLOADED	2u
 
+/* 8 numbers for each chunk, then one more for each: is it loaded */
 layout (std430, binding = 7) readonly buffer Tiles { uint tile_rows[]; };
 
-/* 16 tiles of a line. Out of the land it is not loaded: a wall */
+/* 16 tiles of a line. Out of the window it is not loaded: a wall */
 uint	tile_row(int x, int chunk_y, inout uint found)
 {
 	const int chunk_x = x >> 4;
@@ -97,7 +120,13 @@ uint	tile_row(int x, int chunk_y, inout uint found)
 		found |= UNLOADED;
 		return 0u;
 	}
-	return tile_rows[(chunk_x * land_chunks + chunk_y) * 8 + ((x & 15) >> 1)] >> ((x & 1) * 16) & 0xffffu;
+	const int slot = (chunk_x + land_first.x) % land_chunks * land_chunks + (chunk_y + land_first.y) % land_chunks;
+	if (tile_rows[land_chunks * land_chunks * 8 + slot] == 0u)
+	{
+		found |= UNLOADED;
+		return 0u;
+	}
+	return tile_rows[slot * 8 + ((x & 15) >> 1)] >> ((x & 1) * 16) & 0xffffu;
 }
 
 /*
@@ -253,7 +282,8 @@ layout (std430, binding = 14) buffer Events
 {
 	uint	death_count;
 	uint	impact_count;
-	uint	unused[2];
+	uint	free_count;				// slots given back: the end of their queue
+	uint	unused;
 	Death	deaths[MAX_DEATHS];
 	Impact	impacts[MAX_IMPACTS];
 };

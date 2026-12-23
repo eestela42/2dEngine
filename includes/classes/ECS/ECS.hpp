@@ -253,6 +253,21 @@ typedef struct s_command
 	t_shot		shot;
 }	t_command;
 
+/*
+Who moves the walkers and the bullets in place of the ECS: the GPU (GpuCrowd.hpp). The ECS keeps the orders, the bombs,
+the digging and the flow field, and does not know who the driver is. NULL: the ECS does everything.
+*/
+typedef struct s_driver
+{
+	void	*ctx;
+	void	(*add_walkers)(void *ctx, int count, glm::vec2 pos, float radius);
+	void	(*add_bullets)(void *ctx, struct s_ecs *ecs, const t_shot *shot);
+	void	(*add_blast)(void *ctx, const t_explosion *explosion);
+	void	(*clear)(void *ctx);
+	/* after the systems. It adds the deaths and the impacts to the ones of the ECS, for the snapshot */
+	void	(*tick)(void *ctx, struct s_ecs *ecs);
+}	t_driver;
+
 typedef struct s_ecs
 {
 	/*** only the ECS thread touches these ***/
@@ -277,6 +292,7 @@ typedef struct s_ecs
 	t_render	render[ECS_MAX_ENTITIES];
 	t_pose		last_pose[ECS_MAX_ENTITIES];	// in the last snapshot
 
+	const t_driver	*driver;
 	glm::vec2	player;
 	uint32_t	random;
 	t_tiles		tiles;
@@ -320,6 +336,8 @@ void	ecs_free(t_ecs *ecs);
 void	ecs_tick(t_ecs *ecs);
 void	ecs_run(t_ecs *ecs);		// thread loop, until ecs_stop
 void	ecs_stop(t_ecs *ecs);
+/* The walkers and the bullets of the ECS leave it: the driver must have copied them */
+void	ecs_set_driver(t_ecs *ecs, const t_driver *driver);
 
 /*** Entities : ECS thread only, or before it starts ***/
 

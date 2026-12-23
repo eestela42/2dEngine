@@ -29,6 +29,21 @@ void	ecs_free(t_ecs *ecs)
 	delete ecs;
 }
 
+void	ecs_set_driver(t_ecs *ecs, const t_driver *driver)
+{
+	ecs->driver = driver;
+	ECS_EACH(ecs, id, 0)
+		if (ecs->mask[id] & (COMP_CHASE | COMP_BULLET))
+			ecs->mask[id] = 0;
+	/* the systems go through all the used ids: only keep the ones that are needed */
+	while (ecs->end > 0 && !ecs->mask[ecs->end - 1])
+		ecs->end--;
+	ecs->free_count = 0;
+	for (int id = ecs->end - 1; id >= 0; id--)
+		if (!ecs->mask[id])
+			ecs->free_ids[ecs->free_count++] = id;
+}
+
 /*** Entities ***/
 
 int	ecs_spawn(t_ecs *ecs, uint32_t mask, glm::vec2 pos)
@@ -62,6 +77,8 @@ int	ecs_spawn(t_ecs *ecs, uint32_t mask, glm::vec2 pos)
 /* count walkers at random in a disc around pos, from ecs->random */
 void	ecs_spawn_walkers(t_ecs *ecs, int count, glm::vec2 pos, float radius)
 {
+	if (ecs->driver)
+		return ecs->driver->add_walkers(ecs->driver->ctx, count, pos, radius);
 	for (int i = 0; i < count; i++)
 	{
 		const float angle = ecs_random(ecs, 0, 2 * (float)M_PI);
@@ -72,6 +89,11 @@ void	ecs_spawn_walkers(t_ecs *ecs, int count, glm::vec2 pos, float radius)
 
 int	ecs_spawn_walker(t_ecs *ecs, glm::vec2 pos)
 {
+	if (ecs->driver)
+	{
+		ecs->driver->add_walkers(ecs->driver->ctx, 1, pos, 0);
+		return -1;				// it has no id here
+	}
 	int id = ecs_spawn(ecs, COMP_POSITION | COMP_VELOCITY | COMP_ROTATION | COMP_COLLIDER
 		| COMP_PUSH | COMP_CHASE | COMP_HEALTH | COMP_RENDER, pos);
 	if (id < 0)
@@ -106,6 +128,8 @@ int	ecs_spawn_bomb(t_ecs *ecs, glm::vec2 pos)
 
 void	ecs_spawn_bullets(t_ecs *ecs, const t_shot *shot)
 {
+	if (ecs->driver)
+		return ecs->driver->add_bullets(ecs->driver->ctx, ecs, shot);
 	const t_pierce_odds odds = pierce_odds(&shot->pierce);
 
 	for (int i = 0; i < shot->bullets; i++)
@@ -218,6 +242,8 @@ static void	run_command(t_ecs *ecs, const t_command *command)
 	case CMD_CLEAR:
 		for (int id = 0; id < ecs->end; id++)
 			ecs_kill(ecs, id);
+		if (ecs->driver)
+			ecs->driver->clear(ecs->driver->ctx);
 		break;
 	}
 }
@@ -326,6 +352,8 @@ void	ecs_tick(t_ecs *ecs)
 		Profiler::StopTracking(g_systems[i].name);
 #endif
 	}
+	if (ecs->driver)
+		ecs->driver->tick(ecs->driver->ctx, ecs);
 	const auto start = std::chrono::steady_clock::now();
 	remove_dead(ecs);
 	write_snapshot(ecs);

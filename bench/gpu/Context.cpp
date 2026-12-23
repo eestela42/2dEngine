@@ -4,10 +4,6 @@
 #include <EGL/eglext.h>
 #include <cstdio>
 #include <cstdlib>
-#include <fstream>
-#include <sstream>
-
-#define SHADERS	"bench/gpu/shaders/"
 
 static EGLDisplay	g_display = EGL_NO_DISPLAY;
 static EGLContext	g_context = EGL_NO_CONTEXT;
@@ -53,50 +49,4 @@ void	context_close()
 const char	*context_gpu()
 {
 	return (const char *)glGetString(GL_RENDERER);
-}
-
-static std::string	read_file(const std::string &path)
-{
-	std::ifstream		file(path);
-	std::stringstream	text;
-
-	if (!file)
-	{
-		fprintf(stderr, "%s: not found. Run it from the root of the repository\n", path.c_str());
-		exit(1);
-	}
-	text << file.rdbuf();
-	return text.str();
-}
-
-GLuint	load_compute(const std::string &file, const std::string &defines)
-{
-	/* #line: the errors give the line of the file, not of the sum of the texts */
-	const std::string	text = "#version 460 core\n" + defines + read_file(SHADERS "common.glsl")
-		+ "\n#line 1\n" + read_file(SHADERS + file);
-	const char			*source = text.c_str();
-	const GLuint		shader = glCreateShader(GL_COMPUTE_SHADER);
-	const GLuint		program = glCreateProgram();
-	GLint				ok = 0;
-	char				log[4096] = "";
-
-	glShaderSource(shader, 1, &source, NULL);
-	glCompileShader(shader);
-	glGetShaderiv(shader, GL_COMPILE_STATUS, &ok);
-	if (!ok)
-		glGetShaderInfoLog(shader, sizeof(log), NULL, log);
-	else
-	{
-		glAttachShader(program, shader);
-		glLinkProgram(program);
-		glGetProgramiv(program, GL_LINK_STATUS, &ok);
-		glGetProgramInfoLog(program, sizeof(log), NULL, log);
-	}
-	glDeleteShader(shader);
-	if (!ok)
-	{
-		fprintf(stderr, "%s:\n%s\n", file.c_str(), log);
-		exit(1);
-	}
-	return program;
 }
