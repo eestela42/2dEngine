@@ -140,6 +140,29 @@ static void	make_events(t_gpu_crowd *crowd)
 	}
 }
 
+/*
+The driver only finishes a shader when it is used, and this takes 5 to 70 ms for each: the game would stop at the first tick, and
+again at the first bullet or the first spit. So each one is used here, for nobody: the number of groups is in a buffer, so the
+driver does not know that it is 0.
+*/
+static void	finish_shaders(const std::vector<GLuint> &programs)
+{
+	const GLuint	nobody[3] = {0, 0, 0};
+	GLuint			groups;
+
+	glCreateBuffers(1, &groups);
+	glNamedBufferStorage(groups, sizeof(nobody), nobody, 0);
+	glBindBuffer(GL_DISPATCH_INDIRECT_BUFFER, groups);
+	for (const GLuint program : programs)
+	{
+		glUseProgram(program);
+		glDispatchComputeIndirect(0);
+	}
+	glFinish();
+	glBindBuffer(GL_DISPATCH_INDIRECT_BUFFER, 0);
+	glDeleteBuffers(1, &groups);
+}
+
 static void	load_shaders(t_gpu_crowd *crowd)
 {
 	const std::string tiles = "#define USE_TILES\n", events = "#define USE_EVENTS\n", giants = "#define USE_GIANTS\n";
@@ -174,12 +197,17 @@ static void	load_shaders(t_gpu_crowd *crowd)
 		{&crowd->empty, "clear.glsl", events},
 	};
 
+	std::vector<GLuint> programs;
+
 	crowd->ok = true;
 	for (const auto &shader : shaders)
 	{
 		*shader.program = load_compute(SHADERS "common.glsl", std::string(SHADERS) + shader.file, shader.defines);
 		crowd->ok &= *shader.program != 0;
+		programs.push_back(*shader.program);
 	}
+	if (crowd->ok)
+		finish_shaders(programs);
 }
 
 static bool	gpu_can()
@@ -866,7 +894,7 @@ static void	tick(void *ctx, t_ecs *ecs)
 	start_pass(crowd, timers, PASS_LEAVE);
 	glBindBufferBase(GL_SHADER_STORAGE_BUFFER, BUF_FLOW, crowd->bursts);
 	run(crowd->leave, count, 128);
-	/* always in the first tick: the driver finishes a shader at its first use, and that would be in a fight */
+	/* once at the start too: nobody knows what is in a new buffer, and leave_grid.glsl reads it when the first ones can explode */
 	if (crowd->tick.bursts_on || crowd->tick.tick == 0)
 		clear_bursts(crowd);
 	start_pass(crowd, timers, PASS_BULLET);

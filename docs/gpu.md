@@ -238,6 +238,20 @@ The other measures of this page are from before these fixes.
 Not done: drawing, the flow field on the GPU, a field bigger than 128 blocks, bullet and bomb poses, a chunk table that moves,
 more than 1,000,000 walkers, a native Linux or Windows driver.
 
+## The start
+
+The driver (Mesa on Direct3D 12) only finishes a shader when it is used: 5 to 70 ms for each, 500 ms for all of them. The game stopped for
+that time in the first tick, and again at the first spit. Now `finish_shaders` uses each one when it is loaded, for nobody: the number of
+groups is in a buffer (`glDispatchComputeIndirect`), so the driver does not know that it is 0 and finishes the shader.
+
+| | first tick, everything on | worst tick, a million |
+|---|---|---|
+| before | 505 ms | 15.7 ms (the first bullet) |
+| now | 15 ms | 3.3 ms |
+
+The loading is as much longer. The first two frames of the window are still 0.2 s each, for the shaders that draw: nothing is on the
+screen before them. A new program must be in the list of `load_shaders`, `gpu_nothing_is_slow_the_first_time` checks it.
+
 ## Limits that are known
 
 Around a player who does not move, once the crowd has settled, 8 passes do **not** give the crowd of the CPU: it is less squeezed

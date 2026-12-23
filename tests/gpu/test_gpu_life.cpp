@@ -1,6 +1,7 @@
 /* Who comes and who leaves: spawn, capacity, slots used again, clear, creation and end of the GPU crowd */
 #include "gpu.hpp"
 
+#include <chrono>
 #include <algorithm>
 #include <map>
 #include <set>
@@ -767,4 +768,43 @@ TEST(gpu_rise_of_the_new_ones)
 		tick_at(scene.ecs, glm::vec2(50));
 	for (const t_walker &walker : gpu_walkers(scene.crowd))
 		CHECK_GT(glm::length(walker.v), 0.1f);
+}
+
+/*** The start ***/
+
+static double	tick_ms(t_scene *scene)
+{
+	const auto start = std::chrono::steady_clock::now();
+
+	tick_at(scene->ecs, glm::vec2(30));
+	glFinish();
+	return std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - start).count();
+}
+
+/* The shaders are finished when they are loaded, not at their first use: that took 500 ms in the first tick, and more at the first spit */
+TEST(gpu_nothing_is_slow_the_first_time)
+{
+	t_scene				scene;
+	t_scene_settings	settings;
+
+	settings.crowd.bodies = 100;
+	scene_make(&scene, glm::vec2(0), 60);
+	scene_start(&scene, settings);
+	const double first = tick_ms(&scene);
+	scene.ecs->settings.spitters = 100;
+	scene.ecs->settings.spit_range = 60;
+	scene.ecs->settings.rivals = 50;
+	scene.ecs->settings.exploders = 100;
+	scene.ecs->settings.burn_time = 1;
+	const t_shot shot = make_shot(glm::vec2(0.5f), glm::vec2(1, 0), 1);
+	ecs_send_shot(scene.ecs, &shot);
+	ecs_send_walkers(scene.ecs, 500, glm::vec2(0), 20);
+	const double all = tick_ms(&scene);
+	ecs_send_clear(scene.ecs);
+	const double cleared = tick_ms(&scene);
+	test_log("first tick %.1f ms, everything at once %.1f ms, clear %.1f ms", first, all, cleared);
+	/* a big margin: other programs can use the card. One big shader alone is 50 to 70 ms, all of them 500 */
+	CHECK_LT(first, 150);
+	CHECK_LT(all, 100);
+	CHECK_LT(cleared, 100);
 }
