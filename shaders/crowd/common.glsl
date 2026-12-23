@@ -99,8 +99,8 @@ layout (std140, binding = 0) uniform Tick
 
 	float	rise_time;				// seconds
 	float	stagger_time;
+	float	hunt_range;				// blocks, 0: they do not hunt
 	int		unused_1;
-	int		unused_2;
 
 	Blast	blasts[MAX_BLASTS];
 	Batch	batches[MAX_BATCHES];
@@ -591,4 +591,30 @@ layout (std430, binding = 14) buffer Events
 	Death	deaths[MAX_DEATHS];
 	Impact	impacts[MAX_IMPACTS];
 };
+#endif
+
+#ifdef USE_HUNT
+
+/*
+Where each camp is, see ECS.hpp. In the cells of the grid: nobody needs them before the walkers have moved.
+3 numbers for each camp of each cell: how many, and the sum of their places. The cells are the ones of the world, from the window.
+*/
+#define HUNT_CELL		4
+#define HUNT_UNIT		256.0
+
+ivec2	hunt_corner()
+{
+	return land_corner >> 2;
+}
+
+/* -1: out of the window */
+int		hunt_place(ivec2 cell, uint camp)
+{
+	const int side = cells_side / HUNT_CELL + 1;
+
+	cell -= hunt_corner();
+	if (cell.x < 0 || cell.y < 0 || cell.x >= side || cell.y >= side)
+		return -1;
+	return ((cell.x * side + cell.y) * 2 + int(camp)) * 3;
+}
 #endif

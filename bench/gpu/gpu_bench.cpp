@@ -5,7 +5,7 @@ What can the GPU do for the crowd ? The scenario of bench/stress_bench.cpp, in c
 	make bench-gpu ARGS=check							compares it with the ECS of the CPU
 	make bench-gpu ARGS="sweep --ticks 600 16384"		the same, then other ways to push. 600 ticks: the crowd is around the player
 	make bench-gpu ARGS="driver --gpu AMD"				the problems of the driver, see Driver.hpp
-Options: --kinds (runners and brutes too), --giants (1%), --puddles (--spit, and they stay 5 s), --fire, --rivals (two camps that fight), --healers (10%), --rise (2 s to climb out of the ground), --stagger (a hit stops them 0.4 s), --burst (20% explode when they die), --bodies (the dead stay 20 s), --bullets N (in each tick, 8), --far RADIUS, --all (all of these), --ticks N, --passes N, --relax X, --average X, --resort, --parallel-bullets, --no-timers, --sync
+Options: --kinds (runners and brutes too), --giants (1%), --puddles (--spit, and they stay 5 s), --fire, --rivals (two camps that fight), --hunt (--rivals, and they look for each other), --healers (10%), --rise (2 s to climb out of the ground), --stagger (a hit stops them 0.4 s), --burst (20% explode when they die), --bodies (the dead stay 20 s), --bullets N (in each tick, 8), --far RADIUS, --all (all of these), --ticks N, --passes N, --relax X, --average X, --resort, --parallel-bullets, --no-timers, --sync
 What the numbers say: docs/gpu.md
 */
 #include "Context.hpp"
@@ -167,6 +167,7 @@ static int	g_rivals = 0;			// --rivals, % in the second camp
 static int	g_healers = 0;			// --healers, %
 static int	g_rise = 0;				// --rise, seconds
 static float	g_stagger = 0;		// --stagger, seconds
+static int	g_hunt = 0;				// --hunt, blocks
 static int	g_burst = 0;			// --burst, % of exploders
 static int	g_giants = 0;			// --giants, %
 static bool	g_fire = false;			// --fire
@@ -217,6 +218,7 @@ static t_ecs	*make_ecs(t_land *land, int count, float radius)
 	ecs->settings.burn_damage = 0.1f;			// they burn for a long time: more fires at once
 	ecs->settings.walker_giants = g_giants;
 	ecs->settings.exploders = g_burst;
+	ecs->settings.hunt_range = g_hunt;
 	ecs->settings.stagger_time = g_stagger;
 	ecs->settings.rise_time = g_rise;
 	ecs->settings.healers = g_healers;
@@ -559,7 +561,11 @@ static void	check_rules(int count, int ticks, int window, bool attacked)
 	if (g_far)						// or nobody would be far enough to use it
 		ecs->settings.flow_radius = ecs_gpu->settings.flow_radius = FLOW_MIN_RADIUS;
 	for (t_ecs *one : {ecs, ecs_gpu})
+	{
 		one->settings.spitters = 60, one->settings.spit_range = 30, one->settings.puddle_time = g_puddles;
+		/* each one follows the others: the last bit of a float is a block after 60 ticks. See gpu_hunt_as_the_cpu */
+		one->settings.hunt_range = 0;
+	}
 	t_gpu_crowd	*crowd = make_crowd(ecs_gpu, &land, count, settings);
 	printf("The same rules, without the pushes: %d walkers%s\n", count, window ? ", the player walks to other chunks" : "");
 	std::vector<char> corner(count), random(count);		// random: it chose its way at random once
@@ -579,7 +585,7 @@ static void	check_rules(int count, int ticks, int window, bool attacked)
 		tiles_refresh(&ecs->tiles);
 		for (int i = 0; i < count; i++)
 			corner[i] = ecs->collider[i].hit.x && ecs->collider[i].hit.y;
-		for (const char *name : {"unstick", "flow"})
+		for (const char *name : {"camps", "unstick", "flow"})
 			run_system(ecs, name);
 		for (int i = 0; i < count; i++)
 			random[i] |= corner[i] && is_lost(ecs, ecs->position[i]);
@@ -773,7 +779,7 @@ static t_options	read_options(int argc, char **argv)
 		else if (name == "--no-timers")
 			options.crowd.timers = false;
 		else if (name == "--all")
-			g_kinds = g_spit = g_fire = true, g_giants = 1, g_burst = 20, g_rivals = 50, g_healers = 10, g_rise = 2, g_stagger = 0.4f, g_bodies = 20, g_puddles = 5, g_far = FLOW_FAR_RADIUS;
+			g_kinds = g_spit = g_fire = true, g_giants = 1, g_burst = 20, g_rivals = 50, g_healers = 10, g_hunt = 6, g_rise = 2, g_stagger = 0.4f, g_bodies = 20, g_puddles = 5, g_far = FLOW_FAR_RADIUS;
 		else if (name == "--bullets" && i + 1 < argc)
 			g_bullets = std::max(0, atoi(argv[++i]));
 		else if (name == "--bodies")
@@ -786,6 +792,8 @@ static t_options	read_options(int argc, char **argv)
 			g_rise = 2;
 		else if (name == "--stagger")
 			g_stagger = 0.4f;
+		else if (name == "--hunt")
+			g_rivals = 50, g_hunt = 6;
 		else if (name == "--burst")
 			g_burst = 20;
 		else if (name == "--giants")

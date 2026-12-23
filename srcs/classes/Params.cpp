@@ -111,6 +111,8 @@ std::vector<Params::Field>	Params::fields()
 			"% of enemies in a second camp, in other colors: the two camps fight when they meet", 0, 100},
 		{"walkers.rival_damage",	FLOAT,		&ecs.rival_damage,
 			"per second to each rival that it touches, more for the brutes",	0, NO_LIMIT},
+		{"walkers.hunt_range",		FLOAT,		&ecs.hunt_range,
+			"blocks, the rivals go to enemies that are closer than this, 0: they only want the player",	0, HUNT_MOST},
 		{"walkers.healers",			INT,		&ecs.healers,
 			"% of walkers in light clothes that give life to the ones of their camp that they touch", 0, 100},
 		{"walkers.heal_power",		FLOAT,		&ecs.heal_power,

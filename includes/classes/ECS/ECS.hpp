@@ -236,6 +236,7 @@ typedef struct s_ecs_settings
 	/* two camps: they all want the player, and hurt each other when they meet */
 	int			rivals = 0;							// % in the second camp
 	float		rival_damage = 10;					// per second, to each enemy that it touches. More for the brutes
+	float		hunt_range = 0;						// blocks, they go to enemies that are closer than this and than the player. HUNT_CELL to be sure to see them
 	int			healers = 0;						// %, they give life to the ones of their camp that they touch
 	float		heal_power = 10;					// per second, from each healer
 	/* the GPU only: the dead that are too far, or too many, for a ragdoll also stay on the ground */
@@ -350,6 +351,22 @@ inline int		camp_of(const t_ecs_settings *settings, uint32_t id)
 {
 	return (int)(id * 73 % 100) < settings->rivals;
 }
+
+/*
+Where each camp is, for the ones that hunt: how many and the sum of their places, in cells of HUNT_CELL blocks. A walker looks at
+its cell and the 8 around. Sums of integers: the threads and the GPU find the same.
+*/
+#define HUNT_CELL		4
+#define HUNT_SIDE		256			// cells, then they are used again: 1024 blocks
+#define HUNT_UNIT		256.0f		// of a block, in the sums
+#define HUNT_MOST		8			// blocks, what the cells around can show
+
+typedef struct s_hunt_cell
+{
+	int	count;
+	int	x;							// from the corner of the cell, HUNT_UNIT
+	int	y;
+}	t_hunt_cell;
 
 inline bool		heals(const t_ecs_settings *settings, uint32_t id)
 {
@@ -551,6 +568,7 @@ typedef struct s_ecs
 	uint32_t	spit_hits;						// the same, one for each
 	uint32_t	puddle_hits;					// ticks when the player stood in a puddle
 	uint32_t	burst_hits;						// the power of all the bursts on the player, in BLOW_UNIT
+	std::vector<t_hunt_cell>	hunt_cells;		// 2 for each cell, one for each camp. Empty until somebody hunts
 	std::vector<t_burst>	bursts;				// of the last tick
 	std::vector<int>		burst_cells;		// the first one of each cell, -1: none. Empty until the first burst
 	int			death_count;

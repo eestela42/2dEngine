@@ -12,6 +12,7 @@ layout (std430, binding = 2) buffer Anims { vec4 anim[]; };			// yaw, target, ph
 layout (std430, binding = 3) buffer Chases { Chase chase[]; };
 layout (std430, binding = 4) readonly buffer Healths { Health health[]; };
 layout (std430, binding = 6) buffer PosesLast { Pose pose_last[]; };
+layout (std430, binding = 9) readonly buffer Camps { int camps[]; };	// see hunt.glsl
 layout (std430, binding = 8) readonly buffer Flow { uint flow[]; };	// cost << 4 | arrow
 
 const ivec2 WAYS[8] = ivec2[8](ivec2(1, 0), ivec2(-1, 0), ivec2(0, 1), ivec2(0, -1),
@@ -147,11 +148,38 @@ vec2	choose_direction(inout Chase c, uint id, vec2 pos, vec2 v, vec2 to_player)
 	return c.detour_dir;
 }
 
+/* As in Systems.cpp: the way to the middle of the closest group of enemies, if the player is not closer */
+void	hunt(uint id, vec2 pos, float player_dist, inout vec2 dir)
+{
+	const ivec2	middle = ivec2(floor(pos / float(HUNT_CELL)));
+	const uint	enemy = 1u - camp_of(id);
+	float		closest = min(player_dist, hunt_range);
+
+	for (int x = middle.x - 1; x <= middle.x + 1; x++)
+	for (int y = middle.y - 1; y <= middle.y + 1; y++)
+	{
+		const int	place = hunt_place(ivec2(x, y), enemy);
+		if (place < 0 || camps[place] == 0)
+			continue;
+		const vec2	way = vec2(x, y) * float(HUNT_CELL) + vec2(camps[place + 1], camps[place + 2]) / (float(camps[place]) * HUNT_UNIT) - pos;
+		const float	dist = length(way);
+
+		if (dist >= closest || dist < 0.001)
+			continue;
+		closest = dist;
+		dir = way / dist;
+	}
+}
+
 void	walk(inout Chase c, uint id, vec2 pos, inout vec2 v)
 {
 	const vec2	to_player = player - pos;
 	const float	dist = length(to_player);
-	const vec2	dir = choose_direction(c, id, pos, v, dist > 0.001 ? to_player / dist : vec2(0));
+	const bool	blocked = c.hit != 0u;
+	vec2		dir = choose_direction(c, id, pos, v, dist > 0.001 ? to_player / dist : vec2(0));
+
+	if (hunt_range > 0.0 && !blocked)		// against a wall it follows the way to the player, that goes around
+		hunt(id, pos, dist, dir);
 
 	v += (dir * c.speed - v) * min(1.0, 6.0 * DT);
 	if (dist > 0.001)			// in C atan2(0, 0) is 0, here it is anything

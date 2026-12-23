@@ -152,8 +152,64 @@ static void	sys_flow(t_ecs *ecs)
 	far_flow_update(&ecs->far_flow, &ecs->tiles, ecs->player, ecs->settings.flow_far);
 }
 
+static t_hunt_cell	*hunt_cell(t_ecs *ecs, glm::ivec2 cell, int camp)
+{
+	return &ecs->hunt_cells[2 * ((cell.x & (HUNT_SIDE - 1)) * HUNT_SIDE + (cell.y & (HUNT_SIDE - 1))) + camp];
+}
+
+static bool	hunts(const t_ecs *ecs)
+{
+	return ecs->settings.rivals > 0 && ecs->settings.hunt_range > 0;
+}
+
+/* The first system: before anybody moves, even out of a block. The GPU does all the moves of a walker together, after its count */
+static void	sys_camps(t_ecs *ecs)
+{
+	if (!hunts(ecs))
+		return;
+	ecs->hunt_cells.assign(2 * HUNT_SIDE * HUNT_SIDE, t_hunt_cell());
+	ecs_each_parallel(ecs, COMP_POSITION | COMP_CHASE, [=](int id) {
+		const glm::ivec2	cell = glm::ivec2(glm::floor(ecs->position[id] / (float)HUNT_CELL));
+		const glm::ivec2	place = glm::ivec2((ecs->position[id] - glm::vec2(cell * HUNT_CELL)) * HUNT_UNIT);
+		t_hunt_cell			*sum = hunt_cell(ecs, cell, camp_of(&ecs->settings, id));
+
+		__atomic_fetch_add(&sum->count, 1, __ATOMIC_RELAXED);
+		__atomic_fetch_add(&sum->x, place.x, __ATOMIC_RELAXED);
+		__atomic_fetch_add(&sum->y, place.y, __ATOMIC_RELAXED);
+	});
+}
+
+/* The way to the middle of the closest group of enemies. false: they are too far, or the player is closer */
+static bool	hunt(t_ecs *ecs, int id, float player_dist, glm::vec2 *dir)
+{
+	const glm::vec2		pos = ecs->position[id];
+	const glm::ivec2	middle = glm::ivec2(glm::floor(pos / (float)HUNT_CELL));
+	const int			enemy = 1 - camp_of(&ecs->settings, id);
+	float				closest = glm::min(player_dist, ecs->settings.hunt_range);
+	bool				found = false;
+
+	for (int x = middle.x - 1; x <= middle.x + 1; x++)
+	for (int y = middle.y - 1; y <= middle.y + 1; y++)
+	{
+		const t_hunt_cell	*sum = hunt_cell(ecs, glm::ivec2(x, y), enemy);
+		if (sum->count == 0)
+			continue;
+		const glm::vec2		way = glm::vec2(x, y) * (float)HUNT_CELL + glm::vec2(sum->x, sum->y) / (sum->count * HUNT_UNIT) - pos;
+		const float			dist = glm::length(way);
+
+		if (dist >= closest || dist < 0.001f)
+			continue;
+		closest = dist;
+		*dir = way / dist;
+		found = true;
+	}
+	return found;
+}
+
 static void	sys_chase(t_ecs *ecs)
 {
+	const bool	hunting = hunts(ecs) && !ecs->hunt_cells.empty();
+
 	ecs_each_parallel(ecs, COMP_POSITION | COMP_VELOCITY | COMP_ROTATION | COMP_CHASE, [=](int id) {
 		const bool climbs = ecs->chase[id].stuck_time < 0;
 
@@ -166,8 +222,12 @@ static void	sys_chase(t_ecs *ecs)
 		}
 		const glm::vec2	to_player = ecs->player - ecs->position[id];
 		const float		dist = glm::length(to_player);
-		const glm::vec2	dir = g_chases[ecs->settings.chase](ecs, id,
+		const bool		blocked = ecs->collider[id].hit.x || ecs->collider[id].hit.y;
+		glm::vec2		dir = g_chases[ecs->settings.chase](ecs, id,
 			dist > 0.001f ? to_player / dist : glm::vec2(0));
+
+		if (hunting && !blocked)						// against a wall it follows the way to the player, that goes around
+			hunt(ecs, id, dist, &dir);
 
 		/* blend, so the push of an explosion is not erased at once */
 		glm::vec2 *v = &ecs->velocity[id].v;
@@ -578,6 +638,7 @@ static void	sys_animate(t_ecs *ecs)
 }
 
 const t_system	g_systems[] = {
+	{"camps",		sys_camps},
 	{"unstick",		sys_unstick},
 	{"flow",		sys_flow},
 	{"chase",		sys_chase},

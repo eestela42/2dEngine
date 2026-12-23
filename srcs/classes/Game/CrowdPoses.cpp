@@ -47,7 +47,7 @@ t_crowd_pose	crowd_pose(const t_pose *pose)
 
 	small.pos = pose->pos;
 	small.angles = (pack_angle(pose->yaw) & ~1u) | (pack_angle(pose->phase) & ~1u) << 16
-		| (uint32_t)(pose->clothes & 1) << 16 | (uint32_t)(pose->clothes >> 1);
+		| (uint32_t)(pose->clothes & 1) << 16 | (uint32_t)(pose->clothes >> 1 & 1);
 	small.looks = pack_part(pose->swing) | pack_part(pose->flash) << 8
 		| pack_part(pose->scale / CROWD_POSE_MAX) << 16
 		| pack_part(pose->height / CROWD_POSE_MAX + pose->raise * 0.5f) << 24;		// one of them is always 0

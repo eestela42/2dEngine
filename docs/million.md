@@ -176,7 +176,20 @@ when they meet. The second one has clothes of another color.
 - The camp is not stored: it comes from the number of the walker (`camp_of`). For the display it is the last bit of the phase of the walk.
 - A million, half in each camp: 376 ticks/s, 10.7 million deaths in the benchmark (each one comes back). With everything on: 370 ticks/s.
   This is not slower than one camp, because the dead leave holes in the crowd.
-- They do not look for each other: they fight who is on their way to the player.
+- They only fight who is on their way to the player, or look for each other: see the hunt.
+
+The hunt (`walkers.hunt_range`, blocks, 8 at most; `--hunt`: 6 blocks and two camps): the rivals go to the enemies around them, and to
+the player only when it is closer or when there is nobody.
+- A million walkers cannot look at each other. So they are counted in cells of 4 blocks, for each camp: how many, and the sum of their
+  places (`hunt.glsl`, `sys_camps` on the CPU). Then each one looks at its cell and the 8 around, and goes to the middle of the closest
+  group. It is a sum of integers, so the order does not matter: 900 walkers hunt in the same way on both sides (`gpu_hunt_as_the_cpu`).
+- They are counted before anybody moves, even out of a block (`sys_camps` is the first system). The CPU did it after, and half of the
+  walkers of `bench-gpu check --hunt` went another way in the first tick. Now both sides are the same for 20 ticks. Then the last bits of
+  the floats grow, because each one follows the others: a block of difference after 60 ticks. So `check` does not hunt any more.
+- No new buffer: the cells of the grid are free until the walkers have moved.
+- Against a wall it follows the way to the player for a moment, because that one goes around. It does not see the walls before.
+- A million: 0.2 ms more, 373 ticks/s, 384 without. But 19.2 million deaths instead of 10.7. With everything on: 379 ticks/s.
+- 4 blocks are always seen. Further than that, up to 8, it depends on where the walker is in its cell.
 
 The healers (`walkers.healers`, %, and `walkers.heal_power`; `--healers`: 10%), in light clothes: they give life to the ones of their camp that
 they touch, up to the full life of their kind. Never to themselves.

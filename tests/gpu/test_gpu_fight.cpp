@@ -942,3 +942,37 @@ TEST(gpu_stagger_as_the_cpu)
 	}
 	CHECK_GT(lit, 20);
 }
+
+/*** The rivals look for each other ***/
+
+/*
+900 walkers of both camps, too far to touch until the end. Around 0, so on both sides of it.
+Some of them start in a stone: both sides must count them before they get out of it
+*/
+TEST(gpu_hunt_as_the_cpu)
+{
+	t_twins	twins, peace;
+
+	for (t_scene *scene : {&twins.cpu, &twins.gpu, &peace.cpu})
+	{
+		scene_make(scene, glm::vec2(0), 100);
+		scene->ecs->settings.walker_speed = glm::vec2(2);
+		scene->ecs->settings.rivals = 50;
+		scene->ecs->settings.hunt_range = scene == &peace.cpu ? 0 : 6;
+		for (int i = 0; i < 900; i++)
+			ecs_spawn_walker(scene->ecs, (glm::vec2(i / 30, i % 30) - 14.5f) * 2.7f);
+	}
+	for (t_scene *scene : {&twins.cpu, &twins.gpu, &peace.cpu})
+		land_stones(&scene->land, 0.1f, glm::vec2(0), 3);
+	scene_start(&twins.gpu);
+	for (int tick = 0; tick < 9; tick++)
+	{
+		twins_tick(&twins);
+		tick_at(peace.cpu.ecs, FAR_PLAYER);
+		CHECK_EQ(twins_differences(&twins, 0.01f), 0);
+	}
+	int others = 0;
+	for (int id = 0; id < 900; id++)
+		others += glm::distance(peace.cpu.ecs->position[id], twins.cpu.ecs->position[id]) > 0.3f;
+	CHECK_GT(others, 600);			// they really go somewhere else
+}

@@ -167,10 +167,12 @@ static void	load_shaders(t_gpu_crowd *crowd)
 {
 	const std::string tiles = "#define USE_TILES\n", events = "#define USE_EVENTS\n", giants = "#define USE_GIANTS\n";
 	const std::string bursts = "#define USE_BURSTS\n", blasts = "#define USE_BLASTS\n", bodies = "#define USE_BODIES\n", freed = "#define USE_FREED\n";
+	const std::string hunts = "#define USE_HUNT\n";
 	const std::string each = "#define EACH " + std::to_string(SUM_EACH) + "u\n";
 	const std::string in_order = crowd->settings.bullets_in_order ? "#define IN_ORDER\n" : "";
 	const struct { GLuint *program; const char *file; std::string defines; } shaders[] = {
-		{&crowd->walk, "walk.glsl", tiles},
+		{&crowd->hunt, "hunt.glsl", hunts},
+		{&crowd->walk, "walk.glsl", tiles + hunts},
 		{&crowd->clear, "grid_clear.glsl", ""},
 		{&crowd->count, "grid_count.glsl", ""},
 		{&crowd->sum_up, "grid_sum.glsl", each + "#define SUM_UP\n"},
@@ -284,7 +286,7 @@ static void	make_buffers(t_gpu_crowd *crowd, const t_ecs *ecs)
 
 static void	free_buffers(t_gpu_crowd *crowd)
 {
-	const GLuint programs[] = {crowd->walk, crowd->clear, crowd->count, crowd->sum_up, crowd->sum_top, crowd->sum_down,
+	const GLuint programs[] = {crowd->hunt, crowd->walk, crowd->clear, crowd->count, crowd->sum_up, crowd->sum_top, crowd->sum_down,
 		crowd->scatter, crowd->push, crowd->push_first, crowd->giants_clear, crowd->giants_list, crowd->burst_clear, crowd->spit_fly, crowd->spit_start, crowd->leave, crowd->leave_sort, crowd->bullet, crowd->bullet_find, crowd->finish, crowd->free_count, crowd->free_sum, crowd->free_list, crowd->body, crowd->spawn, crowd->empty};
 
 	glFinish();
@@ -621,6 +623,7 @@ static void	send_tick(t_gpu_crowd *crowd, const t_ecs *ecs)
 	tick->heal_power = (int)glm::min(ecs->settings.heal_power * ECS_DT * HP_UNIT + 0.5f, (float)HP_MOST / 256);
 	tick->rise_time = ecs->settings.rise_time;
 	tick->stagger_time = ecs->settings.stagger_time;
+	tick->hunt_range = ecs->settings.rivals > 0 ? ecs->settings.hunt_range : 0;
 	tick->body_ticks = (int)(ecs->settings.bodies_time * ECS_TICK_RATE + 0.5f);
 	tick->walker_speed = ecs->settings.walker_speed;
 	tick->walker_hp = hp_units(ecs->settings.walker_health);
@@ -886,6 +889,13 @@ static void	tick(void *ctx, t_ecs *ecs)
 	if (crowd->tick.spawn_count > 0)
 		run(crowd->spawn, crowd->tick.spawn_count, 64);
 	start_pass(crowd, timers, PASS_WALK);
+	if (crowd->tick.hunt_range > 0)
+	{
+		const int side = crowd->tick.cells_side / HUNT_CELL + 1;
+
+		run(crowd->clear, side * side * 2 * 3, 256);		// as hunt_place in common.glsl
+		run(crowd->hunt, count, 128);
+	}
 	run(crowd->walk, count, 128);
 	start_pass(crowd, timers, PASS_COUNT_CELLS);
 	sort_in_cells(crowd, timers);

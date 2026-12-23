@@ -64,6 +64,7 @@ static t_pose	random_pose(std::mt19937 &random)
 	pose.scale = t_range(0.5f, 2)(random);
 	pose.flash = t_range(0, 1)(random);
 	pose.raise = 0;
+	pose.clothes = (int)t_range(0, 3.99f)(random);
 	return pose;
 }
 
