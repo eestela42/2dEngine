@@ -62,7 +62,7 @@ No: about 33 ms now, and no part of the tick is slow alone any more. Without the
 
 ### The GPU can
 
-The same war in compute shaders (`ai/24-gpu-probe`, `docs/gpu.md` there), with a million walkers, on an RTX 4070 SUPER:
+The same war in compute shaders ([gpu.md](gpu.md)), with a million walkers, on an RTX 4070 SUPER:
 **2.2 ms per tick, 454 ticks per second**. Nobody in a wall, and the overlaps are like the CPU's.
 So the simulation goes to the GPU. The ECS of the CPU stays: it is what the GPU is compared with in the tests,
 and it is for the computers without a good GPU (on the integrated GPU of the Ryzen, the GPU version only does 16 ticks/s).
@@ -81,5 +81,7 @@ that far, so they made a crowd that did not walk. It is fixed: the measures abov
 | `ai/22-ecs-parallel` | data oriented CPU: grid sorted by cell, threads, smaller data |
 | `ai/23-stress-tests` | independent tests: what must stay true whatever the optimization |
 | `ai/24-gpu-probe` | what the GPU can do: the same crowd in compute shaders, measured |
+| `ai/25-draw-million` | to draw them: levels of detail, culling |
+| `ai/26-gpu-crowd` | 22, 23 and 24 together, then the GPU crowd inside of the game |
 
 If the CPU cannot do it, the simulation goes to the GPU, and the display reads it there without a copy.

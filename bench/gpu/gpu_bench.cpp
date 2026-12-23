@@ -9,7 +9,7 @@ Options: --ticks N, --passes N, --relax X, --average X, --resort, --parallel-bul
 What the numbers say: docs/gpu.md
 */
 #include "Context.hpp"
-#include "Crowd.hpp"
+#include "GpuCrowd.hpp"
 #include "Driver.hpp"
 
 #include <classes/ECS/Systems.hpp>
@@ -164,7 +164,7 @@ static float	world_random(t_world *world, float min, float max)
 	return min + (max - min) * (float)(world->random % 65536) / 65536.0f;
 }
 
-static void	explode(t_world *world, int index, t_crowd_orders *orders)
+static void	explode(t_world *world, int index, t_gpu_crowd_orders *orders)
 {
 	const t_blast	blast = world->settings.bomb_blast;
 	const glm::vec2	bomb = world->bombs[index].pos, middle = blast_middle(bomb);
@@ -181,12 +181,12 @@ static void	explode(t_world *world, int index, t_crowd_orders *orders)
 }
 
 /* The bombs are few and never move: they are on the CPU, that has the world to dig */
-static void	run_bombs(t_world *world, t_crowd_orders *orders)
+static void	run_bombs(t_world *world, t_gpu_crowd_orders *orders)
 {
 	for (size_t i = 0; i < world->bombs.size(); i++)
 	{
 		world->bombs[i].fuse -= ECS_DT;
-		if (world->bombs[i].fuse > 0 || orders->blasts.size() == CROWD_MAX_BLASTS)
+		if (world->bombs[i].fuse > 0 || orders->blasts.size() == GPU_CROWD_MAX_BLASTS)
 			continue;
 		explode(world, i, orders);
 		world->bombs[i].fuse = INFINITY;
@@ -195,7 +195,7 @@ static void	run_bombs(t_world *world, t_crowd_orders *orders)
 		[](const t_bomb_place &bomb) { return bomb.fuse == INFINITY; }), world->bombs.end());
 }
 
-static void	add_bullets(t_world *world, const t_shot *shot, t_crowd_orders *orders)
+static void	add_bullets(t_world *world, const t_shot *shot, t_gpu_crowd_orders *orders)
 {
 	const t_pierce_odds odds = pierce_odds(&shot->pierce);
 
@@ -207,9 +207,9 @@ static void	add_bullets(t_world *world, const t_shot *shot, t_crowd_orders *orde
 	}
 }
 
-static void	tick_gpu(t_world *world, t_crowd *crowd, const t_war *war, int tick)
+static void	tick_gpu(t_world *world, t_gpu_crowd *crowd, const t_war *war, int tick)
 {
-	t_crowd_orders orders = {};
+	t_gpu_crowd_orders orders = {};
 
 	orders.player = player_at(tick);
 	orders.damage = world->settings.bomb_damage;
@@ -240,11 +240,11 @@ static void	tick_gpu(t_world *world, t_crowd *crowd, const t_war *war, int tick)
 	std::sort(dug.begin(), dug.end());
 	dug.erase(std::unique(dug.begin(), dug.end()), dug.end());
 	for (int index : dug)
-		crowd_send_chunk(crowd, index, &world->land.chunks[index]);
+		gpu_crowd_send_chunk(crowd, index, &world->land.chunks[index]);
 	if (world->flow->builds != builds)
-		crowd_send_flow(crowd, world->flow.get());
+		gpu_crowd_send_flow(crowd, world->flow.get());
 	world->send_us = now_us() - start;
-	crowd_tick(crowd, &orders);
+	gpu_crowd_tick(crowd, &orders);
 }
 
 static void	tick_cpu(t_ecs *ecs, const t_war *war, int tick, int count)
@@ -364,10 +364,10 @@ typedef struct s_health_bytes
 	float	other[3];
 }	t_health_bytes;
 
-static std::vector<glm::vec2>	gpu_places(const t_crowd *crowd)
+static std::vector<glm::vec2>	gpu_places(const t_gpu_crowd *crowd)
 {
-	const std::vector<glm::vec2>		all = crowd_read<glm::vec2>(crowd, BUF_POSITION, crowd->tick.count);
-	const std::vector<t_health_bytes>	health = crowd_read<t_health_bytes>(crowd, BUF_HEALTH, crowd->tick.count);
+	const std::vector<glm::vec2>		all = gpu_crowd_read<glm::vec2>(crowd, BUF_POSITION, crowd->tick.count);
+	const std::vector<t_health_bytes>	health = gpu_crowd_read<t_health_bytes>(crowd, BUF_HEALTH, crowd->tick.count);
 	std::vector<glm::vec2>				alive;
 
 	for (size_t i = 0; i < all.size(); i++)
@@ -403,7 +403,7 @@ static uint32_t	hash_places(const std::vector<glm::vec2> &places)
 
 typedef struct s_options
 {
-	t_crowd_settings	crowd;
+	t_gpu_crowd_settings	crowd;
 	const char			*gpu = "NVIDIA";
 	int					ticks = 200;
 	bool				check = false;
@@ -447,7 +447,7 @@ typedef struct s_times
 }	t_times;
 
 /* How long to bring everything back, if the CPU wanted to see the walkers */
-static void	time_reads(const t_crowd *crowd, int count)
+static void	time_reads(const t_gpu_crowd *crowd, int count)
 {
 	const char	*names[2] = {"positions", "poses"};
 	const int	buffers[2] = {BUF_POSITION, BUF_POSE};
@@ -461,7 +461,7 @@ static void	time_reads(const t_crowd *crowd, int count)
 		{
 			glFinish();
 			const double start = now_us();
-			crowd_read<uint32_t>(crowd, buffers[i], count * sizes[i] / 4);
+			gpu_crowd_read<uint32_t>(crowd, buffers[i], count * sizes[i] / 4);
 			times.add(now_us() - start);
 		}
 		printf(" %s (%.1f MB) %.0f us", names[i], count * sizes[i] / 1e6, times.slow(0.5));
@@ -474,13 +474,13 @@ static void	bench(const t_options *options, int count)
 	const t_war	war = {radius_for(count), true};
 	t_land		land = make_land(war.radius);
 	t_world		world;
-	t_crowd		crowd;
+	t_gpu_crowd		crowd;
 	t_times		passes[PASS_COUNT], gpu, wall, bombs, flow, send, orders, wait;
 	double		first_us = 0;
 
 	make_world(&world, land);
 	t_ecs *ecs = make_ecs(&land, count, war.radius);
-	crowd_create(&crowd, ecs, count, world.land.chunks, world.land.half, options->crowd);
+	gpu_crowd_create(&crowd, ecs, count, world.land.chunks, world.land.half, options->crowd);
 	ecs_free(ecs);
 	glFinish();
 	const std::string load_before = gpu_load();
@@ -508,7 +508,7 @@ static void	bench(const t_options *options, int count)
 		send.add(world.send_us);
 		wait.add(crowd.back_wait_us);
 		orders.add(given);
-		if (tick < WARM_UP + CROWD_DELAY + 1)		// these timers are still the ones of the warm-up
+		if (tick < WARM_UP + GPU_CROWD_DELAY + 1)		// these timers are still the ones of the warm-up
 			continue;
 		double sum = 0;
 		for (int i = 0; i < PASS_COUNT && options->crowd.timers; i++)
@@ -536,7 +536,7 @@ static void	bench(const t_options *options, int count)
 	print_quality("at the end", measure(places, &world.land, crowd.tick.player));
 	printf("  places %08x\n", hash_places(places));
 	fflush(stdout);
-	crowd_free(&crowd);
+	gpu_crowd_free(&crowd);
 }
 
 /*** Comparison with the CPU ***/
@@ -557,13 +557,13 @@ static void	check_rules(int count, int ticks)
 	const t_war			war = {radius_for(count), false};
 	t_land				land = make_land(war.radius);
 	t_world				world;
-	t_crowd				crowd;
-	t_crowd_settings	settings;
+	t_gpu_crowd				crowd;
+	t_gpu_crowd_settings	settings;
 
 	settings.push_passes = 0;
 	make_world(&world, land);
 	t_ecs *ecs = make_ecs(&land, count, war.radius);
-	crowd_create(&crowd, ecs, count, world.land.chunks, world.land.half, settings);
+	gpu_crowd_create(&crowd, ecs, count, world.land.chunks, world.land.half, settings);
 	printf("The same rules, without the pushes: %d walkers\n", count);
 	for (int tick = 0; tick < ticks; tick++)
 	{
@@ -574,8 +574,8 @@ static void	check_rules(int count, int ticks)
 		tick_gpu(&world, &crowd, &war, tick);
 		if (tick != 0 && tick != 9 && tick != ticks - 1)
 			continue;
-		const std::vector<glm::vec2>	places = crowd_read<glm::vec2>(&crowd, BUF_POSITION, count);
-		const std::vector<glm::vec4>	anims = crowd_read<glm::vec4>(&crowd, BUF_ANIM, count);
+		const std::vector<glm::vec2>	places = gpu_crowd_read<glm::vec2>(&crowd, BUF_POSITION, count);
+		const std::vector<glm::vec4>	anims = gpu_crowd_read<glm::vec4>(&crowd, BUF_ANIM, count);
 		t_times							away;
 		int								far = 0, turned = 0;
 		for (int i = 0; i < count; i++)
@@ -591,26 +591,26 @@ static void	check_rules(int count, int ticks)
 			tick + 1, half_way, nearly_all, far, 100.0 * far / count, turned);
 	}
 	ecs_free(ecs);
-	crowd_free(&crowd);
+	gpu_crowd_free(&crowd);
 }
 
-static void	run_gpu(int count, int ticks, const t_crowd_settings &settings, const char *name)
+static void	run_gpu(int count, int ticks, const t_gpu_crowd_settings &settings, const char *name)
 {
 	const t_war	war = {radius_for(count), true};
 	t_land		land = make_land(war.radius);
 	t_world		world;
-	t_crowd		crowd;
+	t_gpu_crowd		crowd;
 
 	make_world(&world, land);
 	t_ecs *ecs = make_ecs(&land, count, war.radius);
-	crowd_create(&crowd, ecs, count, world.land.chunks, world.land.half, settings);
+	gpu_crowd_create(&crowd, ecs, count, world.land.chunks, world.land.half, settings);
 	ecs_free(ecs);
 	for (int tick = 0; tick < ticks; tick++)
 		tick_gpu(&world, &crowd, &war, tick);
 	const std::vector<glm::vec2> places = gpu_places(&crowd);
 	print_quality(name, measure(places, &world.land, crowd.tick.player));
 	printf("%30s deaths %u, places %08x\n", "", crowd.events.death_count, hash_places(places));
-	crowd_free(&crowd);
+	gpu_crowd_free(&crowd);
 }
 
 /* The whole war on both, then the ways to push of the GPU */
@@ -637,7 +637,7 @@ static void	check_war(const t_options *options, int count)
 	int left = options->sweep ? 100 : 2;
 	for (const auto &way : ways)
 	{
-		t_crowd_settings	settings = options->crowd;
+		t_gpu_crowd_settings	settings = options->crowd;
 		char				name[64];
 
 		if (left-- == 0)

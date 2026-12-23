@@ -113,10 +113,10 @@ vec2	choose_direction(inout Chase c, uint id, vec2 pos, vec2 v, vec2 to_player)
 {
 	vec2 dir;
 
-	if (c.hit != 0u)
-		c.detour_time = STRICT_TIME;
-	if (flow_direction(pos, to_player, c.detour_time > 0.0, dir))
+	if (flow_direction(pos, to_player, c.hit != 0u || c.detour_time > 0.0, dir))
 	{
+		if (c.hit != 0u)
+			c.detour_time = STRICT_TIME;
 		if (c.detour_time > 0.0)
 			c.detour_time -= DT;
 		squeeze(c, v);

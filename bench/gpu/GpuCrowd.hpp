@@ -10,18 +10,18 @@
 
 /*
 The walkers and the bullets of the ECS, on the GPU. The walkers never come back to the CPU:
-only the events do (deaths, impacts), CROWD_DELAY ticks later, so nobody waits.
+only the events do (deaths, impacts), GPU_CROWD_DELAY ticks later, so nobody waits.
 
-	crowd_create(crowd, ecs, ...)		copies the walkers of an ECS that has not started
-	crowd_tick(crowd, &orders)			gives a complete tick to the GPU, and returns before it is done
+	gpu_crowd_create(crowd, ecs, ...)		copies the walkers of an ECS that has not started
+	gpu_crowd_tick(crowd, &orders)			gives a complete tick to the GPU, and returns before it is done
 
 The CPU keeps what is small and what the world needs: orders, bombs, digging, flow field.
 */
-#define CROWD_DELAY			3		// ticks before the events are read. Always the same number, so a run can be done again
-#define CROWD_MAX_BLASTS	8		// in one tick
-#define CROWD_MAX_BULLETS	1024
-#define CROWD_MAX_DEATHS	512
-#define CROWD_MAX_IMPACTS	128
+#define GPU_CROWD_DELAY			3		// ticks before the events are read. Always the same number, so a run can be done again
+#define GPU_CROWD_MAX_BLASTS	8		// in one tick
+#define GPU_CROWD_MAX_BULLETS	1024
+#define GPU_CROWD_MAX_DEATHS	512
+#define GPU_CROWD_MAX_IMPACTS	128
 
 /* The passes, in the order they run */
 enum e_pass
@@ -40,7 +40,7 @@ enum e_pass
 };
 extern const char	*const g_pass_names[PASS_COUNT];
 
-typedef struct s_crowd_settings
+typedef struct s_gpu_crowd_settings
 {
 	int		push_passes = 8;			// 4 on the CPU. Why twice more: docs/gpu.md
 	bool	grid_each_pass = false;		// sort again before each push, as the CPU does
@@ -48,7 +48,7 @@ typedef struct s_crowd_settings
 	float	average = 0;				// 0: pushes are added, 1: their mean
 	bool	bullets_in_order = true;
 	bool	timers = true;
-}	t_crowd_settings;
+}	t_gpu_crowd_settings;
 
 /*** The same bytes as in the shaders ***/
 
@@ -82,7 +82,7 @@ typedef struct s_gpu_tick
 	glm::vec2	walker_speed;
 	int			walker_hp;
 	int			bullet_slots;
-	t_gpu_blast	blasts[CROWD_MAX_BLASTS];
+	t_gpu_blast	blasts[GPU_CROWD_MAX_BLASTS];
 }	t_gpu_tick;
 
 typedef struct s_gpu_bullet
@@ -125,8 +125,8 @@ typedef struct s_gpu_events
 	uint32_t		death_count;
 	uint32_t		impact_count;
 	uint32_t		unused[2];
-	t_gpu_death		deaths[CROWD_MAX_DEATHS];
-	t_gpu_impact	impacts[CROWD_MAX_IMPACTS];
+	t_gpu_death		deaths[GPU_CROWD_MAX_DEATHS];
+	t_gpu_impact	impacts[GPU_CROWD_MAX_IMPACTS];
 }	t_gpu_events;
 
 typedef struct s_gpu_pose
@@ -139,7 +139,7 @@ typedef struct s_gpu_pose
 /*** ***/
 
 /* What happens in this tick */
-typedef struct s_crowd_orders
+typedef struct s_gpu_crowd_orders
 {
 	glm::vec2					player;
 	int							spawn;			// walkers that come back, no more than the dead that were read
@@ -147,7 +147,7 @@ typedef struct s_crowd_orders
 	std::vector<t_explosion>	blasts;
 	float						damage;			// of the blasts
 	std::vector<t_gpu_bullet>	bullets;		// new ones
-}	t_crowd_orders;
+}	t_gpu_crowd_orders;
 
 enum e_crowd_buffer
 {
@@ -170,9 +170,9 @@ enum e_crowd_buffer
 	BUF_COUNT			// 16: all what an OpenGL shader can have here
 };
 
-typedef struct s_crowd
+typedef struct s_gpu_crowd
 {
-	t_crowd_settings	settings;
+	t_gpu_crowd_settings	settings;
 	t_gpu_tick			tick;
 	int					cells;				// room of the grid
 	GLuint				buffers[BUF_COUNT];
@@ -184,29 +184,29 @@ typedef struct s_crowd
 	int					spawned;			// since the start: where the queue of free slots begins
 
 	/* the events of the last ticks, on their way back */
-	GLuint				back[CROWD_DELAY];
-	const t_gpu_events	*back_map[CROWD_DELAY];
-	GLsync				back_ready[CROWD_DELAY];
+	GLuint				back[GPU_CROWD_DELAY];
+	const t_gpu_events	*back_map[GPU_CROWD_DELAY];
+	GLsync				back_ready[GPU_CROWD_DELAY];
 	double				back_wait_us;		// in the last tick
 	t_gpu_events		events;				// the last ones that were read
 
 	/* timer queries of the last ticks */
-	GLuint				queries[CROWD_DELAY + 1][PASS_COUNT];
-	bool				queried[CROWD_DELAY + 1];
-	double				pass_us[PASS_COUNT];	// CROWD_DELAY + 1 ticks ago
-}	t_crowd;
+	GLuint				queries[GPU_CROWD_DELAY + 1][PASS_COUNT];
+	bool				queried[GPU_CROWD_DELAY + 1];
+	double				pass_us[PASS_COUNT];	// GPU_CROWD_DELAY + 1 ticks ago
+}	t_gpu_crowd;
 
-void	crowd_create(t_crowd *crowd, const t_ecs *ecs, int count, const std::vector<t_tile_rows> &land, int land_half,
-			const t_crowd_settings &settings);
-void	crowd_free(t_crowd *crowd);
-void	crowd_tick(t_crowd *crowd, const t_crowd_orders *orders);
+void	gpu_crowd_create(t_gpu_crowd *crowd, const t_ecs *ecs, int count, const std::vector<t_tile_rows> &land, int land_half,
+			const t_gpu_crowd_settings &settings);
+void	gpu_crowd_free(t_gpu_crowd *crowd);
+void	gpu_crowd_tick(t_gpu_crowd *crowd, const t_gpu_crowd_orders *orders);
 /* When they changed: before the tick */
-void	crowd_send_chunk(t_crowd *crowd, int index, const t_tile_rows *rows);
-void	crowd_send_flow(t_crowd *crowd, const t_flow *flow);
+void	gpu_crowd_send_chunk(t_gpu_crowd *crowd, int index, const t_tile_rows *rows);
+void	gpu_crowd_send_flow(t_gpu_crowd *crowd, const t_flow *flow);
 
 /* Waits for the GPU and copies a buffer: for the checks, much too slow for a game */
 template <typename T>
-std::vector<T>	crowd_read(const t_crowd *crowd, int buffer, int count)
+std::vector<T>	gpu_crowd_read(const t_gpu_crowd *crowd, int buffer, int count)
 {
 	std::vector<T> data(count);
 

@@ -197,19 +197,21 @@ vec4 looks = unpackUnorm4x8(pose.looks);			// swing, flash, scale / 4, height / 
 | other entities | everything here is a walker | the drag is not there: it is 0 for the walkers |
 | tests | they read the arrays of the ECS, in a build without OpenGL | keep the ECS of the CPU as the reference, and compare as `check` does. It needs a GPU on the machine |
 
-## Found in the engine
+## Found in the engine, and fixed on both sides
 
-**Further than the flow field, a walker that touches a stone stops there.** `chase_flow` gives it `detour_time = 0.5`, then finds no arrow
-and calls `chase_line`, that does not start a detour because there is already one. It walks to `detour_dir`, which is `(0, 0)`.
-When it is over it touches the same stone again.
-On the CPU, 262,144 walkers, without the pushes: after 100 ticks 63% of the walkers outside of the field are slow, 1.3% inside.
-The prototype does the same thing, on purpose. It changes what the benchmark of a million measures: nearly everybody is outside of the field.
+- **Further than the flow field, a walker that touched a stone stopped there.** Nearly everybody is that far with a million.
+  With the fix they keep walking: 0.42% of the million are deep in another one after 220 ticks, and not 3.5%. The time is the same (2.2 ms).
+  The rules are also closer to the CPU: with 16,384 walkers and no push, nobody is further than 0.01 block after 100 ticks.
+- **A bullet could hit somebody twice, or miss who took the slot of a dead.** `Health.birth` is a number that is never used again,
+  and the bullet remembers it. To have room for it in 16 bytes, `up` and `hit` are two 16 bits floats in `fall`.
+
+The other measures of this page are from before these fixes.
 
 ## What to do
 
 **Go to the GPU for the million.** There is 4 times the room needed, the results are as good, and the display finds its data there.
 
-1. Fix the walkers that stop outside of the field, on the CPU first: it is a bug of the game, and the reference must be right.
+1. ~~Fix the walkers that stop outside of the field.~~ Done.
 2. Keep the ECS of the CPU: it is the reference of the tests, and enough for the machines without a good GPU. The AMD card does 100 ticks per second
    up to about 130,000 walkers.
 3. Put the walkers of `bench/gpu` in the engine behind the functions of `ECS.hpp`, with 8 pushes and the bullets in order.

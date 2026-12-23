@@ -53,8 +53,9 @@ void main()
 		if (power <= 0.0)
 			continue;
 		v += way * (blast.push * (0.33 + power));
-		health[me.id] = Health(health[me.id].hp - int(blast.damage * power * HP_UNIT), 0.3,
-			blast.push * (0.2 + 0.4 * power), 0.0);
+		health[me.id].hp -= int(blast.damage * power * HP_UNIT);
+		health[me.id].hurt_time = 0.3;
+		health[me.id].fall = packHalf2x16(vec2(blast.push * (0.2 + 0.4 * power), 0.0));
 	}
 #endif
 	position[me.id] = me.pos;

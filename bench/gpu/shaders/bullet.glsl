@@ -11,7 +11,7 @@ layout (local_size_x = 16) in;
 
 #define BULLET_RADIUS	0.1
 #define BULLET_HEIGHT	0.85
-#define BULLET_HITS		8
+#define BULLET_HITS		32
 #define DRIFT			0.3			// how far the pushes can take a walker out of its cell
 #define FREE			(-1.0)		// range of a free slot
 
@@ -67,16 +67,19 @@ float	pierce_chance(uint b, int hit)
 	return exp(-pow(float(hit) / bullets[b].pierce_size, bullets[b].pierce_power) * (1.0 - less));
 }
 
-bool	was_hit(uint b, uint id)
+bool	was_hit(uint b, uint birth)
 {
 	for (int i = 0; i < min(bullets[b].hit_count, BULLET_HITS); i++)
-		if (bullets[b].hits[i] == id)
+		if (bullets[b].hits[i] == birth)
 			return true;
 	return false;
 }
 
-/* The first living walker between after and dist, which becomes how far it is. -1: nobody */
-int		first_target(uint b, vec2 from, vec2 dir, float after, inout float dist)
+/*
+The first living walker between after and dist, which becomes how far it is. -1: nobody.
+At after itself, only the ids bigger than after_id: so each one comes once.
+*/
+int		first_target(uint b, vec2 from, vec2 dir, float after, int after_id, inout float dist)
 {
 	const float	around = 0.5 + BULLET_RADIUS + DRIFT;
 	const vec2	end = from + dir * dist;
@@ -99,8 +102,8 @@ int		first_target(uint b, vec2 from, vec2 dir, float after, inout float dist)
 				continue;
 			const float entry = max(0.0, along - sqrt(radius * radius - side * side));
 			/* same distance: the smallest id, not the first one in the cell */
-			if (entry < after || entry > dist || (entry == dist && (target < 0 || int(body.id) > target))
-				|| (along < 0.0 && length(to) >= radius) || health[body.id].hp <= 0 || was_hit(b, body.id))
+			if (entry < after || (entry == after && int(body.id) <= after_id) || entry > dist || (entry == dist && (target < 0 || int(body.id) > target))
+				|| (along < 0.0 && length(to) >= radius) || health[body.id].hp <= 0 || was_hit(b, health[body.id].birth))
 				continue;
 			dist = entry;
 			target = int(body.id);
@@ -122,11 +125,10 @@ bool	hit_target(uint b, uint target, vec2 pos, vec2 dir)
 
 	if (before <= 0)
 		return false;
-	bullets[b].hits[bullets[b].hit_count++ % BULLET_HITS] = target;
+	bullets[b].hits[bullets[b].hit_count++ % BULLET_HITS] = health[target].birth;
 	add_impact(pos, 0u);
 	health[target].hurt_time = 0.15;
-	health[target].up = 1.5;
-	health[target].hit = BULLET_HEIGHT;
+	health[target].fall = packHalf2x16(vec2(1.5, BULLET_HEIGHT));
 	if (before - int(damage * HP_UNIT) > 0)
 		velocity[target] += dir * damage * 0.08;
 	else
@@ -150,18 +152,20 @@ void	fly(uint b)
 	float		end = tiles_ray(from, dir, way);
 	const bool	wall = end < way;
 	float		last = 0.0;
+	int			last_id = -1;
 	bool		stopped = false;
 
 	while (!stopped)
 	{
 		float		dist = end;
-		const int	target = first_target(b, from, dir, last, dist);
+		const int	target = first_target(b, from, dir, last, last_id, dist);
 
 		if (target < 0)
 			break;
 		if (!hit_target(b, uint(target), from + dir * dist, dir))
 			continue;
 		last = dist;
+		last_id = target;
 		stopped = random(bullets[b].seed + uint(bullets[b].hit_count), 2u, 0.0, 1.0) >= pierce_chance(b, bullets[b].hit_count);
 		if (stopped)
 			end = dist;

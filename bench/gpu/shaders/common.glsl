@@ -1,6 +1,6 @@
 /*
 What every pass knows: the numbers of the tick, and the ground.
-The C++ side of these structs is in Crowd.cpp, in the same order.
+The C++ side of these structs is in GpuCrowd.cpp, in the same order.
 */
 #define PI			3.14159265358979
 #define DT			0.05			// ECS_DT
@@ -35,7 +35,7 @@ layout (std140, binding = 0) uniform Tick
 	int		blast_count;
 	int		spawn_count;
 
-	int		spawn_first;			// place in the queue of the free slots
+	int		spawn_first;			// walkers that came back before: the place in the queue of the free slots too
 	float	spawn_radius;
 	float	relax;					// how much of a push is done in one pass
 	float	average;				// 0: the pushes are added, 1: their mean
@@ -198,8 +198,8 @@ struct Health
 {
 	int		hp;						// in HP_UNIT, NOBODY for a free slot
 	float	hurt_time;
-	float	up;
-	float	hit;
+	uint	fall;					// packHalf2x16(up, hit), see t_health
+	uint	birth;					// its number since the start: a slot is used again, this is not
 };
 
 /* What the display needs, in 16 bytes. How to read it: docs/gpu.md */

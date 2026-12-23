@@ -14,10 +14,11 @@ layout (std430, binding = 15) writeonly buffer FreeSlots { uint free_slots[]; };
 void	die(uint id, vec2 v, vec4 a)
 {
 	const uint n = atomicAdd(death_count, 1u);
+	const vec2 fall = unpackHalf2x16(health[id].fall);		// up, hit
 
 	if (length(v) > THROW_MAX)
 		v *= THROW_MAX / length(v);
-	deaths[n % MAX_DEATHS] = Death(position[id], a.x, a.z, vec3(v.x, health[id].up, v.y), a.w, health[id].hit, 1.0,
+	deaths[n % MAX_DEATHS] = Death(position[id], a.x, a.z, vec3(v.x, fall.x, v.y), a.w, fall.y, 1.0,
 		id, uint(tick));
 	free_slots[n % count] = id;
 	health[id].hp = NOBODY;

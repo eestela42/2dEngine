@@ -29,6 +29,6 @@ void main()
 	velocity[id] = vec2(0);
 	anim[id] = a;
 	chase[id] = Chase(random(id, 7u, walker_speed.x, walker_speed.y), 0.0, vec2(0), 0.0, 0.0, 0.35, 0u);
-	health[id] = Health(walker_hp, 0.0, 0.0, 0.0);
+	health[id] = Health(walker_hp, 0.0, 0u, uint(count) + uint(spawn_first) + n);
 	pose_last[id] = make_pose(pos, a, 0.0);
 }
