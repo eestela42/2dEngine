@@ -386,7 +386,7 @@ void	crowd_push(t_ecs *ecs)
 /*** Looking for somebody ***/
 
 int	crowd_first_on_line(const t_crowd *crowd, glm::vec2 from, glm::vec2 dir, float radius, float after,
-		float *distance, bool (*wanted)(const void *ctx, int id), const void *ctx)
+		int after_id, float *distance, bool (*wanted)(const void *ctx, int id), const void *ctx)
 {
 	const float		reach = 0.5f + radius + crowd->drift;		// 0.5: the biggest body
 	const glm::vec2	to = from + dir * *distance;
@@ -421,7 +421,7 @@ int	crowd_first_on_line(const t_crowd *crowd, glm::vec2 from, glm::vec2 dir, flo
 					continue;
 				/* where the line enters the circle */
 				const float entry = glm::max(0.0f, along - sqrtf(touch * touch - side * side));
-				if (entry < after || entry > *distance || (entry == *distance && (target < 0 || id > target))
+				if (entry < after || (entry == after && id <= after_id) || entry > *distance || (entry == *distance && (target < 0 || id > target))
 					|| (along < 0 && glm::length(way) >= touch) || !wanted(ctx, id))
 					continue;
 				*distance = entry;

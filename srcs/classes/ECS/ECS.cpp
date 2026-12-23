@@ -44,6 +44,7 @@ int	ecs_spawn(t_ecs *ecs, uint32_t mask, glm::vec2 pos)
 
 	/* the slot may come from a removed entity : reset every component */
 	ecs->mask[id] = mask | COMP_NEW;
+	ecs->birth[id] = ++ecs->births;
 	ecs->position[id] = pos;
 	ecs->velocity[id] = t_velocity();
 	ecs->rotation[id] = t_rotation();

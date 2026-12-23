@@ -55,8 +55,9 @@ The bodies go through each other and through the player.
 ## Bullets
 
 A bullet crosses several blocks in one tick, so its whole way is checked, not only where it ends:
-`tiles_ray` finds the first wall, then `first_target` finds the entities before it, one after the other.
+`tiles_ray` finds the first wall, then `crowd_first_on_line` ([crowd.md](crowd.md)) finds the entities before it, one after the other.
 A bullet hurts each entity once, and has a chance to go through it. A wall always stops it.
+It remembers the `birth` of who it hit, not the id: an id is used again after a death.
 
 How many it goes through is random, set with 3 numbers (`Pierce.hpp`): `{5, 7, 50}` = 50% of the bullets go through 5 to 7.
 The others stop before for one half, after for the other half. `pierce_odds` finds the chance at each enemy from them:

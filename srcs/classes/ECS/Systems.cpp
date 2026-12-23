@@ -247,10 +247,10 @@ static void	sys_bomb(t_ecs *ecs)
 #define BULLET_RADIUS	0.1f
 #define TARGET			(COMP_POSITION | COMP_COLLIDER | COMP_HEALTH)
 
-static bool	was_hit(const t_bullet *bullet, int id)
+static bool	was_hit(const t_bullet *bullet, uint32_t birth)
 {
 	for (int i = 0; i < BULLET_HITS && i < bullet->hit_count; i++)
-		if (bullet->hits[i] == id)
+		if (bullet->hits[i] == birth)
 			return true;
 	return false;
 }
@@ -266,12 +266,12 @@ static bool	is_target(const void *ctx, int id)
 {
 	const t_search *search = (const t_search *)ctx;
 
-	return ecs_has(search->ecs, id, TARGET) && search->ecs->health[id].hp > 0 && !was_hit(search->bullet, id);
+	return ecs_has(search->ecs, id, TARGET) && search->ecs->health[id].hp > 0 && !was_hit(search->bullet, search->ecs->birth[id]);
 }
 
 static void	hit_target(t_ecs *ecs, t_bullet *bullet, int target, glm::vec2 pos, glm::vec2 dir)
 {
-	bullet->hits[bullet->hit_count++ % BULLET_HITS] = target;
+	bullet->hits[bullet->hit_count++ % BULLET_HITS] = ecs->birth[target];
 	ecs->impacts[ecs->impact_count++ % ECS_MAX_IMPACTS] = {pos, false};
 	ecs->health[target].hp -= bullet->damage;
 	ecs->health[target].hurt_time = 0.15f;
@@ -306,20 +306,22 @@ static void	sys_bullet(t_ecs *ecs)
 		/* the wall first: only the entities in front of it can still be hit */
 		float			end = tiles_ray(&ecs->tiles, from, dir, way);
 		const bool		wall = end < way;
-		float			last = 0;			// where the last hit was: hits only remembers a few of them
+		float			last = 0;			// where the last hit was, and who: the next one is after them
+		int				last_id = -1;
 		bool			stopped = false;
 
 		/* from the closest to the furthest, until one stops it */
 		while (!stopped)
 		{
 			float		distance = end;
-			const int	target = crowd_first_on_line(&ecs->crowd, from, dir, BULLET_RADIUS, last, &distance,
-				is_target, &search);
+			const int	target = crowd_first_on_line(&ecs->crowd, from, dir, BULLET_RADIUS, last, last_id,
+				&distance, is_target, &search);
 
 			if (target < 0)
 				break;
 			hit_target(ecs, bullet, target, from + dir * distance, dir);
 			last = distance;
+			last_id = target;
 			stopped = ecs_random(ecs, 0, 1) >= pierce_chance(&bullet->pierce, bullet->hit_count);
 			if (stopped)
 				end = distance;

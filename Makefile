@@ -140,8 +140,6 @@ re: fclean all
 #
 #   make test                     build and run every test of tests/ (see tests/README.md)
 #        T=entities               only the tests whose name contains "entities"
-#                                 it also runs test-many, when T can be one of its tests
-#   make test-many                the stress tests with 20,000 walkers: built apart, with room for them
 #   make bench                    how long an ECS tick takes, in the real world
 #   make bench-chase              straight or flow field: which way to chase the player is the best
 #   make params-example           write params.example.conf: every parameter, with its default
@@ -150,7 +148,6 @@ TIME =
 PARAMS =
 T =
 SAN =
-MANY =
 
 HEADLESS_BASE		:= $(NAME)_headless
 HEADLESS_NAME		:= $(HEADLESS_BASE)
@@ -166,12 +163,6 @@ TEST_NAME			:= $(TEST_BASE)-$(SAN)
 HEADLESS_NAME		:= $(HEADLESS_BASE)-$(SAN)
 HEADLESS_OBJS_DIR	:= $(OBJS_DIR)/headless-$(SAN)
 HEADLESS_FLAGS		+= -O1 -fsanitize=$(SAN) -fno-omit-frame-pointer
-endif
-
-ifneq ($(MANY),)
-TEST_NAME			:= $(TEST_NAME)-many
-HEADLESS_OBJS_DIR	:= $(HEADLESS_OBJS_DIR)-many
-HEADLESS_FLAGS		+= -DECS_MAX_ENTITIES=32768
 endif
 
 # Everything except what draws or opens the window. A new file that uses OpenGL, GLFW or ImGui goes in this list
@@ -207,13 +198,7 @@ params-example: $(HEADLESS_NAME)
 
 # The tests are built on the headless objects (no graphics), plus every .cpp of tests/.
 
-# MANY=1 (make test-many): the stress tests only, everything built with room for many more entities.
-
-ifneq ($(MANY),)
-TEST_SRCS			:= $(shell find tests/framework -name '*.cpp') $(wildcard tests/test_stress*.cpp)
-else
 TEST_SRCS			:= $(shell find tests -name '*.cpp')
-endif
 TEST_OBJS			:= $(patsubst %.cpp,$(HEADLESS_OBJS_DIR)/%.o,$(TEST_SRCS))
 TEST_ENGINE_OBJS	:= $(filter-out $(HEADLESS_OBJS_DIR)/main.o,$(HEADLESS_OBJS))
 
@@ -227,12 +212,6 @@ $(TEST_NAME): $(TEST_ENGINE_OBJS) $(TEST_OBJS)
 
 test: $(TEST_NAME)
 	@./$(TEST_NAME) $(T)
-ifeq ($(MANY),)
-	@$(if $(if $(T),$(findstring stress,$(T)),all),$(MAKE) --no-print-directory test-many T=stress)
-endif
-
-test-many:
-	@$(MAKE) --no-print-directory test MANY=1
 
 ################################################################################
 #                                   Benchmark                                  #
@@ -271,7 +250,7 @@ bench-stress: $(STRESS_BENCH_NAME)
 # no command is printed
 .SILENT:
 
-.PHONY: all clean fclean re headless headless-run params-example test test-many bench bench-chase bench-stress
+.PHONY: all clean fclean re headless headless-run params-example test bench bench-chase bench-stress
 
 -include $(DEP_FILES)
 -include $(HEADLESS_OBJS:.o=.d)

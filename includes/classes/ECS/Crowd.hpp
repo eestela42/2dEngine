@@ -73,10 +73,11 @@ void	crowd_push(struct s_ecs *ecs);
 
 /*
 The closest body that a disc of this radius touches when it goes from `after` to *distance on a line.
+At `after` itself, only the ids bigger than after_id: so to ask again after each answer gives everybody, once.
 Returns its id, and *distance becomes how far it is. -1 if there is none.
 wanted(id) says if it counts. Same distance: the smallest id.
 */
 int		crowd_first_on_line(const t_crowd *crowd, glm::vec2 from, glm::vec2 dir, float radius, float after,
-			float *distance, bool (*wanted)(const void *ctx, int id), const void *ctx);
+			int after_id, float *distance, bool (*wanted)(const void *ctx, int id), const void *ctx);
 
 #endif

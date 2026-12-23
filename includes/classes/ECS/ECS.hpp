@@ -112,7 +112,7 @@ typedef struct s_bomb
 	t_blast	blast;
 }	t_bomb;
 
-#define BULLET_HITS	8			// a bullet is never inside of more entities than this at once
+#define BULLET_HITS	32			// a bullet is never inside of more entities than this at once
 
 #define BULLET_HEIGHT	0.85f		// in blocks: lower than the walls that stop them
 
@@ -123,7 +123,7 @@ typedef struct s_bullet
 	float		damage;
 	t_pierce_odds	pierce;	// its chance to go through each entity
 	int			hit_count;
-	int			hits[BULLET_HITS];	// the last entities it hit : one is hurt once, even over several ticks
+	uint32_t	hits[BULLET_HITS];	// the birth of the last entities it hit : one is hurt once, even over several ticks
 }	t_bullet;
 
 typedef struct s_render
@@ -263,6 +263,8 @@ typedef struct s_ecs
 	int			free_count;
 	int			free_ids[ECS_MAX_ENTITIES];
 	uint32_t	mask[ECS_MAX_ENTITIES];
+	uint32_t	birth[ECS_MAX_ENTITIES];		// its number since the start: an id is used again, this is not
+	uint32_t	births;
 
 	glm::vec2	position[ECS_MAX_ENTITIES];
 	t_velocity	velocity[ECS_MAX_ENTITIES];

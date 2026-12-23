@@ -103,7 +103,7 @@ TEST(crowd_first_on_line_is_the_closest)
 				expected = id;
 			}
 		}
-		const int id = crowd_first_on_line(&ecs->crowd, from, dir, 0.1f, 0, &distance,
+		const int id = crowd_first_on_line(&ecs->crowd, from, dir, 0.1f, 0, -1, &distance,
 			[](const void *ctx, int id) { return ecs_has((const t_ecs *)ctx, id, COMP_POSITION); }, ecs);
 		CHECK_EQ(id, expected);
 		if (id >= 0)

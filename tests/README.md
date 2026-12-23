@@ -6,7 +6,6 @@ make test T=entities       only the tests whose name contains "entities"
 ./run_tests -v chase       show the logs too (what the test and the engine printed)
 ./run_tests --list         the names of the tests
 make test SAN=address      with AddressSanitizer
-make test-many             the stress tests with 20,000 walkers (make test runs them too)
 ```
 
 The tests have no window and no graphics: they are built on the headless objects.

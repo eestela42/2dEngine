@@ -11,10 +11,7 @@
 What the stress_ tests share: a big land made by the test, and checks that do not use the engine:
 no grid, no tiles_ray, no blast_power. They are slow and simple, so they still say the truth after
 the engine is optimized.
-
-make test-many builds them with room for more entities: STRESS_MANY is 1, and only the big tests are there.
 */
-#define STRESS_MANY		(ECS_MAX_ENTITIES > 20000)
 
 #define WALKER_RADIUS	0.35f
 #define PLAYER_ROOM		(0.3f + WALKER_RADIUS)		// between the player and a walker that touches them

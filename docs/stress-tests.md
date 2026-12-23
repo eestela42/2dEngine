@@ -5,15 +5,14 @@ They only use the functions of `ECS.hpp` and read the component arrays. What had
 by looking at everybody: never with the grid, `tiles_ray` or `blast_power`.
 
 ```
-make test                  everything, then test-many
+make test                  everything
 make test T=stress         only these, about 5 seconds
-make test-many             only the ones with 20,000 walkers
+make test T=stress_many    only the ones with 20,000 walkers
 make test SAN=address T=stress
 setarch -R make test SAN=thread T=stress       setarch: the sanitizer does not start with the random addresses of WSL
 ```
 
-`test-many` is another program (`run_tests-many`), built with `ECS_MAX_ENTITIES=32768`: the game keeps its 4096.
-There, `STRESS_MANY` is 1 and only the `stress_many_` tests exist.
+The ones with 20,000 walkers are big enough for every system to run on several threads.
 
 ## What each group guards
 

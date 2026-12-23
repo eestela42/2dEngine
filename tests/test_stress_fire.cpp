@@ -281,7 +281,6 @@ static void	check_bombs(int walkers, int bombs)
 	ecs_free(ecs);
 }
 
-#if !STRESS_MANY
 
 TEST(stress_bullets_hit_the_first_one)
 {
@@ -458,7 +457,6 @@ TEST(stress_bombs_chain)
 	ecs_free(ecs);
 }
 
-#else
 
 TEST(stress_many_bullets)
 {
@@ -475,4 +473,57 @@ TEST(stress_many_bombs)
 	check_bombs(20000, 100);
 }
 
-#endif
+/*** Found by these tests, and fixed ***/
+
+static t_shot	slow_shot()
+{
+	t_shot shot = {};
+
+	shot.pos = glm::vec2(0.5f);
+	shot.dir = glm::vec2(1, 0);
+	shot.bullets = 1;
+	shot.speed = 20;
+	shot.range = 20;
+	shot.damage = 1;
+	shot.pierce = {100, 100, 100};		// nobody stops it
+	return shot;
+}
+
+/* the bullet could only remember 8 of them, and hit the others again and again */
+TEST(stress_bullet_many_at_the_same_place)
+{
+	for (int count : {8, 9, 30})
+	{
+		t_land			land;
+		land_make(&land, glm::vec2(0), 32, true);
+		t_ecs			*ecs = land_ecs(&land, FAR_AWAY);
+		const t_shot	shot = slow_shot();
+
+		for (int i = 0; i < count; i++)
+			spawn_target(ecs, glm::vec2(3.5f + (i % 10) * 0.001f, 0.5f), 100);
+		ecs_spawn_bullets(ecs, &shot);
+		run_ticks(ecs, 25);
+		ECS_EACH(ecs, id, COMP_HEALTH)
+			CHECK_EQ(ecs->health[id].hp, 99);
+		ecs_free(ecs);
+	}
+}
+
+/* it takes the slot of somebody that the bullet killed: it is not the same one */
+TEST(stress_bullet_hits_who_takes_the_slot_of_a_dead)
+{
+	t_land			land;
+	land_make(&land, glm::vec2(0), 32, true);
+	t_ecs			*ecs = land_ecs(&land, FAR_AWAY);
+	const t_shot	shot = slow_shot();
+
+	const int first = spawn_target(ecs, glm::vec2(1.6f, 0.5f), 1);
+	ecs_spawn_bullets(ecs, &shot);
+	run_ticks(ecs, 1);
+	REQUIRE(!ecs_has(ecs, first, COMP_HEALTH));
+	const int second = spawn_target(ecs, glm::vec2(3.5f, 0.5f), 10);
+	REQUIRE(second == first);
+	run_ticks(ecs, 10);
+	CHECK_EQ(ecs->health[second].hp, 9);
+	ecs_free(ecs);
+}

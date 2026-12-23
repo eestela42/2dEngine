@@ -9,13 +9,13 @@ Who overlaps, who is in a wall, who goes through, who arrives. See docs/stress-t
 
 /*** The crowd ***/
 
-typedef struct s_crowd
+typedef struct s_gathering
 {
 	t_overlaps	overlaps;
 	float		start, end;		// mean distance to the player
 	int			misplaced;
 	float		in_player;		// how deep the worst walker is in the player
-}	t_crowd;
+}	t_gathering;
 
 static float	depth_in_player(const t_ecs *ecs, glm::vec2 player)
 {
@@ -27,10 +27,10 @@ static float	depth_in_player(const t_ecs *ecs, glm::vec2 player)
 }
 
 /* everybody comes to a player that stands in the middle of the stones */
-static t_crowd	gather(glm::vec2 player, int count, float radius, int ticks, int chase)
+static t_gathering	gather(glm::vec2 player, int count, float radius, int ticks, int chase)
 {
 	t_land	land;
-	t_crowd	crowd = {};
+	t_gathering	crowd = {};
 
 	land_make(&land, player, (int)radius + 4, false);
 	land_stones(&land, 5, player, 3);
@@ -66,14 +66,13 @@ static void	check_nobody_moves(t_ecs *ecs, int ticks)
 	CHECK_EQ(moved, 0);
 }
 
-#if !STRESS_MANY
 
 /*
 1200 walkers that all want the same place: they are squeezed, some always overlap.
 Measured with 30 crowds: mean 0.09 to 0.126, deep 41 to 109, distance 7.96 to 8.74.
 With one pass of push in place of 4: mean 0.24 to 0.28, deep 645 to 884, distance 6.4 to 7.3.
 */
-static void	check_crowd(const t_crowd *crowd)
+static void	check_crowd(const t_gathering *crowd)
 {
 	CHECK_EQ(crowd->misplaced, 0);
 	CHECK_LT(crowd->overlaps.worst, 0.69);		// nobody is exactly on somebody
@@ -91,7 +90,7 @@ TEST(stress_crowd_settles)
 
 	for (const glm::vec2 player : places)
 	{
-		const t_crowd crowd = gather(player, 1200, 30, 200, CHASE_FLOW);
+		const t_gathering crowd = gather(player, 1200, 30, 200, CHASE_FLOW);
 
 		check_crowd(&crowd);
 	}
@@ -99,7 +98,7 @@ TEST(stress_crowd_settles)
 
 TEST(stress_crowd_chases_in_line)
 {
-	const t_crowd crowd = gather(glm::vec2(-20.5f, 7.5f), 1200, 30, 200, CHASE_LINE);
+	const t_gathering crowd = gather(glm::vec2(-20.5f, 7.5f), 1200, 30, 200, CHASE_LINE);
 
 	check_crowd(&crowd);
 }
@@ -429,11 +428,10 @@ TEST(stress_stones_far_apart_are_not_mixed)
 	ecs_free(ecs);
 }
 
-#else
 
 TEST(stress_many_crowd_moves)
 {
-	const t_crowd crowd = gather(glm::vec2(-100.5f, 60.5f), 20000, 95, 50, CHASE_FLOW);
+	const t_gathering crowd = gather(glm::vec2(-100.5f, 60.5f), 20000, 95, 50, CHASE_FLOW);
 
 	CHECK_EQ(crowd.misplaced, 0);
 	CHECK_LT(crowd.overlaps.worst, 0.5);
@@ -457,4 +455,3 @@ TEST(stress_many_far_apart_never_touch)
 	ecs_free(ecs);
 }
 
-#endif

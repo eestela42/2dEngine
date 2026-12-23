@@ -293,7 +293,6 @@ static void	check_snapshot_reader(int walkers, int ticks)
 	ecs_free(war.ecs);
 }
 
-#if !STRESS_MANY
 
 /*** Counts ***/
 
@@ -672,7 +671,6 @@ TEST(stress_same_war_twice)
 	check_same_twice(1500, 120);
 }
 
-#else
 
 TEST(stress_many_same_war_twice)
 {
@@ -712,4 +710,3 @@ TEST(stress_many_die_at_once)
 	ecs_free(ecs);
 }
 
-#endif
