@@ -35,6 +35,7 @@ typedef struct s_entity_renderer
 	t_entity_model	guns[GUN_COUNT];
 	t_entity_model	ragdoll;	// a walker, without instances
 	GLuint			ragdoll_buffer;
+	bool			ragdolls_warm[2];	// each shader was used once
 	GLuint			atlas;		// their materials
 	t_ragdoll_look	ragdoll_looks[RAGDOLL_MAX];
 }	t_entity_renderer;

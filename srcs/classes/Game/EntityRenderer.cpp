@@ -115,10 +115,23 @@ void	entity_renderer_draw_player_shadow(t_entity_renderer *renderer, const t_bod
 }
 
 /* All the bones of all the bodies go in one buffer, the shader finds its own with gl_InstanceID */
+/*
+warm: the driver only finishes a shader when it is first used, and it takes 40 ms. So the first frame draws a body without
+a size, that nobody sees, or the game would freeze when the first walker dies.
+*/
 static void	draw_ragdolls(t_entity_renderer *renderer, Shader *shader, const t_ragdolls *ragdolls,
-				const glm::mat4 &matrix, const t_frustum *frustum)
+				const glm::mat4 &matrix, const t_frustum *frustum, bool *warm)
 {
-	const int count = ragdolls_collect(ragdolls, frustum, renderer->ragdoll_looks);
+	int count = ragdolls_collect(ragdolls, frustum, renderer->ragdoll_looks);
+
+	if (count == 0 && !*warm)
+	{
+		t_ragdoll_look *look = &renderer->ragdoll_looks[count++];
+
+		std::fill_n(look->bones, WALKER_BONES, glm::mat4(0));
+		look->effect = glm::vec4(0);
+	}
+	*warm = true;
 
 	if (count == 0)
 		return;
@@ -136,11 +149,11 @@ static void	draw_ragdolls(t_entity_renderer *renderer, Shader *shader, const t_r
 void	entity_renderer_draw_ragdolls(t_entity_renderer *renderer, const t_ragdolls *ragdolls,
 			const glm::mat4 &matrix, const t_frustum *frustum)
 {
-	draw_ragdolls(renderer, renderer->ragdoll_shader, ragdolls, matrix, frustum);
+	draw_ragdolls(renderer, renderer->ragdoll_shader, ragdolls, matrix, frustum, &renderer->ragdolls_warm[0]);
 }
 
 void	entity_renderer_draw_ragdoll_shadows(t_entity_renderer *renderer, const t_ragdolls *ragdolls,
 			const glm::mat4 &sun_matrix, const t_frustum *frustum)
 {
-	draw_ragdolls(renderer, renderer->ragdoll_shadow_shader, ragdolls, sun_matrix, frustum);
+	draw_ragdolls(renderer, renderer->ragdoll_shadow_shader, ragdolls, sun_matrix, frustum, &renderer->ragdolls_warm[1]);
 }

@@ -95,6 +95,10 @@ A fight around the player (`run.fight`, 20 shotgun shots per second, 2: and 4 bo
 The two small fights take the same time with the walkers on the CPU (`entities.gpu = 0`), and the images show the same
 fight: bullets, blood, bodies, shadows.
 
+**One frame of 40 ms** came back in each run, always when the first walker died: the driver only finishes a shader when it is
+first used. The bodies and the gas are now drawn once without a size in the first frame, during the loading. The worst frame
+goes from 40 ms to 12 to 14 ms (a million, 159,000 drawn, guns and bombs). A new shader that is not used from the start needs the same.
+
 To do it again, in a parameters file: `entities.count = 1000000`, `entities.radius = 675`, `world.render_distance = 43`,
 `run.vsync = 0`, `run.seconds = 20`, `run.picture = image.ppm`.
 WSL takes the AMD card by default: `MESA_D3D12_DEFAULT_ADAPTER_NAME=NVIDIA ./ft_miencraft --params file.conf`.
