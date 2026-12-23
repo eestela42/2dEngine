@@ -359,6 +359,29 @@ float	body_room(Body body)
 	return body.radius - float(body.who >> ID_BITS & SQUEEZE_MOST) / SQUEEZE_STEPS;
 }
 
+#ifdef USE_GIANTS
+
+/*
+Where the giants are, in cells of 4 blocks: only they touch somebody from 2 blocks away, so all the others look at the blocks
+next to them, then here. A list for each cell, made again in each tick. In whose order is luck: nothing may depend on it.
+giants: how many, then the first one of each cell, then 3 numbers for each giant: its body, its block, the next one.
+0 ends a list, so they are numbered from 1.
+*/
+#define GIANT_CELL	4
+
+layout (std430, binding = 13) buffer Giants { uint giants[]; };		// not the bullets: see push_all
+
+int		giants_side()
+{
+	return (cells_side + GIANT_CELL - 1) / GIANT_CELL;
+}
+
+uint	giant_place(uint giant)
+{
+	return uint(giants_side() * giants_side()) + 1u + (giant - 1u) * 3u;
+}
+#endif
+
 #ifdef USE_EVENTS
 
 /* What the CPU must know, sent back some ticks later. Numbered from the start, as in t_snapshot */

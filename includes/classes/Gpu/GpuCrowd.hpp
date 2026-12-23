@@ -233,12 +233,13 @@ typedef struct s_gpu_crowd
 	uint32_t			spit_hits_seen;
 	uint32_t			puddle_hits_seen;
 	bool				spits_on;			// somebody could spit since the start
+	GLuint				giants;				// the same, see common.glsl
 	GLuint				spits;				// not in buffers: only its shader knows it
 	GLuint				buffers[BUF_COUNT];
 	GLuint				uniforms;
 	int					tops;				// size of the last level of grid_sum.glsl
 	GLuint				sums[2];			// the levels above the cells
-	GLuint				walk, clear, count, sum_up, sum_top, sum_down, scatter, push, push_fire, spit_fly, spit_start, leave, leave_sort, bullet, bullet_find, finish, spawn, empty;
+	GLuint				walk, clear, count, sum_up, sum_top, sum_down, scatter, push, push_fire, giants_clear, giants_list, spit_fly, spit_start, leave, leave_sort, bullet, bullet_find, finish, spawn, empty;
 	int					next_bullet;
 	int					bullets_end;		// the last tick with something to do for them
 	bool				clearing;			// everybody leaves in the next tick

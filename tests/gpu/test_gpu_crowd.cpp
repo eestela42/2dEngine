@@ -649,6 +649,51 @@ TEST(gpu_giants_push_and_are_hit)
 		CHECK_NEAR(walker.hp, health - 10, 0.01);
 }
 
+/*
+From 2 blocks away a small walker only knows the giant by the list of the giants, whatever the side and the cell of the list.
+The giant sees it anyway and steps back a little: the small one must do most of the way.
+*/
+TEST(gpu_giant_pushes_a_small_one_from_two_blocks)
+{
+	const glm::vec2			ways[4] = {glm::vec2(1, 0), glm::vec2(-1, 0), glm::vec2(0, 1), glm::vec2(0, -1)};
+	t_scene					scene;
+	std::vector<glm::vec2>	giants, smalls;
+
+	for (int i = 0; i < 16; i++)
+	{
+		/* 9 blocks from each other: each cell of the list has 4 blocks, so they are all on another part of it */
+		const glm::vec2 middle = glm::vec2(i % 4, i / 4) * 9.0f - 14.5f;
+
+		giants.push_back(middle + ways[(i + i / 4) % 4] * 0.45f);
+		smalls.push_back(middle + ways[(i + i / 4) % 4] * 1.55f);
+	}
+	scene_make(&scene, glm::vec2(0), 60);
+	scene.ecs->settings.walker_speed = glm::vec2(0);
+	scene.ecs->settings.walker_giants = 100;
+	scene_start(&scene);
+	for (const glm::vec2 &giant : giants)
+		ecs_send_walkers(scene.ecs, 1, giant, 0);
+	tick_at(scene.ecs, glm::vec2(-40));
+	scene.ecs->settings.walker_giants = 0;
+	for (const glm::vec2 &small : smalls)
+		ecs_send_walkers(scene.ecs, 1, small, 0);
+	for (int tick = 0; tick < 6; tick++)
+		tick_at(scene.ecs, glm::vec2(-40));
+	const std::vector<t_walker> walkers = gpu_walkers(scene.crowd);
+	REQUIRE(walkers.size() == 32);
+	for (const t_walker &walker : walkers)
+	{
+		float moved = 1000;
+
+		for (const glm::vec2 &start : walker.radius > 0.8f ? giants : smalls)
+			moved = std::min(moved, glm::distance(walker.pos, start));
+		if (walker.radius > 0.8f)
+			CHECK_LT(moved, 0.05f);
+		else
+			CHECK_GT(moved, 0.1f);
+	}
+}
+
 /*** Every feature at once ***/
 
 static std::vector<uint32_t>	run_everything()
@@ -697,6 +742,7 @@ static std::vector<uint32_t>	run_everything()
 		sent += back;
 		tick_at(scene.ecs, player);
 	}
+	ecs->burn_damage = 0;		// the deaths are known 2 ticks later: nobody may die in the last ones
 	for (int tick = 0; tick < 3; tick++)
 		tick_at(scene.ecs, glm::vec2(0));
 	const std::vector<t_walker> walkers = gpu_walkers(scene.crowd);

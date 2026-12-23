@@ -15,6 +15,7 @@
 #define SUM_EACH	64			// numbers for one invocation of grid_sum.glsl
 #define HP_UNIT		1024
 #define HP_MOST		1000000000	// two of them are still an int
+#define GIANT_CELL	4			// blocks, see common.glsl
 #define FOUND_SIZE	144			// bytes of Found in bullet.glsl
 #define SPIT_FLOATS	6			// Spit in spit.glsl. All at 0: its place is free
 #define NOBODY		(-2147483647)
@@ -138,7 +139,7 @@ static void	make_events(t_gpu_crowd *crowd)
 
 static void	load_shaders(t_gpu_crowd *crowd)
 {
-	const std::string tiles = "#define USE_TILES\n", events = "#define USE_EVENTS\n";
+	const std::string tiles = "#define USE_TILES\n", events = "#define USE_EVENTS\n", giants = "#define USE_GIANTS\n";
 	const std::string each = "#define EACH " + std::to_string(SUM_EACH) + "u\n";
 	const std::string in_order = crowd->settings.bullets_in_order ? "#define IN_ORDER\n" : "";
 	const struct { GLuint *program; const char *file; std::string defines; } shaders[] = {
@@ -149,8 +150,10 @@ static void	load_shaders(t_gpu_crowd *crowd)
 		{&crowd->sum_top, "grid_sum.glsl", each + "#define SUM_TOP\n"},
 		{&crowd->sum_down, "grid_sum.glsl", each + "#define SUM_DOWN\n"},
 		{&crowd->scatter, "grid_scatter.glsl", ""},
-		{&crowd->push, "push.glsl", tiles},
-		{&crowd->push_fire, "push.glsl", tiles + "#define SPREAD_FIRE\n"},
+		{&crowd->giants_clear, "grid_giants.glsl", giants + "#define CLEAR\n"},
+		{&crowd->giants_list, "grid_giants.glsl", giants},
+		{&crowd->push, "push.glsl", tiles + giants},
+		{&crowd->push_fire, "push.glsl", tiles + giants + "#define SPREAD_FIRE\n"},
 		{&crowd->leave, "leave_grid.glsl", ""},
 		{&crowd->leave_sort, "leave_grid.glsl", "#define NO_BLAST\n"},
 		{&crowd->bullet, "bullet.glsl", tiles + events + in_order},
@@ -189,6 +192,14 @@ static std::vector<t_gpu_bullet>	free_bullets()
 	return std::vector<t_gpu_bullet>(GPU_CROWD_MAX_BULLETS, nobody);
 }
 
+/* As giants_side in common.glsl */
+static int	giants_cells(const t_gpu_crowd *crowd)
+{
+	const int side = (crowd->tick.cells_side + GIANT_CELL - 1) / GIANT_CELL;
+
+	return side * side;
+}
+
 static void	make_buffers(t_gpu_crowd *crowd, const t_ecs *ecs)
 {
 	const int	room = crowd->tick.capacity, chunks = crowd->tick.land_chunks * crowd->tick.land_chunks;
@@ -213,6 +224,7 @@ static void	make_buffers(t_gpu_crowd *crowd, const t_ecs *ecs)
 	crowd->buffers[BUF_BODY_VELOCITY] = make_buffer(room * sizeof(glm::vec2), NULL);
 	crowd->buffers[BUF_BULLETS] = make_buffer(sizeof(t_gpu_bullet) * bullets.size(), bullets.data());
 	crowd->buffers[BUF_EVENTS] = make_buffer(sizeof(t_gpu_events), NULL);
+	crowd->giants = make_buffer((giants_cells(crowd) + 1 + (size_t)room * 3) * sizeof(uint32_t), NULL);
 	crowd->spits = make_buffer((GPU_CROWD_MAX_SPITS * SPIT_FLOATS + 2) * sizeof(float),
 		std::vector<float>(GPU_CROWD_MAX_SPITS * SPIT_FLOATS + 2, 0).data());
 	crowd->uniforms = make_buffer(sizeof(t_gpu_tick), NULL);
@@ -226,7 +238,7 @@ static void	make_buffers(t_gpu_crowd *crowd, const t_ecs *ecs)
 static void	free_buffers(t_gpu_crowd *crowd)
 {
 	const GLuint programs[] = {crowd->walk, crowd->clear, crowd->count, crowd->sum_up, crowd->sum_top, crowd->sum_down,
-		crowd->scatter, crowd->push, crowd->push_fire, crowd->spit_fly, crowd->spit_start, crowd->leave, crowd->leave_sort, crowd->bullet, crowd->bullet_find, crowd->finish, crowd->spawn, crowd->empty};
+		crowd->scatter, crowd->push, crowd->push_fire, crowd->giants_clear, crowd->giants_list, crowd->spit_fly, crowd->spit_start, crowd->leave, crowd->leave_sort, crowd->bullet, crowd->bullet_find, crowd->finish, crowd->spawn, crowd->empty};
 
 	glFinish();
 	for (GLuint program : programs)
@@ -239,6 +251,7 @@ static void	free_buffers(t_gpu_crowd *crowd)
 	glDeleteBuffers(1, &crowd->uniforms);
 	glDeleteBuffers(2, crowd->sums);
 	glDeleteBuffers(1, &crowd->spits);
+	glDeleteBuffers(1, &crowd->giants);
 }
 
 static void	add_walkers(void *ctx, int count, glm::vec2 pos, float radius)
@@ -680,6 +693,35 @@ static void	clear_all(t_gpu_crowd *crowd)
 }
 
 /* All the places for a buffer are used: this one takes the place of one that its shader does not need */
+static void	list_giants(const t_gpu_crowd *crowd)
+{
+	if (crowd->tick.reach <= 1)
+		return;
+	run(crowd->giants_clear, giants_cells(crowd) + 1, 256);
+	run(crowd->giants_list, crowd->tick.count, 128);
+}
+
+static void	push_all(t_gpu_crowd *crowd)
+{
+	const int count = crowd->tick.count;
+
+	/* all the bindings are used: the giants take the one of the bullets, that nobody needs here */
+	glBindBufferBase(GL_SHADER_STORAGE_BUFFER, BUF_BULLETS, crowd->giants);
+	list_giants(crowd);
+	for (int i = 0; i < crowd->settings.push_passes; i++)
+	{
+		if (i > 0 && crowd->settings.grid_each_pass)
+		{
+			run(crowd->leave_sort, count, 128);
+			sort_in_cells(crowd);
+			list_giants(crowd);
+		}
+		run(i == 0 && crowd->tick.burn_ticks > 0 ? crowd->push_fire : crowd->push, count, 128);
+		swap_buffers(crowd, BUF_BODIES, BUF_BODIES_OUT);
+	}
+	glBindBufferBase(GL_SHADER_STORAGE_BUFFER, BUF_BULLETS, crowd->buffers[BUF_BULLETS]);
+}
+
 /*
 The pushes took the walkers away from where they were sorted, up to 4 blocks in a dense crowd: a bullet that looks so far around
 is 5 times slower, and one that does not look misses them. So they are sorted again.
@@ -737,16 +779,7 @@ static void	tick(void *ctx, t_ecs *ecs)
 	start_pass(crowd, timers, PASS_COUNT_CELLS);
 	sort_in_cells(crowd, timers);
 	start_pass(crowd, timers, PASS_PUSH);
-	for (int i = 0; i < crowd->settings.push_passes; i++)
-	{
-		if (i > 0 && crowd->settings.grid_each_pass)
-		{
-			run(crowd->leave_sort, count, 128);
-			sort_in_cells(crowd);
-		}
-		run(i == 0 && crowd->tick.burn_ticks > 0 ? crowd->push_fire : crowd->push, count, 128);
-		swap_buffers(crowd, BUF_BODIES, BUF_BODIES_OUT);
-	}
+	push_all(crowd);
 	start_pass(crowd, timers, PASS_LEAVE);
 	run(crowd->leave, count, 128);
 	start_pass(crowd, timers, PASS_BULLET);

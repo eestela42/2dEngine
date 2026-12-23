@@ -145,12 +145,15 @@ Looking only at the cells along the way of a bullet was tried: the same results,
 
 Then all the bullets look for who is on their way at the same time (`FIND` in `bullet.glsl`), and only what they do to them is still one bullet
 after the other. The results are the same to the last bit, and in this dense crowd the tick goes from 7.8 to 6.7 ms, the worst one from
-14 to 8.9 ms: **every tick is under 10 ms**. What is left is the pushes: 4.3 ms, 2.4 without the giants.
+14 to 8.9 ms: **every tick is under 10 ms**. What is left is the pushes: 4.3 ms, 2.4 without the giants (see below).
 
 The giants: 0.9 block of radius, 40 times the health of a walker, 6.6 times its weight and its blows.
-- The grid only looked one block around. As soon as there was a giant, everybody looks 2 blocks around (`reach`): 25 cells and not 9.
-  The pushes go from 1.1 to 1.7 ms for a million, and nothing changes without giants. Another grid only for them would
-  save a part of this, for a second sort and a second search.
+- The grid only looked one block around. As soon as there was a giant, everybody looked 2 blocks around (`reach`): 25 cells and not 9.
+  Now the giants also have a list of their own on the GPU, by cells of 4 blocks (`grid_giants.glsl`): a walker looks 1 block around, then in
+  this list, and only a giant looks 2 blocks around. In a dense million the pushes go from 4.3 to 3.1 ms (2.4 without giants), the tick
+  from 6.7 to 5.7 ms.
+- The places are not the same as before to the last bit: the wide search also found two small walkers that the passes brought together
+  from 2 blocks away. Without giants they were never found. With the old search and only this rule changed, the places are the same.
 - Against the blocks they are not wider than a brute (`WALL_RADIUS`): the flow field goes through holes of one block, and a real
   giant would stay in front of them for ever. So its sides enter the walls that it walks along.
 - `check` with 1% of giants: every walker at the same place on the CPU and on the GPU.
