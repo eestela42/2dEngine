@@ -202,7 +202,19 @@ around the walls and through the doors, and hurts who stands in it. The gas of t
 - Without gas it costs nothing: no pass, nothing is sent.
 - In the window, the dense million with everything: a frame of 8.35 ms with the gas, 8.33 without.
 - The bench starts its walkers far from the player: the first numbers of `--poison` had nobody in the gas. Now a 5th of them start close.
-- Further than 128 blocks from the player there is no gas, a bomb there leaves nothing. It does not hurt the player, and they do not avoid it.
+- Further than 128 blocks from the player there is no gas, a bomb there leaves nothing. It does not hurt the player.
+
+Afraid of the poison (`walkers.wary`, %; `--wary`: 70% and the poison): they go around the gas. Not all of them, or a player who stands in
+it would be safe.
+- Each one looks at the gas in the 4 blocks around it, that gives the way to less gas. If its own way goes toward more, that part is taken
+  off: it follows the side of the cloud. Straight at it: left or right, by its number.
+- They feel the gas of the last tick, on both sides: the CPU moves the gas after the walk, so the GPU receives it after the walk too.
+  A window for the walk and one for the damage, the player can go to another chunk between them (`gpu_poison_wary_as_the_cpu`).
+- One walker that has to go behind a cloud loses 6.9 hp, and 25.2 through it (`poison_wary_walkers_go_around`).
+- A million: nothing that we can measure, 340 ticks/s and 345 with the poison alone. All the runs of that day are 7% slower, with the
+  code of the day before too. Few lives are saved there, 44,681 deaths and 45,028: they have 1 hp, and the crowd pushes them in.
+- In the window, the dense million with everything: a frame of 9.36 ms, 9.26 without it, one after the other on the same slow day.
+- They do not see the walls: against one they follow the usual way for a moment, even through the gas.
 
 The healers (`walkers.healers`, %, and `walkers.heal_power`; `--healers`: 10%), in light clothes: they give life to the ones of their camp that
 they touch, up to the full life of their kind. Never to themselves.

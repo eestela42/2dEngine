@@ -167,13 +167,13 @@ static void	load_shaders(t_gpu_crowd *crowd)
 {
 	const std::string tiles = "#define USE_TILES\n", events = "#define USE_EVENTS\n", giants = "#define USE_GIANTS\n";
 	const std::string bursts = "#define USE_BURSTS\n", blasts = "#define USE_BLASTS\n", bodies = "#define USE_BODIES\n", freed = "#define USE_FREED\n";
-	const std::string hunts = "#define USE_HUNT\n";
+	const std::string hunts = "#define USE_HUNT\n", poison = "#define USE_POISON\n";
 	const std::string each = "#define EACH " + std::to_string(SUM_EACH) + "u\n";
 	const std::string in_order = crowd->settings.bullets_in_order ? "#define IN_ORDER\n" : "";
 	const struct { GLuint *program; const char *file; std::string defines; } shaders[] = {
 		{&crowd->hunt, "hunt.glsl", hunts},
-		{&crowd->poison_hurt, "poison.glsl", ""},
-		{&crowd->walk, "walk.glsl", tiles + hunts},
+		{&crowd->poison_hurt, "poison.glsl", poison},
+		{&crowd->walk, "walk.glsl", tiles + hunts + poison},
 		{&crowd->clear, "grid_clear.glsl", ""},
 		{&crowd->count, "grid_count.glsl", ""},
 		{&crowd->sum_up, "grid_sum.glsl", each + "#define SUM_UP\n"},
@@ -627,6 +627,9 @@ static void	send_tick(t_gpu_crowd *crowd, const t_ecs *ecs)
 	tick->rise_time = ecs->settings.rise_time;
 	tick->stagger_time = ecs->settings.stagger_time;
 	tick->hunt_range = ecs->settings.rivals > 0 ? ecs->settings.hunt_range : 0;
+	/* poison_power and poison_corner are still the ones of the last tick */
+	tick->wary = tick->poison_power > 0 && !crowd->clearing ? ecs->settings.wary : 0;
+	tick->poison_felt_corner = tick->poison_corner;
 	tick->poison_power = ecs->poison.on ? poison_power(&ecs->settings) : 0;
 	tick->poison_corner = ecs->poison.corner;
 	tick->body_ticks = (int)(ecs->settings.bodies_time * ECS_TICK_RATE + 0.5f);
@@ -876,8 +879,6 @@ static void	tick(void *ctx, t_ecs *ecs)
 	const double start = now_us();
 	send_land(crowd, ecs);
 	send_flow(crowd, ecs);
-	if (ecs->poison.on)
-		glNamedBufferSubData(crowd->poison, 0, sizeof(ecs->poison.cells), ecs->poison.cells);
 	crowd->send_us = now_us() - start;
 	send_tick(crowd, ecs);
 	swap_buffers(crowd, BUF_POSE, BUF_POSE_LAST);
@@ -903,7 +904,9 @@ static void	tick(void *ctx, t_ecs *ecs)
 		run(crowd->clear, side * side * 2 * 3, 256);		// as hunt_place in common.glsl
 		run(crowd->hunt, count, 128);
 	}
+	glBindBufferBase(GL_SHADER_STORAGE_BUFFER, BUF_BODIES, crowd->poison);
 	run(crowd->walk, count, 128);
+	glBindBufferBase(GL_SHADER_STORAGE_BUFFER, BUF_BODIES, crowd->buffers[BUF_BODIES]);
 	start_pass(crowd, timers, PASS_COUNT_CELLS);
 	sort_in_cells(crowd, timers);
 	start_pass(crowd, timers, PASS_PUSH);
@@ -920,7 +923,9 @@ static void	tick(void *ctx, t_ecs *ecs)
 	start_pass(crowd, timers, PASS_FINISH);
 	if (crowd->tick.poison_power > 0)
 	{
-		glBindBufferBase(GL_SHADER_STORAGE_BUFFER, BUF_CELLS, crowd->poison);
+		/* not before the walk: on the CPU too, they walk before the gas moves */
+		glNamedBufferSubData(crowd->poison, 0, sizeof(ecs->poison.cells), ecs->poison.cells);
+		glBindBufferBase(GL_SHADER_STORAGE_BUFFER, BUF_BODIES, crowd->poison);
 		run(crowd->poison_hurt, count, 128);
 	}
 	glBindBufferBase(GL_SHADER_STORAGE_BUFFER, BUF_CELLS, crowd->dead);		// the grid is not needed any more

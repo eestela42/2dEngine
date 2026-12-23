@@ -113,6 +113,8 @@ std::vector<Params::Field>	Params::fields()
 			"per second to each rival that it touches, more for the brutes",	0, NO_LIMIT},
 		{"walkers.hunt_range",		FLOAT,		&ecs.hunt_range,
 			"blocks, the rivals go to enemies that are closer than this, 0: they only want the player",	0, HUNT_MOST},
+		{"walkers.wary",			INT,		&ecs.wary,
+			"% of walkers that go around the poison of the bombs",				0, 100},
 		{"walkers.healers",			INT,		&ecs.healers,
 			"% of walkers in light clothes that give life to the ones of their camp that they touch", 0, 100},
 		{"walkers.heal_power",		FLOAT,		&ecs.heal_power,

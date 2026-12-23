@@ -218,6 +218,7 @@ typedef struct s_ecs_settings
 	t_blast		bomb_blast = {3.5f, 8, 3};			// disc, length and width of the cross
 	float		bomb_damage = 200;					// at its center, less further
 	float		poison_damage = 0;					// of the gas that a bomb leaves, hp per second. 0: no gas
+	int			wary = 0;							// %, they go around the poison. The other ones do not care
 	float		poison_time = 6;					// seconds, until a third of it is left
 	float		bomb_push = 12;						// blocks per second, at its center
 	/* fire: a bomb starts it, then a walker that burns gives it to who it touches */
@@ -354,6 +355,14 @@ inline int		camp_of(const t_ecs_settings *settings, uint32_t id)
 {
 	return (int)(id * 73 % 100) < settings->rivals;
 }
+
+inline bool		is_wary(const t_ecs_settings *settings, uint32_t id)
+{
+	return (int)(id * 47 % 100) < settings->wary;
+}
+
+/* Less poison than this between the two sides of a walker: it does not feel it */
+#define POISON_FELT		(POISON_FULL / 32)
 
 /* What the poison does in a tick to who stands in this much of it. In 1/1024 of a hp, as on the GPU: the same for both */
 inline int		poison_power(const t_ecs_settings *settings)

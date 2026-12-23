@@ -206,6 +206,31 @@ static bool	hunt(t_ecs *ecs, int id, float player_dist, glm::vec2 *dir)
 	return found;
 }
 
+/*
+The way, bent by the poison of the last tick: never toward more of it, but along its side. Who comes straight at it goes left or right.
+It does not see the walls, that have no poison: against one it follows its usual way
+*/
+static void	avoid_poison(const t_ecs *ecs, int id, glm::vec2 *dir)
+{
+	const glm::vec2	pos = ecs->position[id];
+	const auto		at = [&](float x, float y) { return poison_at(&ecs->poison, pos + glm::vec2(x, y)); };
+	const glm::vec2	less(at(-1, 0) - at(1, 0), at(0, -1) - at(0, 1));
+	const float		slope = glm::length(less);
+
+	if (slope < POISON_FELT)
+		return;
+	const glm::vec2	out = less / slope;
+	const float		toward = -glm::dot(*dir, out);
+
+	if (toward <= 0)
+		return;
+	glm::vec2		side = *dir + out * toward;
+
+	if (glm::length(side) < 0.2f)
+		side = glm::vec2(-out.y, out.x) * (id & 1 ? 1.0f : -1.0f);
+	*dir = glm::normalize(glm::normalize(side) + out * 0.5f);
+}
+
 static void	sys_chase(t_ecs *ecs)
 {
 	const bool	hunting = hunts(ecs) && !ecs->hunt_cells.empty();
@@ -228,6 +253,8 @@ static void	sys_chase(t_ecs *ecs)
 
 		if (hunting && !blocked)						// against a wall it follows the way to the player, that goes around
 			hunt(ecs, id, dist, &dir);
+		if (ecs->poison.on && !blocked && is_wary(&ecs->settings, id))
+			avoid_poison(ecs, id, &dir);
 
 		/* blend, so the push of an explosion is not erased at once */
 		glm::vec2 *v = &ecs->velocity[id].v;

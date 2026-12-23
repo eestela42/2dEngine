@@ -103,8 +103,12 @@ layout (std140, binding = 0) uniform Tick
 	int		poison_power;			// of the gas of the bombs in a tick, HP_UNIT. 0: there is none
 
 	ivec2	poison_corner;			// its first block
+	ivec2	poison_felt_corner;		// the same in the last tick: the walkers only know that one
+
+	int		wary;					// %, 0 when there was no poison in the last tick
 	int		unused_1;
 	int		unused_2;
+	int		unused_3;
 
 	Blast	blasts[MAX_BLASTS];
 	Batch	batches[MAX_BATCHES];
@@ -620,5 +624,24 @@ int		hunt_place(ivec2 cell, uint camp)
 	if (cell.x < 0 || cell.y < 0 || cell.x >= side || cell.y >= side)
 		return -1;
 	return ((cell.x * side + cell.y) * 2 + int(camp)) * 3;
+}
+#endif
+
+#ifdef USE_POISON
+
+/* How much gas in each block, 16 bits for each. See Poison.hpp */
+#define POISON_SIDE	256
+#define POISON_FELT	128.0		// see ECS.hpp
+
+layout (std430, binding = 10) readonly buffer Poison { uint poison[]; };
+
+int		poison_at(vec2 pos, ivec2 corner)
+{
+	const ivec2 cell = ivec2(floor(pos)) - corner;
+
+	if (any(lessThan(cell, ivec2(0))) || any(greaterThanEqual(cell, ivec2(POISON_SIDE))))
+		return 0;
+	const int place = cell.x * POISON_SIDE + cell.y;
+	return int(poison[place >> 1] >> ((place & 1) * 16) & 0xffffu);
 }
 #endif

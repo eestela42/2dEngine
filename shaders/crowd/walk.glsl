@@ -171,6 +171,28 @@ void	hunt(uint id, vec2 pos, float player_dist, inout vec2 dir)
 	}
 }
 
+/* As in Systems.cpp: never toward more poison, but along its side */
+void	avoid_poison(uint id, vec2 pos, inout vec2 dir)
+{
+	const ivec2	corner = poison_felt_corner;
+	const vec2	less = vec2(poison_at(pos + vec2(-1, 0), corner) - poison_at(pos + vec2(1, 0), corner),
+		poison_at(pos + vec2(0, -1), corner) - poison_at(pos + vec2(0, 1), corner));
+	const float	slope = length(less);
+
+	if (slope < POISON_FELT)
+		return;
+	const vec2	outside = less / slope;
+	const float	toward = -dot(dir, outside);
+
+	if (toward <= 0.0)
+		return;
+	vec2		side = dir + outside * toward;
+
+	if (length(side) < 0.2)
+		side = vec2(-outside.y, outside.x) * ((id & 1u) != 0u ? 1.0 : -1.0);
+	dir = normalize(normalize(side) + outside * 0.5);
+}
+
 void	walk(inout Chase c, uint id, vec2 pos, inout vec2 v)
 {
 	const vec2	to_player = player - pos;
@@ -180,6 +202,8 @@ void	walk(inout Chase c, uint id, vec2 pos, inout vec2 v)
 
 	if (hunt_range > 0.0 && !blocked)		// against a wall it follows the way to the player, that goes around
 		hunt(id, pos, dist, dir);
+	if (wary > 0 && !blocked && int(id * 47u % 100u) < wary)
+		avoid_poison(id, pos, dir);
 
 	v += (dir * c.speed - v) * min(1.0, 6.0 * DT);
 	if (dist > 0.001)			// in C atan2(0, 0) is 0, here it is anything

@@ -125,3 +125,33 @@ TEST(poison_ends)
 	CHECK_EQ(total(ecs), 0);
 	ecs_free(ecs);
 }
+
+/* hp left after the way through the gas to the player, that is behind it */
+static float	cross(t_land *land, int wary, bool *arrived)
+{
+	t_ecs *ecs = gassed(land, 20, 1e9f);
+
+	ecs->settings.bomb_blast.radius = 5;
+	ecs->settings.wary = wary;
+	ecs->settings.walker_health = 1000;
+	ecs->settings.walker_speed = glm::vec2(4);
+	ecs_set_player(ecs, HOME + glm::vec2(20, 0));
+	ecs_spawn_walker(ecs, HOME - glm::vec2(20, 0));
+	run_ticks(ecs, 300);
+	*arrived = glm::distance(ecs->position[0], ecs->player) < 2;
+	const float hp = ecs->health[0].hp;
+	ecs_free(ecs);
+	return hp;
+}
+
+TEST(poison_wary_walkers_go_around)
+{
+	t_land	land;
+	bool	arrived[2];
+
+	land_make(&land, HOME, 100, true);
+	const float brave = cross(&land, 0, &arrived[0]), wary = cross(&land, 100, &arrived[1]);
+	test_log("hp lost: %.1f, %.1f when it goes around", 1000 - brave, 1000 - wary);
+	CHECK(arrived[0] && arrived[1]);
+	CHECK_GT(1000 - brave, 3 * (1000 - wary));
+}

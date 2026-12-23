@@ -980,7 +980,7 @@ TEST(gpu_hunt_as_the_cpu)
 /*** The gas of the bombs ***/
 
 /* 900 walkers too far from each other to touch, in the gas of a few bombs, between stones, while the window follows the player */
-TEST(gpu_poison_as_the_cpu)
+static void	check_poison(int wary)
 {
 	t_twins	twins;
 
@@ -994,6 +994,7 @@ TEST(gpu_poison_as_the_cpu)
 		settings->bomb_fuse = settings->bomb_damage = settings->bomb_push = 0;
 		settings->bomb_blast = {3, 0, 1};
 		settings->poison_damage = 20;
+		settings->wary = wary;
 		for (int i = 0; i < 900; i++)
 			ecs_spawn_walker(scene->ecs, (glm::vec2(i / 30, i % 30) - 14.5f) * 1.6f);
 	}
@@ -1003,11 +1004,22 @@ TEST(gpu_poison_as_the_cpu)
 		if (tick % 8 == 0)
 			for (t_scene *scene : {&twins.cpu, &twins.gpu})
 				ecs_send_bomb(scene->ecs, glm::vec2(tick - 12, 12 - tick));
-		twins_tick(&twins);
+		twins_tick(&twins, FAR_PLAYER - glm::vec2(tick * 3, 0));
 		CHECK_EQ(twins_differences(&twins, 0.01f), 0);
 	}
 	const int alive = ecs_count(twins.cpu.ecs, COMP_CHASE);
 	CHECK_EQ(gpu_count(twins.gpu.crowd), alive);
-	CHECK_GT(850, alive);							// it kills
+	CHECK_GT(850, alive);				// it kills
 	CHECK_GT(alive, 100);
+}
+
+TEST(gpu_poison_as_the_cpu)
+{
+	check_poison(0);
+}
+
+/* They feel the gas of the last tick, in a window that has moved since */
+TEST(gpu_poison_wary_as_the_cpu)
+{
+	check_poison(60);
 }

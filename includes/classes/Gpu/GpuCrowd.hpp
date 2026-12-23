@@ -133,7 +133,9 @@ typedef struct s_gpu_tick
 	float		hunt_range;
 	int			poison_power;
 	glm::ivec2	poison_corner;
-	int			unused[2];
+	glm::ivec2	poison_felt_corner;
+	int			wary;
+	int			unused[3];
 	t_gpu_blast	blasts[GPU_CROWD_MAX_BLASTS];
 	t_gpu_batch	batches[GPU_CROWD_MAX_BATCHES];
 }	t_gpu_tick;
