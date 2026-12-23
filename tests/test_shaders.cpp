@@ -23,6 +23,7 @@ static const struct
 	{"shaders/player/bones.glsl",		"BONES",		BONE_COUNT},
 	{"shaders/ragdoll/bones.glsl",		"BONES",		WALKER_BONES},
 	{"shaders/entity/animation.glsl",	"SWING_ANGLE",	WALKER_SWING_ANGLE},
+	{"shaders/entity/pose.glsl",		"POSE_MAX",		CROWD_POSE_MAX},
 	{"shaders/entity_cull/view.glsl",	"DETAIL_FULL",		DETAIL_FULL},
 	{"shaders/entity_cull/view.glsl",	"DETAIL_SIMPLE",	DETAIL_SIMPLE},
 	{"shaders/entity_cull/view.glsl",	"DETAIL_IMPOSTOR",	DETAIL_IMPOSTOR},

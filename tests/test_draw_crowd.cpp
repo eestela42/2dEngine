@@ -9,7 +9,6 @@ What the GPU does to draw a crowd: its shaders, compiled here in C++. Nobody vis
 #include <classes/Game/Sun.hpp>
 
 #include <glm/gtc/matrix_transform.hpp>
-#include <glm/gtc/packing.hpp>
 #include <cmath>
 #include <cstring>
 #include <memory>
@@ -23,17 +22,18 @@ namespace glsl
 	#include "../shaders/entity_cull/view.glsl"
 }
 
-static_assert(sizeof(glsl::Pose) == sizeof(t_crowd_pose) && sizeof(t_crowd_pose) == 32, "the same in the shader");
+static_assert(sizeof(glsl::Pose) == sizeof(t_crowd_pose) && sizeof(t_crowd_pose) == 16, "the same in the shader");
 static_assert(sizeof(glsl::View) == sizeof(t_entity_view) && sizeof(t_entity_view) == 224, "the same in the shader");
 
 typedef std::uniform_real_distribution<float>	t_range;
 
-static glsl::Placed	placed_at(const t_crowd_pose *pose, float blend)
+static glsl::Placed	placed_at(const t_crowd_pose *before, const t_crowd_pose *now, float blend)
 {
-	glsl::Pose same;
+	glsl::Pose same[2];
 
-	memcpy(&same, pose, sizeof(same));
-	return glsl::pose_at(same, blend);
+	memcpy(&same[0], before, sizeof(same[0]));
+	memcpy(&same[1], now, sizeof(same[1]));
+	return glsl::pose_between(same[0], same[1], blend);
 }
 
 static glsl::View	shader_view(const t_entity_view *view)
@@ -73,16 +73,16 @@ TEST(draw_crowd_small_poses_are_exact_enough)
 		const t_pose	a = random_pose(random);
 		t_pose			b = random_pose(random);
 		b.pos = a.pos + glm::vec2(t_range(-4, 4)(random), t_range(-4, 4)(random));	// a bullet does 3 blocks per tick
-		const t_crowd_pose	pose = crowd_pose(&a, &b);
+		const t_crowd_pose	before = crowd_pose(&a), now = crowd_pose(&b);
 		const float			blend = t_range(0, 1)(random);
-		const glsl::Placed	placed = placed_at(&pose, blend);
+		const glsl::Placed	placed = placed_at(&before, &now, blend);
 		const glm::vec2		pos = glm::mix(a.pos, b.pos, blend);
 
-		CHECK_NEAR(placed.place.x, pos.x, 0.002);
-		CHECK_NEAR(placed.place.z, pos.y, 0.002);
-		CHECK_NEAR(placed.place.y, glm::mix(a.height, b.height, blend), 0.002);
+		CHECK_NEAR(placed.place.x, pos.x, 0.001);
+		CHECK_NEAR(placed.place.z, pos.y, 0.001);
+		CHECK_NEAR(placed.place.y, glm::mix(a.height, b.height, blend), 0.009);
 		CHECK_NEAR(placed.anim.y, glm::mix(a.swing, b.swing, blend), 0.003);
-		CHECK_NEAR(placed.anim.z, glm::mix(a.scale, b.scale, blend), 0.001);
+		CHECK_NEAR(placed.anim.z, glm::mix(a.scale, b.scale, blend), 0.009);
 		CHECK_NEAR(placed.anim.w, glm::mix(a.flash, b.flash, blend), 0.003);
 		/* by the shortest way. Exactly half a turn apart, both ways are right */
 		if (between(a.yaw, b.yaw) < 3.14f)
@@ -92,23 +92,30 @@ TEST(draw_crowd_small_poses_are_exact_enough)
 	}
 }
 
-/* The half floats are made by hand, to be fast */
-TEST(draw_crowd_half_floats)
+/* A simulation on the GPU leaves empty slots, and somebody new takes one: it does not come from where the last one was */
+TEST(draw_crowd_empty_slots)
 {
-	for (float value : {0.0f, 1.0f, -1.0f, 0.1f, -0.2f, 1e-5f, -3e-7f, 2.9999f, 1023.7f, -65504.0f, 65504.0f})
-	{
-		t_pose a = {}, b = {};
-		a.height = value;
-		const t_crowd_pose pose = crowd_pose(&a, &b);
-		CHECK_NEAR(glm::unpackHalf2x16(pose.height).x, value, std::abs(value) / 2000 + 1e-7);
-		CHECK_EQ(glm::unpackHalf2x16(pose.height).y, 0);
-	}
+	t_pose				a = {}, b = {};
+	const t_crowd_pose	nobody = {};
+
+	a.pos = glm::vec2(-50, 3);
+	b.pos = glm::vec2(80, 7);
+	a.scale = b.scale = 1;
+	b.yaw = 1;
+	const t_crowd_pose	here = crowd_pose(&a), there = crowd_pose(&b);
+	const glsl::Placed	born = placed_at(&nobody, &there, 0.3f), gone = placed_at(&here, &nobody, 0.3f);
+
+	CHECK_NEAR(born.place.x, 80, 0.001);
+	CHECK_NEAR(born.place.w, 1, 0.001);
+	CHECK_NEAR(born.anim.z, 1, 0.01);
+	CHECK_EQ(gone.anim.z, 0);
+	CHECK_EQ(placed_at(&nobody, &nobody, 0.3f).anim.z, 0);
 }
 
 TEST(draw_crowd_poses_are_sorted_by_model)
 {
 	std::unique_ptr<t_snapshot>	snapshot(new t_snapshot());
-	std::vector<t_crowd_pose>	expected;
+	std::vector<t_crowd_pose>	expected[2];
 	std::mt19937				random(7);
 
 	snapshot->count = 40000;
@@ -121,26 +128,30 @@ TEST(draw_crowd_poses_are_sorted_by_model)
 	for (int m = 0; m < MODEL_COUNT; m++)
 		for (int i = 0; i < snapshot->count; i++)
 			if (snapshot->model[i] == m)
-				expected.push_back(crowd_pose(&snapshot->prev[i], &snapshot->curr[i]));
+			{
+				expected[0].push_back(crowd_pose(&snapshot->prev[i]));
+				expected[1].push_back(crowd_pose(&snapshot->curr[i]));
+			}
 	for (int threads : {1, 4})
 	{
 		t_workers					workers = {};
-		std::vector<t_crowd_pose>	poses(snapshot->count);
+		std::vector<t_crowd_pose>	before(snapshot->count), now(snapshot->count);
 		int							first[MODEL_COUNT + 1];
 
 		workers.wanted = threads;
-		crowd_poses(&workers, snapshot.get(), poses.data(), first);
+		crowd_poses(&workers, snapshot.get(), before.data(), now.data(), first);
 		workers_stop(&workers);
 		CHECK_EQ(first[0], 0);
 		CHECK_EQ(first[MODEL_COUNT], snapshot->count);
 		CHECK_EQ(first[1], (int)std::count(snapshot->model, snapshot->model + snapshot->count, (int)MODEL_WALKER));
-		CHECK(memcmp(poses.data(), expected.data(), poses.size() * sizeof(t_crowd_pose)) == 0);
+		CHECK(memcmp(before.data(), expected[0].data(), before.size() * sizeof(t_crowd_pose)) == 0);
+		CHECK(memcmp(now.data(), expected[1].data(), now.size() * sizeof(t_crowd_pose)) == 0);
 	}
 	/* nobody: nothing to write */
 	t_workers	workers = {};
 	int			first[MODEL_COUNT + 1];
 	snapshot->count = 0;
-	crowd_poses(&workers, snapshot.get(), NULL, first);
+	crowd_poses(&workers, snapshot.get(), NULL, NULL, first);
 	CHECK_EQ(first[MODEL_COUNT], 0);
 	workers_stop(&workers);
 }

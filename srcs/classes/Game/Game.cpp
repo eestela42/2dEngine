@@ -770,7 +770,7 @@ void Game::manageUI()
 	const glm::vec3 cameraPosition = camera->GetPosition(player->GetPosition());
 	ImGui::Text("Camera Position: (%.2f, %.2f, %.2f)", cameraPosition.x, cameraPosition.y, cameraPosition.z);
 	ImGui::Text("Seed: %ld", chunkInstanciator->getCurrentSeed());
-	ImGui::Text("Entities drawn: %d / %d", entityRenderer->crowd.drawn, entityRenderer->crowd.first[MODEL_COUNT]);
+	ImGui::Text("Entities drawn: %d / %d", entityRenderer->crowd.drawn, entityRenderer->crowd.total);
 	ImGui::Text("Bodies on the ground: %d", ragdolls->count);
 	ImGui::Text("VAOs drawn: %d / %d", vao_drawn, vao_counter);
 	/* keep drawing what was seen at that moment: move the camera to look at what is culled */

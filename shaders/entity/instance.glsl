@@ -6,10 +6,8 @@ The compute shader (shaders/entity_cull) made the list of who is seen: it only h
 
 layout (location = 4) in uint iEntity;
 
-layout (std430, binding = 1) readonly buffer Poses
-{
-	Pose poses[];
-};
+layout (std430, binding = 1) readonly buffer PosesBefore { Pose before[]; };
+layout (std430, binding = 2) readonly buffer PosesNow { Pose now[]; };
 
 uniform float blend;
 uniform vec4 flashColor;	// more than 1: brighter than what the sun lights
@@ -20,7 +18,7 @@ vec3 iFlash;				// its own light
 
 void load_instance()
 {
-	Placed placed = pose_at(poses[iEntity], blend);
+	Placed placed = pose_between(before[iEntity], now[iEntity], blend);
 
 	iPlace = placed.place;
 	iAnim = placed.anim;

@@ -2,7 +2,6 @@
 
 #include <algorithm>
 #include <cmath>
-#include <cstring>
 #include <vector>
 
 #define GRAIN			8192		// poses in a task
@@ -42,41 +41,20 @@ static inline uint32_t	pack_part(float value)
 	return (uint32_t)(std::min(std::max(value, 0.0f), 1.0f) * 255 + 0.5f);
 }
 
-/*
-A half float: 1 bit of sign, 5 of exponent, 10 of fraction. Multiplying by 2^-112 moves the exponent of the float
-where the one of the half has to be, the tiny numbers too. 65504 at most.
-*/
-static inline uint32_t	pack_half(float value)
+t_crowd_pose	crowd_pose(const t_pose *pose)
 {
-	uint32_t	bits;
-	float		size = std::min(std::abs(value), 65504.0f) * 0x1p-112f;
+	t_crowd_pose small;
 
-	memcpy(&bits, &size, sizeof(bits));
-	return (bits + 0x1000) >> 13 | (value < 0 ? 0x8000 : 0);
-}
-
-static inline uint32_t	pack_halves(float x, float y)
-{
-	return pack_half(x) | pack_half(y) << 16;
-}
-
-t_crowd_pose	crowd_pose(const t_pose *prev, const t_pose *curr)
-{
-	t_crowd_pose pose;
-
-	pose.pos = prev->pos;
-	pose.move = pack_halves(curr->pos.x - prev->pos.x, curr->pos.y - prev->pos.y);
-	pose.height = pack_halves(prev->height, curr->height);
-	pose.yaw = pack_angle(prev->yaw) | pack_angle(curr->yaw) << 16;
-	pose.phase = pack_angle(prev->phase) | pack_angle(curr->phase) << 16;
-	pose.motion = pack_part(prev->swing) | pack_part(curr->swing) << 8
-		| pack_part(prev->flash) << 16 | pack_part(curr->flash) << 24;
-	pose.scale = pack_halves(prev->scale, curr->scale);
-	return pose;
+	small.pos = pose->pos;
+	small.angles = pack_angle(pose->yaw) | pack_angle(pose->phase) << 16;
+	small.looks = pack_part(pose->swing) | pack_part(pose->flash) << 8
+		| pack_part(pose->scale / CROWD_POSE_MAX) << 16 | pack_part(pose->height / CROWD_POSE_MAX) << 24;
+	return small;
 }
 
 /* First how many of each model a task has, so each one knows where to write: like write_poses (ECS.cpp) */
-void	crowd_poses(t_workers *workers, const t_snapshot *snapshot, t_crowd_pose *out, int first[MODEL_COUNT + 1])
+void	crowd_poses(t_workers *workers, const t_snapshot *snapshot,
+			t_crowd_pose *before, t_crowd_pose *now, int first[MODEL_COUNT + 1])
 {
 	struct s_counts { int of[MODEL_COUNT]; };
 	std::vector<s_counts>	starts(snapshot->count / GRAIN + 1, s_counts());
@@ -104,7 +82,12 @@ void	crowd_poses(t_workers *workers, const t_snapshot *snapshot, t_crowd_pose *o
 		s_counts next = starts[begin / GRAIN];
 
 		for (int i = begin; i < end; i++)
-			out[next.of[snapshot->model[i]]++] = crowd_pose(&snapshot->prev[i], &snapshot->curr[i]);
+		{
+			const int place = next.of[snapshot->model[i]]++;
+
+			before[place] = crowd_pose(&snapshot->prev[i]);
+			now[place] = crowd_pose(&snapshot->curr[i]);
+		}
 	});
 }
 

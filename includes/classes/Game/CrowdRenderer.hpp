@@ -16,6 +16,9 @@ Each frame:
 	for each view: crowd_renderer_draw(&crowd, i, i > 0);
 
 The CPU only copies the poses of a new tick. The GPU moves the entities, and finds who each view draws and how.
+
+The simulation is on the GPU ? Then nothing is copied:
+	crowd_renderer_use(&crowd, MODEL_WALKER, poses_before, poses_now, slots);		at each tick
 */
 #define CROWD_MAX_VIEWS		5				// the camera and the shadow maps
 #define CROWD_COMMANDS		(MODEL_COUNT * DETAIL_COUNT)
@@ -46,6 +49,16 @@ typedef struct s_crowd_times
 	double	upload;			// ask OpenGL for the memory, and give it back
 }	t_crowd_times;
 
+/* Where the poses of a model are: two buffers of t_crowd_pose, the same entity at the same place in both */
+typedef struct s_crowd_source
+{
+	GLuint	before;
+	GLuint	now;
+	int		first;
+	int		count;
+	bool	outside;		// given by crowd_renderer_use, the snapshot is not used
+}	t_crowd_source;
+
 typedef struct s_crowd_renderer
 {
 	Shader				*cull_shader;
@@ -62,7 +75,7 @@ typedef struct s_crowd_renderer
 	t_impostors			impostors;				// of the walker, the only one that is numerous
 
 	/* on the GPU, see shaders/entity_cull */
-	GLuint				poses;
+	GLuint				poses[2];				// of the snapshot: before, now
 	GLuint				views;
 	GLuint				draws;					// a t_draw_command for each view, model and detail
 	GLuint				lists;					// the numbers of the entities they draw
@@ -72,7 +85,7 @@ typedef struct s_crowd_renderer
 	/* the last snapshot that was sent */
 	const t_snapshot						*snapshot;
 	std::chrono::steady_clock::time_point	time;
-	int					first[MODEL_COUNT + 1];
+	t_crowd_source		sources[MODEL_COUNT];
 	t_workers			workers;
 
 	/* this frame */
@@ -82,12 +95,18 @@ typedef struct s_crowd_renderer
 	GLuint				read_back[CROWD_READ_BACK];
 	GLsync				read_ready[CROWD_READ_BACK];
 	int					frame;
+	int					total;					// entities, or slots of a simulation on the GPU
 	int					drawn;					// by the camera, some frames ago
 	t_crowd_times		times;
 }	t_crowd_renderer;
 
 void	crowd_renderer_create(t_crowd_renderer *crowd, ShaderHandler *shaders, GLuint atlas);
 void	crowd_renderer_free(t_crowd_renderer *crowd);
+/*
+The poses of a model are already on the GPU, in the order of their slots: draw these, and not the ones of the snapshot.
+before 0: the snapshot again. The buffers can change at each call, and must live until the next one.
+*/
+void	crowd_renderer_use(t_crowd_renderer *crowd, int model, GLuint before, GLuint now, int slots);
 void	crowd_renderer_update(t_crowd_renderer *crowd, const t_snapshot *snapshot, float blend,
 			const t_entity_view *views, int count);
 /* What the view i of the last update sees. shadow: only the depth */

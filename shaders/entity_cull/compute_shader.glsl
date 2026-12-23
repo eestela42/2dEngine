@@ -19,10 +19,11 @@ struct Command			// the format is the one of OpenGL
 	uint firstInstance;	// where its list starts
 };
 
-layout (std430, binding = 1) readonly buffer Poses { Pose poses[]; };
-layout (std430, binding = 2) readonly buffer Views { View views[]; };
-layout (std430, binding = 3) buffer Commands { Command commands[]; };
-layout (std430, binding = 4) writeonly buffer Lists { uint lists[]; };
+layout (std430, binding = 1) readonly buffer PosesBefore { Pose before[]; };
+layout (std430, binding = 2) readonly buffer PosesNow { Pose now[]; };
+layout (std430, binding = 3) readonly buffer Views { View views[]; };
+layout (std430, binding = 4) buffer Commands { Command commands[]; };
+layout (std430, binding = 5) writeonly buffer Lists { uint lists[]; };
 
 uniform float blend;
 uniform int viewCount;
@@ -40,8 +41,10 @@ void main()
 	if (gl_GlobalInvocationID.x >= uint(entityCount))
 		return;
 	uint entity = uint(firstEntity) + gl_GlobalInvocationID.x;
-	Placed placed = pose_at(poses[entity], blend);
+	Placed placed = pose_between(before[entity], now[entity], blend);
 	float scale = placed.anim.z;
+	if (scale <= 0.0)
+		return;
 	vec3 center = placed.place.xyz + vec3(0.0, shape.x * scale, 0.0);
 
 	float radius = shape.y * scale;

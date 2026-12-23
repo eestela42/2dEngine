@@ -12,7 +12,8 @@
 /* The same in the shaders. 0 is for the ragdolls */
 enum e_binding
 {
-	BIND_POSES = 1,
+	BIND_BEFORE = 1,
+	BIND_NOW,
 	BIND_VIEWS,
 	BIND_COMMANDS,
 	BIND_LISTS
@@ -126,10 +127,14 @@ static void	create_models(t_crowd_renderer *crowd)
 
 /*** The buffers ***/
 
-static void	resize_buffer(GLuint buffer, size_t size, GLenum usage)
+/*
+GL_STATIC_DRAW even for what changes: with GL_DYNAMIC_DRAW, Mesa (d3d12) keeps the buffer in the memory of the CPU,
+and a shader that writes there is 100 times slower.
+*/
+static void	resize_buffer(GLuint buffer, size_t size)
 {
 	glBindBuffer(GL_SHADER_STORAGE_BUFFER, buffer);
-	glBufferData(GL_SHADER_STORAGE_BUFFER, size, NULL, usage);
+	glBufferData(GL_SHADER_STORAGE_BUFFER, size, NULL, GL_STATIC_DRAW);
 }
 
 /* Twice as much as before when it is too small: it does not happen often */
@@ -138,7 +143,8 @@ static void	make_room(t_crowd_renderer *crowd, int entities)
 	if (entities <= crowd->poses_room)
 		return;
 	crowd->poses_room = std::max(entities, 2 * crowd->poses_room);
-	resize_buffer(crowd->poses, crowd->poses_room * sizeof(t_crowd_pose), GL_STATIC_DRAW);
+	for (GLuint buffer : crowd->poses)
+		resize_buffer(buffer, crowd->poses_room * sizeof(t_crowd_pose));
 }
 
 /* All the lists, one after the other: each one has room for everybody. Fill where they start in the commands */
@@ -155,12 +161,12 @@ static void	place_lists(t_crowd_renderer *crowd, t_draw_command *commands, int v
 				*command = crowd->commands[m * DETAIL_COUNT + d];
 				command->first_instance = (GLuint)room;
 				if (d < crowd->shapes[m].details)
-					room += crowd->first[m + 1] - crowd->first[m];
+					room += crowd->sources[m].count;
 			}
 	if (room <= crowd->lists_room)
 		return;
 	crowd->lists_room = std::max(room, 2 * crowd->lists_room);
-	resize_buffer(crowd->lists, crowd->lists_room * sizeof(GLuint), GL_STATIC_DRAW);
+	resize_buffer(crowd->lists, crowd->lists_room * sizeof(GLuint));
 }
 
 void	crowd_renderer_create(t_crowd_renderer *crowd, ShaderHandler *shaders, GLuint atlas)
@@ -179,16 +185,19 @@ void	crowd_renderer_create(t_crowd_renderer *crowd, ShaderHandler *shaders, GLui
 	impostors_create(&crowd->impostors, shaders->GetShader("impostor_bake"), atlas, crowd->vao,
 		walker->indices, walker->first_index, walker->first_vertex, shape->middle, shape->radius);
 
-	glGenBuffers(1, &crowd->poses);
+	glGenBuffers(2, crowd->poses);
 	glGenBuffers(1, &crowd->views);
 	glGenBuffers(1, &crowd->draws);
 	glGenBuffers(1, &crowd->lists);
 	glGenBuffers(CROWD_READ_BACK, crowd->read_back);
-	resize_buffer(crowd->views, CROWD_MAX_VIEWS * sizeof(t_entity_view), GL_STATIC_DRAW);
-	resize_buffer(crowd->draws, CROWD_MAX_VIEWS * CROWD_COMMANDS * sizeof(t_draw_command), GL_STATIC_DRAW);
-	resize_buffer(crowd->lists, sizeof(GLuint), GL_STATIC_DRAW);
+	resize_buffer(crowd->views, CROWD_MAX_VIEWS * sizeof(t_entity_view));
+	resize_buffer(crowd->draws, CROWD_MAX_VIEWS * CROWD_COMMANDS * sizeof(t_draw_command));
+	resize_buffer(crowd->lists, sizeof(GLuint));
 	for (GLuint buffer : crowd->read_back)
-		resize_buffer(buffer, CROWD_COMMANDS * sizeof(t_draw_command), GL_STREAM_READ);
+		{
+		glBindBuffer(GL_COPY_WRITE_BUFFER, buffer);
+		glBufferData(GL_COPY_WRITE_BUFFER, CROWD_COMMANDS * sizeof(t_draw_command), NULL, GL_STREAM_READ);
+	}
 
 	/* the number of the entity: one for each instance, from the list of what is drawn */
 	glBindVertexArray(crowd->vao);
@@ -203,7 +212,7 @@ void	crowd_renderer_free(t_crowd_renderer *crowd)
 {
 	workers_stop(&crowd->workers);
 	impostors_free(&crowd->impostors);
-	for (GLuint buffer : {crowd->vertices, crowd->indices, crowd->poses, crowd->views, crowd->draws, crowd->lists})
+	for (GLuint buffer : {crowd->vertices, crowd->indices, crowd->poses[0], crowd->poses[1], crowd->views, crowd->draws, crowd->lists})
 		glDeleteBuffers(1, &buffer);
 	glDeleteBuffers(CROWD_READ_BACK, crowd->read_back);
 	for (GLsync fence : crowd->read_ready)
@@ -213,30 +222,57 @@ void	crowd_renderer_free(t_crowd_renderer *crowd)
 
 /*** Each frame ***/
 
-/* Once per tick: a million poses are 32 MB */
+/* From the snapshot, once per tick: a million poses are 2 x 16 MB */
 static void	send_poses(t_crowd_renderer *crowd, const t_snapshot *snapshot)
 {
+	int				first[MODEL_COUNT + 1] = {};
+	t_crowd_pose	*poses[2] = {};
+	const double	start = now_us();
+
 	if (crowd->snapshot == snapshot && crowd->time == snapshot->time)
 		return;
 	crowd->snapshot = snapshot;
 	crowd->time = snapshot->time;
-	memset(crowd->first, 0, sizeof(crowd->first));
-	if (snapshot->count == 0)
-		return;
-
-	const double	start = now_us();
 	make_room(crowd, snapshot->count);
-	glBindBuffer(GL_SHADER_STORAGE_BUFFER, crowd->poses);
-	/* what it had is not needed: OpenGL gives other memory if the GPU still reads the old one */
-	t_crowd_pose *poses = (t_crowd_pose *)glMapBufferRange(GL_SHADER_STORAGE_BUFFER, 0,
-		snapshot->count * sizeof(t_crowd_pose), GL_MAP_WRITE_BIT | GL_MAP_INVALIDATE_BUFFER_BIT);
+	for (int i = 0; i < 2 && snapshot->count > 0; i++)
+	{
+		glBindBuffer(GL_SHADER_STORAGE_BUFFER, crowd->poses[i]);
+		/* what it had is not needed: OpenGL gives other memory if the GPU still reads the old one */
+		poses[i] = (t_crowd_pose *)glMapBufferRange(GL_SHADER_STORAGE_BUFFER, 0,
+			snapshot->count * sizeof(t_crowd_pose), GL_MAP_WRITE_BIT | GL_MAP_INVALIDATE_BUFFER_BIT);
+	}
 	const double	mapped = now_us();
-	if (poses)
-		crowd_poses(&crowd->workers, snapshot, poses, crowd->first);
+	if (poses[0] && poses[1])
+		crowd_poses(&crowd->workers, snapshot, poses[0], poses[1], first);
 	const double	filled = now_us();
-	glUnmapBuffer(GL_SHADER_STORAGE_BUFFER);
+	for (int i = 0; i < 2; i++)
+		if (poses[i])
+		{
+			glBindBuffer(GL_SHADER_STORAGE_BUFFER, crowd->poses[i]);
+			glUnmapBuffer(GL_SHADER_STORAGE_BUFFER);
+		}
+	for (int m = 0; m < MODEL_COUNT; m++)
+		if (!crowd->sources[m].outside)
+			crowd->sources[m] = {crowd->poses[0], crowd->poses[1], first[m], first[m + 1] - first[m], false};
 	crowd->times.fill += filled - mapped;
 	crowd->times.upload += mapped - start + now_us() - filled;
+}
+
+void	crowd_renderer_use(t_crowd_renderer *crowd, int model, GLuint before, GLuint now, int slots)
+{
+	if (before)
+		crowd->sources[model] = {before, now, 0, slots, true};
+	else
+	{
+		crowd->sources[model] = {};
+		crowd->snapshot = NULL;			// it has to be read again
+	}
+}
+
+static void	bind_poses(const t_crowd_source *source)
+{
+	glBindBufferBase(GL_SHADER_STORAGE_BUFFER, BIND_BEFORE, source->before);
+	glBindBufferBase(GL_SHADER_STORAGE_BUFFER, BIND_NOW, source->now);
 }
 
 /* How many entities the camera saw, for the menu. Some frames late: the GPU is never waited for */
@@ -265,27 +301,29 @@ static void	cull(t_crowd_renderer *crowd, int views)
 {
 	Shader *shader = crowd->cull_shader;
 
+	/* poses that a simulation has just written on the GPU */
+	glMemoryBarrier(GL_SHADER_STORAGE_BARRIER_BIT);
 	shader->Use();
 	shader->SetFloat("blend", crowd->blend);
 	shader->SetInt("viewCount", views);
 	shader->SetInt("commandsPerView", CROWD_COMMANDS);
-	glBindBufferBase(GL_SHADER_STORAGE_BUFFER, BIND_POSES, crowd->poses);
 	glBindBufferBase(GL_SHADER_STORAGE_BUFFER, BIND_VIEWS, crowd->views);
 	glBindBufferBase(GL_SHADER_STORAGE_BUFFER, BIND_COMMANDS, crowd->draws);
 	glBindBufferBase(GL_SHADER_STORAGE_BUFFER, BIND_LISTS, crowd->lists);
 	for (int m = 0; m < MODEL_COUNT; m++)
 	{
-		const t_crowd_shape	*shape = &crowd->shapes[m];
-		const int			count = crowd->first[m + 1] - crowd->first[m];
+		const t_crowd_shape		*shape = &crowd->shapes[m];
+		const t_crowd_source	*source = &crowd->sources[m];
 
-		if (count == 0)
+		if (source->count == 0)
 			continue;
-		shader->SetInt("firstEntity", crowd->first[m]);
-		shader->SetInt("entityCount", count);
+		bind_poses(source);
+		shader->SetInt("firstEntity", source->first);
+		shader->SetInt("entityCount", source->count);
 		shader->SetInt("firstCommand", m * DETAIL_COUNT);
 		shader->SetInt("details", shape->details);
 		shader->SetFloat4("shape", shape->middle, shape->radius, shape->height, 0);
-		glDispatchCompute((count + CULL_GROUP - 1) / CULL_GROUP, 1, 1);
+		glDispatchCompute((source->count + CULL_GROUP - 1) / CULL_GROUP, 1, 1);
 	}
 	glMemoryBarrier(GL_COMMAND_BARRIER_BIT | GL_VERTEX_ATTRIB_ARRAY_BARRIER_BIT | GL_BUFFER_UPDATE_BARRIER_BIT);
 }
@@ -297,6 +335,9 @@ void	crowd_renderer_update(t_crowd_renderer *crowd, const t_snapshot *snapshot, 
 
 	send_poses(crowd, snapshot);
 	crowd->blend = blend;
+	crowd->total = 0;
+	for (const t_crowd_source &source : crowd->sources)
+		crowd->total += source.count;
 	std::copy(views, views + count, crowd->seen);
 	place_lists(crowd, commands, count);
 	glBindBuffer(GL_SHADER_STORAGE_BUFFER, crowd->draws);
@@ -313,6 +354,9 @@ static void	draw_details(const t_crowd_renderer *crowd, Shader *shader, int view
 	const glm::vec3	flash = flash_color(model);
 	const int		first = view * CROWD_COMMANDS + model * DETAIL_COUNT + detail;
 
+	if (crowd->sources[model].count == 0)
+		return;
+	bind_poses(&crowd->sources[model]);
 	shader->SetFloat4("flashColor", flash.r, flash.g, flash.b, 0);
 	glMultiDrawElementsIndirect(GL_TRIANGLES, GL_UNSIGNED_INT, (void *)(first * sizeof(t_draw_command)), count, 0);
 }
@@ -322,9 +366,8 @@ void	crowd_renderer_draw(t_crowd_renderer *crowd, int i, bool shadow)
 	const t_entity_view	*view = &crowd->seen[i];
 	const t_crowd_shape	*walker = &crowd->shapes[MODEL_WALKER];
 
-	if (crowd->first[MODEL_COUNT] == 0)
+	if (crowd->total == 0)
 		return;
-	glBindBufferBase(GL_SHADER_STORAGE_BUFFER, BIND_POSES, crowd->poses);
 	glBindBuffer(GL_DRAW_INDIRECT_BUFFER, crowd->draws);
 	glBindVertexArray(crowd->vao);
 
@@ -334,8 +377,7 @@ void	crowd_renderer_draw(t_crowd_renderer *crowd, int i, bool shadow)
 	shader->SetFloat("blend", crowd->blend);
 	shader->SetTexture("entityTexture", crowd->atlas, GL_TEXTURE0);
 	for (int m = 0; m < MODEL_COUNT; m++)
-		if (crowd->first[m + 1] > crowd->first[m])
-			draw_details(crowd, shader, i, m, DETAIL_FULL, 2);
+		draw_details(crowd, shader, i, m, DETAIL_FULL, 2);
 
 	shader = crowd->impostor_shaders[shadow];
 	shader->Use();

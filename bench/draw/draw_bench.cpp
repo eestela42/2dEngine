@@ -141,6 +141,44 @@ static void	sort_crowd(t_snapshot *tick)
 	}
 }
 
+/*
+As if the simulation was on the GPU: the walkers leave the snapshots for buffers of poses, with an empty slot after
+every 4 of them. buffers[t] is the state before the tick t, buffers[t + 1] after it.
+*/
+static void	walkers_to_gpu(t_snapshot *ticks, GLuint buffers[TICKS + 1], int *slots)
+{
+	std::vector<t_crowd_pose> poses[TICKS + 1];
+
+	for (int t = 0; t < TICKS; t++)
+	{
+		int others = 0;
+
+		for (int i = 0; i < ticks[t].count; i++)
+			if (ticks[t].model[i] == MODEL_WALKER)
+			{
+				if (t == 0)
+					poses[0].push_back(crowd_pose(&ticks[t].prev[i]));
+				poses[t + 1].push_back(crowd_pose(&ticks[t].curr[i]));
+				for (std::vector<t_crowd_pose> &list : poses)
+					if (list.size() % 5 == 4)
+						list.push_back({});
+			}
+			else
+			{
+				ticks[t].model[others] = ticks[t].model[i];
+				ticks[t].prev[others] = ticks[t].prev[i];
+				ticks[t].curr[others++] = ticks[t].curr[i];
+			}
+		ticks[t].count = others;
+	}
+	*slots = (int)poses[0].size();
+	for (int i = 0; i <= TICKS; i++)
+	{
+		glBindBuffer(GL_SHADER_STORAGE_BUFFER, buffers[i]);
+		glBufferData(GL_SHADER_STORAGE_BUFFER, poses[i].size() * sizeof(t_crowd_pose), poses[i].data(), GL_STATIC_DRAW);
+	}
+}
+
 /*** The player and the dead: only in the pictures, to check that they are still right ***/
 
 #define DEAD	8
@@ -208,6 +246,8 @@ typedef struct s_scene
 	t_ragdolls			*dead;
 	t_body				player;
 	bool				everybody;	// the player and the dead too
+	GLuint				poses[TICKS + 1];	// see walkers_to_gpu
+	int					slots;		// 0: the walkers are in the snapshot
 }	t_scene;
 
 static void	scene_create(t_scene *scene)
@@ -232,10 +272,13 @@ static void	scene_create(t_scene *scene)
 	player_anim_update(&anim, glm::vec3(0), glm::vec3(0, 0, 1), 0, 1 / 60.0f);
 	player_anim_body(&anim, &scene->player);
 	scene->everybody = false;
+	glGenBuffers(TICKS + 1, scene->poses);
+	scene->slots = 0;
 }
 
 static void	scene_free(t_scene *scene)
 {
+	glDeleteBuffers(TICKS + 1, scene->poses);
 	ragdolls_free(scene->dead);
 	entity_renderer_free(scene->renderer);
 	look_free(&scene->look_renderer);
@@ -302,7 +345,7 @@ static void	send_light(t_scene *scene, Shader *shader)
 }
 
 /* The same order as Game::Loop. queries: how long the GPU works on the choice of who is drawn, the shadows, the entities */
-static void	draw_frame(t_scene *scene, const t_snapshot *snapshot, float blend, glm::vec2 depths, const GLuint queries[3])
+static void	draw_frame(t_scene *scene, const t_snapshot *ticks, int tick, float blend, glm::vec2 depths, const GLuint queries[3])
 {
 	t_viewer	viewer;
 	t_crowd_renderer	*crowd = &scene->renderer->crowd;
@@ -322,7 +365,9 @@ static void	draw_frame(t_scene *scene, const t_snapshot *snapshot, float blend, 
 		views[1 + i] = entity_view_sun(scene->shadows.maps[i].matrix, &scene->shadows.maps[i].frustum, &fog,
 			sun_direction(&scene->sun), scene->shadows.maps[i].pixel);
 	glBeginQuery(GL_TIME_ELAPSED, queries[0]);
-	crowd_renderer_update(crowd, snapshot, blend, views, 1 + SUN_MAPS);
+	if (scene->slots)
+		crowd_renderer_use(crowd, MODEL_WALKER, scene->poses[tick], scene->poses[tick + 1], scene->slots);
+	crowd_renderer_update(crowd, &ticks[tick], blend, views, 1 + SUN_MAPS);
 	glEndQuery(GL_TIME_ELAPSED);
 
 	glBeginQuery(GL_TIME_ELAPSED, queries[1]);
@@ -432,7 +477,7 @@ static void	measure(t_scene *scene, const t_snapshot *ticks, int frames)
 			first = now;
 			scene->renderer->crowd.times = {};
 		}
-		draw_frame(scene, &ticks[f / FRAMES_PER_TICK % TICKS], (f % FRAMES_PER_TICK) / (float)FRAMES_PER_TICK,
+		draw_frame(scene, ticks, f / FRAMES_PER_TICK % TICKS, (f % FRAMES_PER_TICK) / (float)FRAMES_PER_TICK,
 			depths, queries[slot]);
 		fences[slot] = glFenceSync(GL_SYNC_GPU_COMMANDS_COMPLETE, 0);
 		glFlush();
@@ -456,7 +501,7 @@ static void	picture(t_scene *scene, const t_snapshot *ticks, const std::string &
 
 	glGenQueries(3, queries);
 	scene->everybody = true;
-	draw_frame(scene, &ticks[0], 0.5f, seen_depths(scene), queries);
+	draw_frame(scene, ticks, 0, 0.5f, seen_depths(scene), queries);
 	scene->everybody = false;
 	glDeleteQueries(3, queries);
 	if (!save_picture(scene, path))
@@ -472,7 +517,7 @@ int	main(int argc, char **argv)
 	std::string			out, ref;
 	std::vector<int>	counts;
 	int					frames = 60;
-	bool				sorted = false;
+	bool				sorted = false, on_gpu = false;
 
 	for (int i = 1; i < argc; i++)
 	{
@@ -488,6 +533,8 @@ int	main(int argc, char **argv)
 			only = argv[++i];
 		else if (!strcmp(argv[i], "--sorted"))
 			sorted = true;
+		else if (!strcmp(argv[i], "--on-gpu"))
+			on_gpu = true;
 		else if (!strcmp(argv[i], "--frames") && more)
 			frames = std::max(1, atoi(argv[++i]));
 		else if (atoi(argv[i]) > 0 && atoi(argv[i]) <= ECS_MAX_ENTITIES - 40)
@@ -511,6 +558,9 @@ int	main(int argc, char **argv)
 		make_crowd(ticks.get(), count);
 		for (int t = 0; sorted && t < TICKS; t++)
 			sort_crowd(&ticks[t]);
+		if (on_gpu)
+			walkers_to_gpu(ticks.get(), scene.poses, &scene.slots);
+		scene.renderer->crowd.snapshot = NULL;			// the same address, but not the same crowd
 		make_ground(&scene, std::max(256.0f, std::ceil(crowd_radius(count) / 16 + 1) * 16));
 		for (const t_view &view : g_views)
 		{
