@@ -202,7 +202,7 @@ struct Health
 	float	hit;
 };
 
-/* What the display needs, in 16 bytes. See read_pose in docs/gpu.md */
+/* What the display needs, in 16 bytes. How to read it: docs/gpu.md */
 struct Pose
 {
 	vec2	pos;

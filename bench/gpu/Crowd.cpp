@@ -5,10 +5,11 @@
 #include <cstdio>
 #include <cstring>
 
-#define BLOCK		2048		// cells in a block of grid_sum.glsl
+#define SUM_EACH	64			// numbers for one invocation of grid_sum.glsl
 #define HP_UNIT		1024
 #define NOBODY		(-2147483647)
-#define BIND_BLOCKS	10			// grid_sum.glsl has no bodies: their binding is free
+#define SUM_LOWER	9			// its bindings: the ones of the cells and of the bodies
+#define SUM_UPPER	10
 
 const char	*const g_pass_names[PASS_COUNT] = {
 	"spawn", "walk", "count", "sum", "scatter", "push", "leave", "bullet", "finish", "events"
@@ -96,13 +97,14 @@ static void	make_events(t_crowd *crowd)
 static void	load_shaders(t_crowd *crowd)
 {
 	const std::string tiles = "#define USE_TILES\n";
+	const std::string each = "#define EACH " + std::to_string(SUM_EACH) + "u\n";
 
 	crowd->walk = load_compute("walk.glsl", tiles);
 	crowd->clear = load_compute("grid_clear.glsl");
 	crowd->count = load_compute("grid_count.glsl");
-	crowd->sum_blocks = load_compute("grid_sum.glsl", "#define SUM_BLOCKS\n");
-	crowd->sum_top = load_compute("grid_sum.glsl", "#define SUM_TOP\n");
-	crowd->sum_cells = load_compute("grid_sum.glsl", "#define SUM_CELLS\n");
+	crowd->sum_up = load_compute("grid_sum.glsl", each + "#define SUM_UP\n");
+	crowd->sum_top = load_compute("grid_sum.glsl", each + "#define SUM_TOP\n");
+	crowd->sum_down = load_compute("grid_sum.glsl", each + "#define SUM_DOWN\n");
 	crowd->scatter = load_compute("grid_scatter.glsl");
 	crowd->push = load_compute("push.glsl", tiles);
 	crowd->leave = load_compute("leave_grid.glsl");
@@ -129,9 +131,9 @@ void	crowd_create(t_crowd *crowd, const t_ecs *ecs, int count, const std::vector
 	crowd->tick.walker_speed = ecs->settings.walker_speed;
 	crowd->tick.walker_hp = (int)(ecs->settings.walker_health * HP_UNIT);
 	crowd->tick.bullet_slots = CROWD_MAX_BULLETS;
-	crowd->cells = (side * side + 1 + BLOCK - 1) / BLOCK * BLOCK;		// one more: where the last cell ends
-	if (crowd->cells / BLOCK > BLOCK)
-		fprintf(stderr, "the land is too big for grid_sum.glsl\n");
+	/* one more cell: where the last one ends. Then each level is full: the shader has no side to check */
+	crowd->tops = side * side / (SUM_EACH * SUM_EACH) + 1;
+	crowd->cells = crowd->tops * SUM_EACH * SUM_EACH;
 
 	const std::vector<t_gpu_bullet> bullets(CROWD_MAX_BULLETS, {glm::vec2(0), glm::vec2(0), -1, 0, {}, 0, 0, {}});
 	make_walkers(crowd, ecs, count);
@@ -147,7 +149,8 @@ void	crowd_create(t_crowd *crowd, const t_ecs *ecs, int count, const std::vector
 	crowd->buffers[BUF_EVENTS] = make_buffer(sizeof(t_gpu_events), NULL);
 	crowd->buffers[BUF_FREE] = make_buffer(count * sizeof(uint32_t), NULL);
 	crowd->uniforms = make_buffer(sizeof(t_gpu_tick), NULL);
-	crowd->blocks = make_buffer(BLOCK * sizeof(uint32_t), NULL);
+	crowd->sums[0] = make_buffer(crowd->tops * SUM_EACH * sizeof(uint32_t), NULL);
+	crowd->sums[1] = make_buffer(crowd->tops * sizeof(uint32_t), NULL);
 	make_events(crowd);
 	/* not GL_TIMESTAMP: Mesa d3d12 gives it in steps of 137 seconds, see docs/gpu.md */
 	glCreateQueries(GL_TIME_ELAPSED, (CROWD_DELAY + 1) * PASS_COUNT, &crowd->queries[0][0]);
@@ -156,7 +159,7 @@ void	crowd_create(t_crowd *crowd, const t_ecs *ecs, int count, const std::vector
 
 void	crowd_free(t_crowd *crowd)
 {
-	const GLuint programs[] = {crowd->walk, crowd->clear, crowd->count, crowd->sum_blocks, crowd->sum_top, crowd->sum_cells,
+	const GLuint programs[] = {crowd->walk, crowd->clear, crowd->count, crowd->sum_up, crowd->sum_top, crowd->sum_down,
 		crowd->scatter, crowd->push, crowd->leave, crowd->leave_sort, crowd->bullet, crowd->finish, crowd->spawn};
 
 	glFinish();
@@ -168,7 +171,7 @@ void	crowd_free(t_crowd *crowd)
 	glDeleteBuffers(CROWD_DELAY, crowd->back);
 	glDeleteBuffers(BUF_COUNT, crowd->buffers);
 	glDeleteBuffers(1, &crowd->uniforms);
-	glDeleteBuffers(1, &crowd->blocks);
+	glDeleteBuffers(2, crowd->sums);
 }
 
 /*** What the CPU sends ***/
@@ -295,18 +298,35 @@ static void	start_pass(const t_crowd *crowd, int slot, int pass)
 		glBeginQuery(GL_TIME_ELAPSED, crowd->queries[slot][pass]);
 }
 
+/* count: numbers of the lower level */
+static void	sum_level(GLuint program, GLuint lower, GLuint upper, int count)
+{
+	glBindBufferBase(GL_SHADER_STORAGE_BUFFER, SUM_LOWER, lower);
+	glBindBufferBase(GL_SHADER_STORAGE_BUFFER, SUM_UPPER, upper);
+	run(program, count / SUM_EACH, 64);
+}
+
+/* Up then down, as in grid_sum.glsl */
+static void	sum_cells(t_crowd *crowd)
+{
+	const GLuint	cells = crowd->buffers[BUF_CELLS], *sums = crowd->sums;
+	const int		blocks = crowd->tops * SUM_EACH;
+
+	sum_level(crowd->sum_up, cells, sums[0], crowd->cells);
+	sum_level(crowd->sum_up, sums[0], sums[1], blocks);
+	sum_level(crowd->sum_top, sums[1], 0, SUM_EACH);
+	sum_level(crowd->sum_down, sums[0], sums[1], blocks);
+	sum_level(crowd->sum_down, cells, sums[0], crowd->cells);
+	glBindBufferBase(GL_SHADER_STORAGE_BUFFER, SUM_LOWER, cells);
+	glBindBufferBase(GL_SHADER_STORAGE_BUFFER, SUM_UPPER, crowd->buffers[BUF_BODIES]);
+}
+
 static void	sort_in_cells(t_crowd *crowd, int slot = -1)
 {
-	const int blocks = crowd->cells / BLOCK;
-
 	run(crowd->clear, crowd->cells, 256);
 	run(crowd->count, crowd->tick.count, 128);
 	start_pass(crowd, slot, PASS_SUM_CELLS);
-	glBindBufferBase(GL_SHADER_STORAGE_BUFFER, BIND_BLOCKS, crowd->blocks);
-	run(crowd->sum_blocks, blocks, 1);
-	run(crowd->sum_top, 1, 1);
-	run(crowd->sum_cells, blocks, 1);
-	glBindBufferBase(GL_SHADER_STORAGE_BUFFER, BIND_BLOCKS, crowd->buffers[BUF_BODIES]);
+	sum_cells(crowd);
 	start_pass(crowd, slot, PASS_SCATTER);
 	run(crowd->scatter, crowd->tick.count, 128);
 	swap_buffers(crowd, BUF_BODIES, BUF_BODIES_OUT);

@@ -3,11 +3,14 @@ What can the GPU do for the crowd ? The scenario of bench/stress_bench.cpp, in c
 	make bench-gpu										the times, on the NVIDIA card
 	make bench-gpu ARGS="--gpu AMD 65536"				on the other card, only this number of walkers
 	make bench-gpu ARGS=check							compares it with the ECS of the CPU
+	make bench-gpu ARGS="sweep --ticks 600 16384"		the same, then other ways to push. 600 ticks: the crowd is around the player
+	make bench-gpu ARGS="driver --gpu AMD"				the problems of the driver, see Driver.hpp
 Options: --ticks N, --passes N, --relax X, --average X, --resort, --parallel-bullets, --no-timers, --sync
 What the numbers say: docs/gpu.md
 */
 #include "Context.hpp"
 #include "Crowd.hpp"
+#include "Driver.hpp"
 
 #include <classes/ECS/Systems.hpp>
 #include <algorithm>
@@ -404,6 +407,8 @@ typedef struct s_options
 	const char			*gpu = "NVIDIA";
 	int					ticks = 200;
 	bool				check = false;
+	bool				sweep = false;		// check, and other ways to push
+	bool				driver = false;
 	bool				sync = false;		// waits for the GPU at each tick
 	std::vector<int>	counts;
 }	t_options;
@@ -595,7 +600,6 @@ static void	run_gpu(int count, int ticks, const t_crowd_settings &settings, cons
 	t_land		land = make_land(war.radius);
 	t_world		world;
 	t_crowd		crowd;
-	char		text[128];
 
 	make_world(&world, land);
 	t_ecs *ecs = make_ecs(&land, count, war.radius);
@@ -604,15 +608,15 @@ static void	run_gpu(int count, int ticks, const t_crowd_settings &settings, cons
 	for (int tick = 0; tick < ticks; tick++)
 		tick_gpu(&world, &crowd, &war, tick);
 	const std::vector<glm::vec2> places = gpu_places(&crowd);
-	snprintf(text, sizeof(text), "%s", name);
-	print_quality(text, measure(places, &world.land, crowd.tick.player));
+	print_quality(name, measure(places, &world.land, crowd.tick.player));
 	printf("%30s deaths %u, places %08x\n", "", crowd.events.death_count, hash_places(places));
 	crowd_free(&crowd);
 }
 
 /* The whole war on both, then the ways to push of the GPU */
-static void	check_war(int count, int ticks)
+static void	check_war(const t_options *options, int count)
 {
+	const int	ticks = options->ticks;
 	const t_war	war = {radius_for(count), true};
 	t_land		land = make_land(war.radius);
 	t_ecs		*ecs = make_ecs(&land, count, war.radius);
@@ -625,19 +629,29 @@ static void	check_war(int count, int ticks)
 	printf("%30s deaths %d\n", "", ecs->death_count);
 	ecs_free(ecs);
 
+	/* the first way is done twice: the hash of the places must be the same */
 	const struct { int passes; bool sort; float relax, average; } ways[] = {
-		{4, false, 1, 0}, {4, false, 1, 0}, {4, true, 1, 0}, {4, false, 0.7f, 0}, {4, false, 0.5f, 0}, {4, false, 1, 1},
-		{4, false, 1.5f, 1}, {4, false, 1.5f, 0.5f}, {4, false, 1.2f, 0.5f}, {8, false, 1, 0}, {8, false, 0.7f, 0}, {8, false, 1.5f, 0.5f}, {2, false, 1, 0}};
+		{8, false, 1, 0}, {8, false, 1, 0}, {4, false, 1, 0}, {4, true, 1, 0}, {4, false, 0.7f, 0}, {4, false, 0.5f, 0}, {4, false, 1.5f, 1},
+		{4, false, 1.5f, 0.5f}, {2, false, 1, 0}, {8, false, 0.7f, 0}, {8, false, 1.5f, 0.5f},
+		{16, false, 0.7f, 0}, {16, false, 1.5f, 0.5f}};
+	int left = options->sweep ? 100 : 2;
 	for (const auto &way : ways)
 	{
-		t_crowd_settings	settings;
+		t_crowd_settings	settings = options->crowd;
 		char				name[64];
-		settings.push_passes = way.passes;
-		settings.grid_each_pass = way.sort;
-		settings.relax = way.relax;
-		settings.average = way.average;
-		snprintf(name, sizeof(name), "GPU %d x%.1f mean %.1f%s", way.passes, way.relax, way.average, way.sort ? " sort" : "");
-		run_gpu(count, ticks, settings, name);
+
+		if (left-- == 0)
+			break;
+		if (options->sweep)
+		{
+			settings.push_passes = way.passes;
+			settings.grid_each_pass = way.sort;
+			settings.relax = way.relax;
+			settings.average = way.average;
+		}
+		snprintf(name, sizeof(name), "GPU %d x%.1f mean %.1f%s", settings.push_passes, settings.relax, settings.average,
+			settings.grid_each_pass ? " sort" : "");
+		run_gpu(count, options->ticks, settings, name);
 	}
 }
 
@@ -652,8 +666,13 @@ static t_options	read_options(int argc, char **argv)
 		const std::string	name = argv[i];
 		const char			*value = i + 1 < argc ? argv[i + 1] : "";
 
-		if (name == "check")
+		if (name == "check" || name == "sweep")
+		{
 			options.check = true;
+			options.sweep = name == "sweep";
+		}
+		else if (name == "driver")
+			options.driver = true;
 		else if (name == "--resort")
 			options.crowd.grid_each_pass = true;
 		else if (name == "--parallel-bullets")
@@ -698,7 +717,9 @@ int	main(int argc, char **argv)
 	printf("%s, OpenGL %s\n", context_gpu(), glGetString(GL_VERSION));
 	if (!strstr(context_gpu(), options.gpu))
 		printf("WARNING: %s was asked\n", options.gpu);
-	for (int count : options.counts)
+	if (options.driver)
+		check_driver();
+	for (int count : options.driver ? std::vector<int>() : options.counts)
 	{
 		if (!options.check)
 		{
@@ -706,7 +727,7 @@ int	main(int argc, char **argv)
 			continue;
 		}
 		check_rules(count, 100);
-		check_war(count, 100);
+		check_war(&options, count);
 	}
 	if (glGetError() != GL_NO_ERROR)
 		printf("WARNING: there was an OpenGL error\n");

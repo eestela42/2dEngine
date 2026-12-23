@@ -42,7 +42,7 @@ extern const char	*const g_pass_names[PASS_COUNT];
 
 typedef struct s_crowd_settings
 {
-	int		push_passes = 4;
+	int		push_passes = 8;			// 4 on the CPU. Why twice more: docs/gpu.md
 	bool	grid_each_pass = false;		// sort again before each push, as the CPU does
 	float	relax = 1;
 	float	average = 0;				// 0: pushes are added, 1: their mean
@@ -174,11 +174,12 @@ typedef struct s_crowd
 {
 	t_crowd_settings	settings;
 	t_gpu_tick			tick;
-	int					cells;				// room of the grid, a multiple of a block
+	int					cells;				// room of the grid
 	GLuint				buffers[BUF_COUNT];
 	GLuint				uniforms;
-	GLuint				blocks;				// sums of the grid
-	GLuint				walk, clear, count, sum_blocks, sum_top, sum_cells, scatter, push, leave, leave_sort, bullet, finish, spawn;
+	int					tops;				// size of the last level of grid_sum.glsl
+	GLuint				sums[2];			// the levels above the cells
+	GLuint				walk, clear, count, sum_up, sum_top, sum_down, scatter, push, leave, leave_sort, bullet, finish, spawn;
 	int					next_bullet;
 	int					spawned;			// since the start: where the queue of free slots begins
 

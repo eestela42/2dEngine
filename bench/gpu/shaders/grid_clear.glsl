@@ -1,6 +1,6 @@
 /*
 The grid, 0/3: no walker in any cell.
-Not glClearNamedBufferData: Mesa d3d12 does it on the CPU, and waits for the GPU before (3 ms for a million walkers).
+Not glClearNamedBufferData: with Mesa d3d12 the CPU stays 3 ms in this call for a million walkers.
 */
 layout (local_size_x = 256) in;
 

@@ -153,8 +153,8 @@ void main()
 	const float	dist = length(to_player);
 	const vec2	dir = choose_direction(c, id, pos, v, dist > 0.001 ? to_player / dist : vec2(0));
 	v += (dir * c.speed - v) * min(1.0, 6.0 * DT);
-	if (dist > 0.001)
-		anim[id].y = atan(dir.x, dir.y);
+	if (dist > 0.001)			// in C atan2(0, 0) is 0, here it is anything
+		anim[id].y = dir == vec2(0) ? 0.0 : atan(dir.x, dir.y);
 
 	const bvec2 hit = move_box(pos, v * DT, c.radius);
 	c.hit = uint(hit.x) | uint(hit.y) << 1;

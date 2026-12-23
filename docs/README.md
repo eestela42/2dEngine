@@ -9,6 +9,7 @@
 | [light.md](light.md) | culling, the sun and its shadows |
 | [look.md](look.md) | the ground, the stones, the fog, the colors |
 | [gas.md](gas.md) | smoke, fire, dust, clouds |
+| [gpu.md](gpu.md) | the crowd in compute shaders: a prototype, its times, what it needs |
 | [../tests/README.md](../tests/README.md) | how to write a test |
 
 What changed in the big updates, with their commits: [../update-saves](../update-saves/README.md).
