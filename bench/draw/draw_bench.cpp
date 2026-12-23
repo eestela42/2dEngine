@@ -5,6 +5,7 @@ How long does it take to draw a crowd ? Without a window: everything goes in a t
 	./run_bench_draw --out DIR							also writes a picture of each case there
 	./run_bench_draw --out DIR --ref OTHER				and compares them with the pictures of another run
 	./run_bench_draw --view far --frames 30				only this camera, this number of frames
+	./run_bench_draw --sorted							the snapshot is in the order of the places, not random
 
 It is the real renderer, with its shaders, the ground and the 4 shadow maps of the game. Only the snapshot is made up:
 walkers in a disc around the player, always as dense, in no order. A new tick comes every 3 frames, like at 60 frames
@@ -116,6 +117,27 @@ static void	make_crowd(t_snapshot *ticks, int walkers)
 		pose.scale = random_float(0.9f, 1.1f);
 		pose.flash = random_float(0, 1) < 0.05f ? random_float(0, 1) : 0;
 		add_entity(ticks, MODEL_WALKER, &pose, velocity);
+	}
+}
+
+/* The walkers that are close to each other are side by side: by squares of 16 blocks */
+static void	sort_crowd(t_snapshot *tick)
+{
+	std::vector<std::pair<int, int>>	order;
+	const std::vector<int>				model(tick->model, tick->model + tick->count);
+	const std::vector<t_pose>			prev(tick->prev, tick->prev + tick->count), curr(tick->curr, tick->curr + tick->count);
+
+	for (int i = 0; i < tick->count; i++)
+	{
+		const glm::ivec2 square = glm::ivec2(glm::floor(prev[i].pos / 16.0f)) + 512;
+		order.push_back({square.y * 1024 + square.x, i});
+	}
+	std::sort(order.begin(), order.end());
+	for (int i = 0; i < tick->count; i++)
+	{
+		tick->model[i] = model[order[i].second];
+		tick->prev[i] = prev[order[i].second];
+		tick->curr[i] = curr[order[i].second];
 	}
 }
 
@@ -450,6 +472,7 @@ int	main(int argc, char **argv)
 	std::string			out, ref;
 	std::vector<int>	counts;
 	int					frames = 60;
+	bool				sorted = false;
 
 	for (int i = 1; i < argc; i++)
 	{
@@ -463,6 +486,8 @@ int	main(int argc, char **argv)
 			ref = argv[++i];
 		else if (!strcmp(argv[i], "--view") && more)
 			only = argv[++i];
+		else if (!strcmp(argv[i], "--sorted"))
+			sorted = true;
 		else if (!strcmp(argv[i], "--frames") && more)
 			frames = std::max(1, atoi(argv[++i]));
 		else if (atoi(argv[i]) > 0 && atoi(argv[i]) <= ECS_MAX_ENTITIES - 40)
@@ -484,6 +509,8 @@ int	main(int argc, char **argv)
 	for (int count : counts)
 	{
 		make_crowd(ticks.get(), count);
+		for (int t = 0; sorted && t < TICKS; t++)
+			sort_crowd(&ticks[t]);
 		make_ground(&scene, std::max(256.0f, std::ceil(crowd_radius(count) / 16 + 1) * 16));
 		for (const t_view &view : g_views)
 		{
