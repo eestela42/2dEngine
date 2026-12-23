@@ -1,0 +1,553 @@
+/* Who comes and who leaves: spawn, capacity, slots used again, clear, creation and end of the GPU crowd */
+#include "gpu.hpp"
+
+#include <algorithm>
+#include <map>
+#include <set>
+#include <unistd.h>
+
+#define FAR_PLAYER	glm::vec2(60.5f, 60.5f)
+
+/* Walkers that stay where they are born */
+static void	stand_still(t_ecs *ecs)
+{
+	ecs->settings.walker_speed = glm::vec2(0);
+}
+
+/*** Spawn ***/
+
+/* the slot i is the walker i of the ECS, and the bombs stay in the ECS */
+TEST(gpu_takes_the_walkers_of_the_ecs)
+{
+	t_scene scene;
+
+	scene_make(&scene, glm::vec2(0), 100);
+	scene.ecs->settings.walker_runners = 30;
+	scene.ecs->settings.walker_brutes = 30;
+	for (int i = 0; i < 200; i++)
+	{
+		if (i % 7 == 0)
+			ecs_spawn_bomb(scene.ecs, glm::vec2(-80));
+		ecs_spawn_walker(scene.ecs, glm::vec2(i % 20, i / 20) * 2.0f + 5.5f);
+	}
+	const std::vector<t_walker> before = cpu_walkers(scene.ecs);
+	scene_start(&scene);
+	const std::vector<t_walker> after = gpu_walkers(scene.crowd);
+
+	REQUIRE(after.size() == before.size());
+	for (size_t i = 0; i < before.size(); i++)
+	{
+		CHECK_EQ(after[i].slot, (int)i);
+		CHECK_EQ(after[i].pos, before[i].pos);
+		CHECK_NEAR(after[i].hp, before[i].hp, 0.001);
+		CHECK_EQ(after[i].speed, before[i].speed);
+		CHECK_EQ(after[i].radius, before[i].radius);
+	}
+	CHECK_EQ(ecs_count(scene.ecs, COMP_CHASE), 0);
+	CHECK_EQ(ecs_count(scene.ecs, COMP_BOMB), 29);
+	CHECK_EQ(gpu_crowd_alive(scene.crowd), 200);
+}
+
+/* 40 orders in one tick: only 16 are done in each tick, the others wait. Everybody in its own disc, nobody lost */
+TEST(gpu_spawn_more_batches_than_a_tick_takes)
+{
+	t_scene				scene;
+	std::map<int, int>	found;
+
+	scene_make(&scene, glm::vec2(0), 200);
+	stand_still(scene.ecs);
+	scene_start(&scene, {2000, 12, {}});
+	for (int i = 0; i < 40; i++)
+		REQUIRE(ecs_send_walkers(scene.ecs, 1 + i, glm::vec2(i % 8, i / 8) * 40.0f - 140.0f, 15));
+	for (int tick = 0; tick < 4; tick++)
+		tick_at(scene.ecs, glm::vec2(0));
+	const std::vector<t_walker> walkers = gpu_walkers(scene.crowd);
+	int outside = 0;
+	for (const t_walker &walker : walkers)
+	{
+		const glm::ivec2	disc = glm::ivec2(glm::round((walker.pos + 140.0f) / 40.0f));
+		const float			dist = glm::distance(walker.pos, glm::vec2(disc) * 40.0f - 140.0f);
+
+		found[disc.y * 8 + disc.x]++;
+		outside += dist > 15.5f || dist < 15 * std::sqrt(0.1f) - 0.5f;		// no walker in the middle, as the ECS
+	}
+	CHECK_EQ(outside, 0);
+	CHECK_EQ(walkers.size(), 40u * 41 / 2);
+	CHECK_EQ(gpu_crowd_alive(scene.crowd), 40 * 41 / 2);
+	for (int i = 0; i < 40; i++)
+		CHECK_EQ(found[i], 1 + i);
+}
+
+TEST(gpu_spawn_nobody)
+{
+	t_scene scene;
+
+	scene_make(&scene, glm::vec2(0), 50);
+	scene_start(&scene);
+	ecs_send_walkers(scene.ecs, 0, glm::vec2(0), 5);
+	ecs_send_walkers(scene.ecs, -5, glm::vec2(0), 5);
+	ecs_send_walkers(scene.ecs, 3, glm::vec2(10), 0);
+	for (int tick = 0; tick < 3; tick++)
+		tick_at(scene.ecs, glm::vec2(0));
+	CHECK_EQ(gpu_count(scene.crowd), 3);
+	CHECK_EQ(gpu_crowd_alive(scene.crowd), 3);
+}
+
+/* who finds no room is lost, and nobody else */
+TEST(gpu_spawn_until_it_is_full)
+{
+	t_scene scene;
+
+	scene_make(&scene, glm::vec2(0), 100);
+	stand_still(scene.ecs);
+	scene_start(&scene, {100, 8, {}});
+	for (int i = 0; i < 5; i++)
+		ecs_send_walkers(scene.ecs, 30, glm::vec2(-60 + i * 30, 0), 8);
+	tick_at(scene.ecs, FAR_PLAYER);
+	CHECK_EQ(gpu_count(scene.crowd), 100);
+	CHECK_EQ(gpu_crowd_alive(scene.crowd), 100);
+	/* full: these ones are lost, they do not take the place of somebody */
+	std::vector<t_walker> before = gpu_walkers(scene.crowd);
+	ecs_send_walkers(scene.ecs, 50, glm::vec2(0, 60), 8);
+	tick_at(scene.ecs, FAR_PLAYER);
+	std::vector<t_walker> after = gpu_walkers(scene.crowd);
+	REQUIRE(after.size() == 100);
+	for (int i = 0; i < 100; i++)
+		CHECK_EQ(after[i].birth, before[i].birth);
+}
+
+/*
+Hundreds of ticks where some die and some come, in 300 slots: each one is used many times.
+Everybody is counted at each tick: the orders are the only ones to give walkers, the bombs the only ones to take them.
+*/
+static void	check_slots(int delay)
+{
+	t_scene					scene;
+	t_scene_settings		settings;
+	t_dice					dices(7);
+	std::vector<int>		dead(1, 0);				// since the start, after each tick
+	std::set<uint32_t>		births;
+	int						sent = 0, wrong_count = 0, wrong_alive = 0, wrong_deaths = 0, twice = 0, wrong_place = 0;
+
+	settings.capacity = 300;
+	settings.crowd.delay = delay;
+	scene_make(&scene, glm::vec2(0), 100);
+	scene.ecs->settings.bomb_fuse = 0;
+	scene.ecs->settings.bomb_damage = 1000;
+	scene.ecs->settings.bomb_blast = {12, 0, 1};
+	scene_start(&scene, settings);
+	for (int tick = 1; tick <= 400; tick++)
+	{
+		const int room = 300 - gpu_crowd_alive(scene.crowd);		// as the engine promises: these ones find a slot
+		const int count = std::min(room, (int)dice(&dices, 0, 60));
+
+		if (count > 0)
+		{
+			ecs_send_walkers(scene.ecs, count / 2, glm::vec2(-30, 0), 20);
+			ecs_send_walkers(scene.ecs, count - count / 2, glm::vec2(30, 0), 20);
+		}
+		sent += count > 0 ? count : 0;
+		if (tick % 3 == 0)
+			ecs_send_bomb(scene.ecs, glm::vec2(dice(&dices, -40, 40), dice(&dices, -10, 10)));
+		tick_at(scene.ecs, glm::vec2(0));
+
+		const std::vector<t_walker>	walkers = gpu_walkers(scene.crowd);
+		const uint32_t				given = gpu_crowd_read<t_gpu_events>(scene.crowd, BUF_EVENTS, 1)[0].death_count;
+		std::set<uint32_t>			now;
+		for (const t_walker &walker : walkers)
+			now.insert(walker.birth);
+		births.insert(now.begin(), now.end());
+		dead.push_back(sent - (int)walkers.size());
+		twice += now.size() != walkers.size();
+		wrong_count += (int)given != dead.back();
+		wrong_alive += gpu_crowd_alive(scene.crowd) != sent - dead[std::max(0, tick - delay)];
+		wrong_deaths += snapshot_of(scene.ecs)->death_count != dead[std::max(0, tick - delay)];
+		wrong_place += count_wrong_places(walkers, &scene.land);
+	}
+	test_log("delay %d: %d came, %d died, %zu seen", delay, sent, dead.back(), births.size());
+	CHECK_GT(sent, 2000);
+	CHECK_EQ(wrong_count, 0);
+	CHECK_EQ(wrong_alive, 0);
+	CHECK_EQ(wrong_deaths, 0);
+	CHECK_EQ(twice, 0);
+	CHECK_EQ(wrong_place, 0);
+}
+
+TEST(gpu_slots_used_again_delay_1)
+{
+	check_slots(1);
+}
+
+TEST(gpu_slots_used_again_delay_2)
+{
+	check_slots(2);
+}
+
+TEST(gpu_slots_used_again_delay_3)
+{
+	check_slots(3);
+}
+
+/* out of the window, then in a chunk that is not loaded: they wait where they are, and walk when the ground is there */
+TEST(gpu_spawn_where_nothing_is_known)
+{
+	t_scene			scene;
+	const glm::vec2	place(1000.5f, -500.5f), missing(40, 40);
+
+	scene_make(&scene, glm::vec2(0), 100);
+	land_unload(&scene.land, 2, 2);
+	scene_start(&scene, {1000, 4, {}});
+	ecs_send_walkers(scene.ecs, 50, place, 10);
+	ecs_send_walkers(scene.ecs, 20, missing, 5);
+	tick_at(scene.ecs, glm::vec2(0));
+	const std::vector<t_walker> before = gpu_walkers(scene.crowd);
+	for (int tick = 0; tick < 20; tick++)
+		tick_at(scene.ecs, glm::vec2(0));
+	const std::vector<t_walker> after = gpu_walkers(scene.crowd);
+	REQUIRE(before.size() == 70 && after.size() == 70);
+	for (int i = 0; i < 70; i++)
+		CHECK_EQ(after[i].pos, before[i].pos);
+	CHECK_EQ(gpu_crowd_alive(scene.crowd), 70);
+	/* it is loaded, and the player comes */
+	scene.land.missing.assign(scene.land.missing.size(), 0);
+	scene.land.version++;
+	for (int tick = 0; tick < 200; tick++)
+		tick_at(scene.ecs, glm::vec2(0));
+	for (const t_walker &walker : gpu_walkers(scene.crowd))
+		CHECK((glm::length(walker.pos) < 45) == (walker.slot >= 50));
+	for (int tick = 0; tick < 200; tick++)
+		tick_at(scene.ecs, place);
+	for (const t_walker &walker : gpu_walkers(scene.crowd))
+		CHECK((glm::distance(walker.pos, place) < 5) == (walker.slot < 50));
+}
+
+/* a place full of stones: they go to the nearest hole */
+TEST(gpu_spawn_in_the_stones)
+{
+	t_scene scene;
+
+	scene_make(&scene, glm::vec2(0), 100);
+	for (int x = -30; x < 30; x++)
+		for (int y = -30; y < 30; y++)
+			land_set(&scene.land, x, y, x % 5 != 0 && y % 5 != 0);
+	stand_still(scene.ecs);
+	scene_start(&scene);
+	ecs_send_walkers(scene.ecs, 500, glm::vec2(0), 25);
+	for (int tick = 0; tick < 5; tick++)
+	{
+		tick_at(scene.ecs, FAR_PLAYER);
+		CHECK_EQ(count_wrong_places(gpu_walkers(scene.crowd), &scene.land), 0);
+	}
+	CHECK_EQ(gpu_count(scene.crowd), 500);
+}
+
+/*** Clear ***/
+
+static t_shot	slow_bullets(int count)
+{
+	t_shot shot = make_shot(glm::vec2(-40), glm::vec2(0, -1), 1);
+
+	shot.bullets = count;
+	shot.speed = 1;
+	return shot;
+}
+
+static void	check_clear(int delay)
+{
+	t_scene				scene;
+	t_scene_settings	settings;
+	const t_shot		shot = slow_bullets(20);
+
+	settings.capacity = 500;
+	settings.crowd.delay = delay;
+	scene_make(&scene, glm::vec2(0), 100);
+	scene_start(&scene, settings);
+	for (int round = 1; round <= 5; round++)
+	{
+		ecs_send_walkers(scene.ecs, 500, glm::vec2(0), 40);
+		ecs_send_shot(scene.ecs, &shot);
+		tick_at(scene.ecs, glm::vec2(0));
+		CHECK_EQ(gpu_count(scene.crowd), 500);
+		CHECK_EQ(gpu_bullets(scene.crowd), 20);
+		/* these ones are sent before the clear: they leave too. More than 16 orders, so some would have waited */
+		for (int i = 0; i < 30; i++)
+			ecs_send_walkers(scene.ecs, 5, glm::vec2(0), 40);
+		ecs_send_shot(scene.ecs, &shot);
+		ecs_send_bomb(scene.ecs, glm::vec2(0));
+		ecs_send_clear(scene.ecs);
+		for (int tick = 1; tick <= delay + 1; tick++)
+		{
+			tick_at(scene.ecs, glm::vec2(0));
+			CHECK_EQ(gpu_count(scene.crowd), 0);
+			CHECK_EQ(gpu_bullets(scene.crowd), 0);
+			CHECK_EQ(gpu_crowd_alive(scene.crowd), tick > delay ? 0 : 500);		// what its comment says
+		}
+		CHECK_EQ(ecs_count(scene.ecs, COMP_BOMB), 0);
+	}
+	const t_snapshot *snapshot = snapshot_of(scene.ecs);
+	CHECK_EQ(snapshot->death_count, 0);
+	CHECK_EQ(snapshot->impact_count, 0);
+	CHECK_EQ(snapshot->explosion_count, 0);
+	for (const t_gpu_pose &pose : gpu_crowd_read<t_gpu_pose>(scene.crowd, BUF_POSE, 500 + GPU_CROWD_MAX_BULLETS))
+		CHECK(pose.looks == 0);				// nobody is drawn
+}
+
+TEST(gpu_clear_delay_1)
+{
+	check_clear(1);
+}
+
+TEST(gpu_clear_delay_2)
+{
+	check_clear(2);
+}
+
+TEST(gpu_clear_delay_3)
+{
+	check_clear(3);
+}
+
+/* The ones who were dying in the tick of the clear are not deaths either */
+TEST(gpu_clear_in_the_tick_of_a_bomb)
+{
+	t_scene scene;
+
+	scene_make(&scene, glm::vec2(0), 100);
+	scene.ecs->settings.bomb_fuse = 2.5f * ECS_DT;
+	scene_start(&scene);
+	ecs_send_walkers(scene.ecs, 300, glm::vec2(0), 10);
+	ecs_send_bomb(scene.ecs, glm::vec2(0));
+	for (int tick = 0; tick < 2; tick++)
+		tick_at(scene.ecs, glm::vec2(0));
+	ecs_send_clear(scene.ecs);
+	for (int tick = 0; tick < 3; tick++)
+		tick_at(scene.ecs, glm::vec2(0));
+	CHECK_EQ(gpu_count(scene.crowd), 0);
+	CHECK_EQ(snapshot_of(scene.ecs)->death_count, 0);
+	CHECK_EQ(snapshot_of(scene.ecs)->explosion_count, 0);
+}
+
+/* The same orders on the CPU: what comes after the clear stays */
+static void	orders_after_a_clear(t_ecs *ecs)
+{
+	const t_shot shot = slow_bullets(20);
+
+	stand_still(ecs);
+	ecs_send_walkers(ecs, 100, glm::vec2(0), 20);
+	tick_at(ecs, FAR_PLAYER);
+	ecs_send_clear(ecs);
+	ecs_send_walkers(ecs, 50, glm::vec2(0), 20);
+	ecs_send_shot(ecs, &shot);
+	tick_at(ecs, FAR_PLAYER);
+}
+
+KNOWN_BUG(gpu_clear_then_spawn_in_the_same_tick, "the walkers sent after a clear, in the same tick, leave too (finish.glsl)")
+{
+	t_scene cpu, gpu;
+
+	scene_make(&cpu, glm::vec2(0), 100);
+	orders_after_a_clear(cpu.ecs);
+	scene_make(&gpu, glm::vec2(0), 100);
+	scene_start(&gpu);
+	orders_after_a_clear(gpu.ecs);
+	REQUIRE(ecs_count(cpu.ecs, COMP_CHASE) == 50);
+	CHECK_EQ(gpu_count(gpu.crowd), 50);
+}
+
+KNOWN_BUG(gpu_clear_then_shoot_in_the_same_tick, "the bullets sent after a clear, in the same tick, leave too (bullet.glsl)")
+{
+	t_scene cpu, gpu;
+
+	scene_make(&cpu, glm::vec2(0), 100);
+	orders_after_a_clear(cpu.ecs);
+	scene_make(&gpu, glm::vec2(0), 100);
+	scene_start(&gpu);
+	orders_after_a_clear(gpu.ecs);
+	REQUIRE(ecs_count(cpu.ecs, COMP_BULLET) == 20);
+	CHECK_EQ(gpu_bullets(gpu.crowd), 20);
+}
+
+/* In the next tick everything works, if there is room for the old ones and the new ones: the CPU does not know yet */
+TEST(gpu_clear_then_spawn_in_the_next_tick)
+{
+	for (int delay = 1; delay <= 3; delay++)
+	{
+		t_scene				scene;
+		t_scene_settings	settings;
+
+		settings.crowd.delay = delay;
+		scene_make(&scene, glm::vec2(0), 100);
+		scene_start(&scene, settings);
+		ecs_send_walkers(scene.ecs, 500, glm::vec2(0), 40);
+		tick_at(scene.ecs, glm::vec2(0));
+		ecs_send_clear(scene.ecs);
+		tick_at(scene.ecs, glm::vec2(0));
+		ecs_send_walkers(scene.ecs, 500, glm::vec2(0), 40);
+		tick_at(scene.ecs, glm::vec2(0));
+		CHECK_EQ(gpu_count(scene.crowd), 500);
+	}
+}
+
+KNOWN_BUG(gpu_clear_then_fill_again, "after a clear the slots are free delay ticks later: until then who is sent is lost, not late (give_batches)")
+{
+	t_scene				scene;
+	t_scene_settings	settings;
+
+	settings.capacity = 500;
+	settings.crowd.delay = 3;
+	scene_make(&scene, glm::vec2(0), 100);
+	scene_start(&scene, settings);
+	ecs_send_walkers(scene.ecs, 500, glm::vec2(0), 40);
+	tick_at(scene.ecs, glm::vec2(0));
+	ecs_send_clear(scene.ecs);
+	tick_at(scene.ecs, glm::vec2(0));
+	ecs_send_walkers(scene.ecs, 500, glm::vec2(0), 40);
+	for (int tick = 0; tick < 5; tick++)
+		tick_at(scene.ecs, glm::vec2(0));
+	CHECK_EQ(gpu_count(scene.crowd), 500);
+}
+
+/* 40 bombs at once: only 8 for each tick, so 32 are still waiting when everybody leaves */
+KNOWN_BUG(gpu_clear_forgets_the_bombs_that_wait, "the explosions over 8 still wait after a clear, and kill the walkers that come next (clear)")
+{
+	t_scene scene;
+
+	scene_make(&scene, glm::vec2(0), 100);
+	stand_still(scene.ecs);
+	scene.ecs->settings.bomb_fuse = 0;
+	scene_start(&scene);
+	for (int i = 0; i < 40; i++)
+		ecs_send_bomb(scene.ecs, glm::vec2(0));
+	tick_at(scene.ecs, FAR_PLAYER);
+	ecs_send_clear(scene.ecs);
+	tick_at(scene.ecs, FAR_PLAYER);
+	ecs_send_walkers(scene.ecs, 100, glm::vec2(0), 3);
+	for (int tick = 0; tick < 8; tick++)
+		tick_at(scene.ecs, FAR_PLAYER);
+	CHECK_EQ(gpu_count(scene.crowd), 100);
+}
+
+/*** The life of the crowd itself ***/
+
+/* Its shaders are not found: it is the only way to refuse on a good card */
+TEST(gpu_refused_the_ecs_goes_on)
+{
+	t_scene	refused, twin;
+	char	here[4096];
+	bool	same = true;
+
+	for (t_scene *scene : {&refused, &twin})
+	{
+		scene_make(scene, glm::vec2(0), 60);
+		land_stones(&scene->land, 5, glm::vec2(0), 3);
+		ecs_spawn_walkers(scene->ecs, 500, glm::vec2(0), 30);
+	}
+	REQUIRE(getcwd(here, sizeof(here)) != NULL);
+	REQUIRE(chdir("/") == 0);
+	refused.crowd = gpu_crowd_create(refused.ecs, 1000, 8, t_gpu_crowd_settings());
+	REQUIRE(chdir(here) == 0);
+	CHECK(refused.crowd == NULL);
+	CHECK(refused.ecs->driver == NULL);
+	CHECK_EQ(ecs_count(refused.ecs, COMP_CHASE), 500);
+	for (int tick = 0; tick < 60; tick++)
+		for (t_scene *scene : {&refused, &twin})
+		{
+			const t_shot shot = make_shot(glm::vec2(0), glm::vec2(std::cos(tick), std::sin(tick)), 10);
+			ecs_send_shot(scene->ecs, &shot);
+			if (tick % 20 == 0)
+				ecs_send_bomb(scene->ecs, glm::vec2(5));
+			tick_at(scene->ecs, glm::vec2(0));
+		}
+	const std::vector<t_walker> a = cpu_walkers(refused.ecs), b = cpu_walkers(twin.ecs);
+	REQUIRE(a.size() == b.size());
+	for (size_t i = 0; i < a.size(); i++)
+		same = same && a[i].pos == b[i].pos && a[i].hp == b[i].hp;
+	CHECK(same);
+	CHECK_EQ(refused.ecs->death_count, twin.ecs->death_count);
+	CHECK_GT(twin.ecs->death_count, 20);
+}
+
+/* Freed in the middle of a war, then again on the GPU */
+TEST(gpu_freed_the_ecs_goes_on)
+{
+	t_scene scene;
+
+	scene_make(&scene, glm::vec2(0), 60);
+	scene.ecs->settings.bomb_fuse = 0;
+	for (int round = 0; round < 3; round++)
+	{
+		const t_shot shot = make_shot(glm::vec2(0), glm::vec2(1, 0.2f), 10);
+
+		scene_start(&scene);
+		ecs_send_walkers(scene.ecs, 200, glm::vec2(0), 20);
+		ecs_send_shot(scene.ecs, &shot);
+		for (int tick = 0; tick < 10; tick++)
+			tick_at(scene.ecs, glm::vec2(0));
+		CHECK_GT(gpu_count(scene.crowd), 150);
+		gpu_crowd_free(scene.crowd, scene.ecs);
+		scene.crowd = NULL;
+		CHECK(scene.ecs->driver == NULL);
+
+		const int	dead = scene.ecs->death_count;
+		const int	before = ecs_count(scene.ecs, COMP_CHASE);
+		ecs_send_walkers(scene.ecs, 100, glm::vec2(20, 0), 3);
+		tick_at(scene.ecs, glm::vec2(0));
+		CHECK_EQ(ecs_count(scene.ecs, COMP_CHASE), before + 100);
+		ecs_send_bomb(scene.ecs, glm::vec2(20, 0));
+		for (int tick = 0; tick < 10; tick++)
+			tick_at(scene.ecs, glm::vec2(0));
+		CHECK_GT(scene.ecs->death_count, dead + 50);
+		CHECK_EQ(ecs_count(scene.ecs, COMP_CHASE), before + 100 - (scene.ecs->death_count - dead));
+		ecs_send_clear(scene.ecs);
+		tick_at(scene.ecs, glm::vec2(0));
+	}
+}
+
+/* More walkers in the ECS than slots: the first ones are kept, and it still works */
+TEST(gpu_less_slots_than_walkers)
+{
+	t_scene scene;
+
+	scene_make(&scene, glm::vec2(0), 60);
+	ecs_spawn_walkers(scene.ecs, 150, glm::vec2(0), 20);
+	scene_start(&scene, {100, 8, {}});
+	for (int tick = 0; tick < 5; tick++)
+	{
+		ecs_send_walkers(scene.ecs, 10, glm::vec2(0), 20);
+		tick_at(scene.ecs, glm::vec2(0));
+	}
+	CHECK_EQ(gpu_count(scene.crowd), 100);
+	CHECK_EQ(gpu_crowd_alive(scene.crowd), 100);
+}
+
+/* The first pose is where they were in the ECS, else the first images show them coming from 0 0 */
+KNOWN_BUG(gpu_first_poses, "the last pose of the walkers taken from the ECS is empty in the first tick (make_buffers)")
+{
+	t_scene scene;
+
+	scene_make(&scene, glm::vec2(0), 60);
+	ecs_spawn_walkers(scene.ecs, 100, glm::vec2(20), 10);
+	scene_start(&scene);
+	tick_at(scene.ecs, glm::vec2(0));
+	const auto	last = gpu_crowd_read<t_gpu_pose>(scene.crowd, BUF_POSE_LAST, 100);
+	const auto	now = gpu_crowd_read<t_gpu_pose>(scene.crowd, BUF_POSE, 100);
+	int			wrong = 0;
+	for (int i = 0; i < 100; i++)
+		wrong += glm::distance(last[i].pos, now[i].pos) > 1;
+	CHECK_EQ(wrong, 0);
+}
+
+/* ecs_set_driver takes them out of the ECS: "the driver must have copied them" (ECS.hpp) */
+KNOWN_BUG(gpu_takes_the_bullets_of_the_ecs, "the bullets that fly when the crowd goes to the GPU are lost (gpu_crowd_create)")
+{
+	t_scene			scene;
+	const t_shot	shot = slow_bullets(20);
+
+	scene_make(&scene, glm::vec2(0), 60);
+	ecs_send_shot(scene.ecs, &shot);
+	tick_at(scene.ecs, glm::vec2(0));
+	REQUIRE(ecs_count(scene.ecs, COMP_BULLET) == 20);
+	scene_start(&scene);
+	tick_at(scene.ecs, glm::vec2(0));
+	CHECK_EQ(ecs_count(scene.ecs, COMP_BULLET) + gpu_bullets(scene.crowd), 20);
+}

@@ -29,6 +29,7 @@ typedef struct s_test_entry
 	std::string	file;
 	int			line;
 	t_test		function;
+	const char	*bug;			// KNOWN_BUG, else NULL
 }	t_test_entry;
 
 static std::vector<t_test_entry>	&registry()
@@ -37,10 +38,12 @@ static std::vector<t_test_entry>	&registry()
 	return tests;
 }
 
-TestRegister::TestRegister(const char *name, const char *file, int line, t_test test)
+TestRegister::TestRegister(const char *name, const char *file, int line, t_test test, const char *bug)
 {
-	registry().push_back({name, file, line, test});
+	registry().push_back({name, file, line, test, bug});
 }
+
+bool	(*g_test_setup)(void) = NULL;
 
 /* what the running test wrote */
 static std::vector<std::string>	g_failures;
@@ -142,11 +145,17 @@ int	main(int ac, char **av)
 		return 1;
 	}
 
+	if (g_test_setup && !g_test_setup())
+	{
+		printf("SKIPPED: nothing was tested\n");
+		return 0;
+	}
+
 	std::error_code err;
 	std::filesystem::create_directories(TEST_REPORT_DIR, err);
 	std::ofstream report(TEST_REPORT);
 
-	std::vector<std::string>	failed;
+	std::vector<std::string>	failed, bugs;
 	const auto					all_start = std::chrono::steady_clock::now();
 
 	for (const t_test_entry &test : tests)
@@ -177,10 +186,13 @@ int	main(int ac, char **av)
 		std::cout.rdbuf(terminal);
 
 		const double	seconds = std::chrono::duration<double>(std::chrono::steady_clock::now() - start).count();
+		const bool		known = test.bug && !g_failures.empty();
+		if (test.bug && !known)
+			g_failures.push_back("the bug is not there any more, make it a TEST: " + std::string(test.bug));
 		const bool		ok = g_failures.empty();
 		char			line[256];
 
-		snprintf(line, sizeof(line), "  %-4s  %-45s %6.2f s", ok ? "ok" : "FAIL", test.name.c_str(), seconds);
+		snprintf(line, sizeof(line), "  %-4s  %-45s %6.2f s", ok ? "ok" : known ? "BUG" : "FAIL", test.name.c_str(), seconds);
 		say(report, true, line);
 		for (const std::string &failure : g_failures)
 			say(report, true, "        " + failure);
@@ -189,7 +201,9 @@ int	main(int ac, char **av)
 		std::istringstream engine_lines(engine.str());
 		for (std::string engine_line; std::getline(engine_lines, engine_line); )
 			say(report, verbose, "        [engine] " + engine_line);
-		if (!ok)
+		if (known)
+			bugs.push_back(test.name + ": " + test.bug);
+		else if (!ok)
 			failed.push_back(test.name);
 		fflush(stdout);
 	}
@@ -197,8 +211,10 @@ int	main(int ac, char **av)
 	const double seconds = std::chrono::duration<double>(std::chrono::steady_clock::now() - all_start).count();
 	char line[256];
 	snprintf(line, sizeof(line), "\n%zu tests, %zu passed, %zu failed, %.1f s   (report: " TEST_REPORT ")",
-		tests.size(), tests.size() - failed.size(), failed.size(), seconds);
+		tests.size(), tests.size() - failed.size() - bugs.size(), failed.size(), seconds);
 	say(report, true, line);
+	for (const std::string &bug : bugs)
+		say(report, true, "  known bug: " + bug);
 	for (const std::string &name : failed)
 		say(report, true, "  failed: " + name);
 	return failed.empty() ? 0 : 1;

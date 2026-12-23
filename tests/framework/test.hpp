@@ -36,8 +36,14 @@ typedef void	(*t_test)(void);
 /* a TEST(...) registers itself, nothing else to do */
 struct TestRegister
 {
-	TestRegister(const char *name, const char *file, int line, t_test test);
+	TestRegister(const char *name, const char *file, int line, t_test test, const char *bug = NULL);
 };
+
+/*
+What must be ready before the first test, for a program that has its own (tests/gpu/). NULL: nothing.
+false: these tests cannot run on this machine. It says why, and nothing is run.
+*/
+extern bool	(*g_test_setup)(void);
 
 /* thrown by REQUIRE to stop the test */
 struct TestStop {};
@@ -55,6 +61,17 @@ std::ostream	&operator<<(std::ostream &out, const glm::vec2 &v);
 #define TEST(name) \
 	static void test_##name(void); \
 	static TestRegister test_register_##name(#name, __FILE__, __LINE__, test_##name); \
+	static void test_##name(void)
+
+/*
+A test that fails because of a bug that is known. It is said at each run, but the run is still good.
+When it passes the run fails: the bug is fixed, so it must become a TEST.
+
+	KNOWN_BUG(name, "what is wrong")
+*/
+#define KNOWN_BUG(name, bug) \
+	static void test_##name(void); \
+	static TestRegister test_register_##name(#name, __FILE__, __LINE__, test_##name, bug); \
 	static void test_##name(void)
 
 #define CHECK(condition) \
