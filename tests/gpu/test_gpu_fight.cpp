@@ -683,3 +683,27 @@ TEST(gpu_puddles_as_the_cpu)
 	CHECK_GT(before, 20u);
 	CHECK_EQ(wrong, 0);
 }
+
+/* More walkers on the way than what a bullet finds at once: it must go through all of them, once */
+TEST(gpu_bullets_through_a_long_line)
+{
+	t_scene	scene;
+	t_shot	shot = make_shot(glm::vec2(0.5f), glm::vec2(1, 0), 1);
+
+	scene_make(&scene, glm::vec2(0), 60);
+	scene.ecs->settings.walker_health = 100;
+	scene.ecs->settings.walker_speed = glm::vec2(0);
+	scene_start(&scene);
+	for (int i = 0; i < 40; i++)
+		ecs_send_walkers(scene.ecs, 1, glm::vec2(2.5f + i * 0.9f, 0.5f), 0);
+	for (int tick = 0; tick < 4; tick++)			// 16 orders in a tick
+		tick_at(scene.ecs, FAR_PLAYER);
+	shot.pierce = {10000, 10000, 100};
+	ecs_send_shot(scene.ecs, &shot);
+	tick_at(scene.ecs, FAR_PLAYER);
+	tick_at(scene.ecs, FAR_PLAYER);
+	int hit = 0;
+	for (const t_walker &walker : gpu_walkers(scene.crowd))
+		hit += std::abs(walker.hp - 99) < 0.01f;
+	CHECK_EQ(hit, 40);
+}

@@ -15,6 +15,7 @@
 #define SUM_EACH	64			// numbers for one invocation of grid_sum.glsl
 #define HP_UNIT		1024
 #define HP_MOST		1000000000	// two of them are still an int
+#define FOUND_SIZE	144			// bytes of Found in bullet.glsl
 #define SPIT_FLOATS	6			// Spit in spit.glsl. All at 0: its place is free
 #define NOBODY		(-2147483647)
 #define SUM_LOWER	9			// its bindings: the ones of the cells and of the bodies
@@ -153,6 +154,7 @@ static void	load_shaders(t_gpu_crowd *crowd)
 		{&crowd->leave, "leave_grid.glsl", ""},
 		{&crowd->leave_sort, "leave_grid.glsl", "#define NO_BLAST\n"},
 		{&crowd->bullet, "bullet.glsl", tiles + events + in_order},
+		{&crowd->bullet_find, "bullet.glsl", tiles + events + "#define FIND\n"},
 		{&crowd->finish, "finish.glsl", events},
 		{&crowd->spit_fly, "spit.glsl", tiles + events + "#define FLY\n"},
 		{&crowd->spit_start, "spit.glsl", tiles + events},
@@ -204,8 +206,10 @@ static void	make_buffers(t_gpu_crowd *crowd, const t_ecs *ecs)
 	crowd->buffers[BUF_TILES] = make_buffer(chunks * (sizeof(t_tile_rows) + sizeof(uint32_t)), NULL);
 	crowd->buffers[BUF_FLOW] = make_buffer((FAR_FIRST + FLOW_SIDE(FLOW_FAR_RADIUS) * FLOW_SIDE(FLOW_FAR_RADIUS)) * sizeof(uint32_t), NULL);
 	crowd->buffers[BUF_CELLS] = make_buffer(crowd->cells * sizeof(uint32_t), NULL);
-	crowd->buffers[BUF_BODIES] = make_buffer(room * sizeof(t_gpu_body), NULL);
-	crowd->buffers[BUF_BODIES_OUT] = make_buffer(room * sizeof(t_gpu_body), NULL);
+	/* these two are swapped all the time, and the one that is free also keeps what the bullets found */
+	const size_t bodies_size = std::max(room * sizeof(t_gpu_body), (size_t)GPU_CROWD_MAX_BULLETS * FOUND_SIZE);
+	crowd->buffers[BUF_BODIES] = make_buffer(bodies_size, NULL);
+	crowd->buffers[BUF_BODIES_OUT] = make_buffer(bodies_size, NULL);
 	crowd->buffers[BUF_BODY_VELOCITY] = make_buffer(room * sizeof(glm::vec2), NULL);
 	crowd->buffers[BUF_BULLETS] = make_buffer(sizeof(t_gpu_bullet) * bullets.size(), bullets.data());
 	crowd->buffers[BUF_EVENTS] = make_buffer(sizeof(t_gpu_events), NULL);
@@ -222,7 +226,7 @@ static void	make_buffers(t_gpu_crowd *crowd, const t_ecs *ecs)
 static void	free_buffers(t_gpu_crowd *crowd)
 {
 	const GLuint programs[] = {crowd->walk, crowd->clear, crowd->count, crowd->sum_up, crowd->sum_top, crowd->sum_down,
-		crowd->scatter, crowd->push, crowd->push_fire, crowd->spit_fly, crowd->spit_start, crowd->leave, crowd->leave_sort, crowd->bullet, crowd->finish, crowd->spawn, crowd->empty};
+		crowd->scatter, crowd->push, crowd->push_fire, crowd->spit_fly, crowd->spit_start, crowd->leave, crowd->leave_sort, crowd->bullet, crowd->bullet_find, crowd->finish, crowd->spawn, crowd->empty};
 
 	glFinish();
 	for (GLuint program : programs)
@@ -684,7 +688,10 @@ static void	run_bullets(t_gpu_crowd *crowd)
 {
 	sort_in_cells(crowd);
 	if (crowd->settings.bullets_in_order)
+	{
+		run(crowd->bullet_find, GPU_CROWD_MAX_BULLETS, 16);
 		run(crowd->bullet, 1, 1);
+	}
 	else
 		run(crowd->bullet, GPU_CROWD_MAX_BULLETS, 16);
 }

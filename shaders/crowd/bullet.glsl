@@ -2,6 +2,8 @@
 sys_bullet. A bullet only looks at the cells it crosses.
 IN_ORDER: one invocation does all the bullets, one after the other as the CPU. A walker killed by a bullet is not there
 for the next one, so the result is always the same. Without it they all fly at once, and who hits first is luck.
+FIND: before IN_ORDER, all the bullets at once: who is on the way of each, the closest first. This is nearly all the work, and
+it does not depend on the order.
 */
 #ifdef IN_ORDER
 layout (local_size_x = 1) in;
@@ -36,6 +38,20 @@ layout (std430, binding = 9) readonly buffer Cells { uint cells[]; };
 layout (std430, binding = 10) readonly buffer Bodies { Body bodies[]; };
 layout (std430, binding = 13) buffer Bullets { Bullet bullets[]; };
 
+#define FOUND_MOST		16			// for one bullet. If it needs more, it looks for the next ones itself
+
+struct Found
+{
+	float	end;					// where a wall stops it
+	uint	count;
+	uint	more;					// 1: there were others, further
+	uint	unused;
+	uvec2	list[FOUND_MOST];		// how far (the bits of a float), id
+};
+
+/* In the memory of the bodies: nobody uses the second array of them after the pushes */
+layout (std430, binding = 11) buffer Founds { Found founds[]; };
+
 float	pierce_chance(uint b, int hit)
 {
 	if (hit <= bullets[b].pierce_sure)
@@ -52,6 +68,19 @@ bool	was_hit(uint b, uint birth)
 		if (bullets[b].hits[i] == birth)
 			return true;
 	return false;
+}
+
+/* How far on the line the bullet touches it. -1: never */
+float	way_to(Body body, vec2 from, vec2 dir)
+{
+	const vec2	to = body.pos - from;
+	const float	along = dot(to, dir);
+	const float	side = to.x * dir.y - to.y * dir.x;
+	const float	radius = body.radius + BULLET_RADIUS;
+
+	if (along < -radius || abs(side) >= radius || (along < 0.0 && length(to) >= radius))
+		return -1.0;
+	return max(0.0, along - sqrt(radius * radius - side * side));
 }
 
 /*
@@ -72,18 +101,11 @@ int		first_target(uint b, vec2 from, vec2 dir, float after, int after_id, inout 
 		for (uint j = cells[x * cells_side + low.y]; j < last; j++)
 		{
 			const Body	body = bodies[j];
-			const vec2	to = body.pos - from;
-			const float	along = dot(to, dir);
-			const float	side = to.x * dir.y - to.y * dir.x;
-			const float	radius = body.radius + BULLET_RADIUS;
-
-			if (along < -radius || abs(side) >= radius)
-				continue;
 			const uint	id = body_id(body);
-			const float entry = max(0.0, along - sqrt(radius * radius - side * side));
+			const float	entry = way_to(body, from, dir);
 			/* same distance: the smallest id, not the first one in the cell */
-			if (entry < after || (entry == after && int(id) <= after_id) || entry > dist || (entry == dist && (target < 0 || int(id) > target))
-				|| (along < 0.0 && length(to) >= radius) || health[id].hp <= 0 || was_hit(b, health[id].birth))
+			if (entry < 0.0 || entry < after || (entry == after && int(id) <= after_id) || entry > dist || (entry == dist && (target < 0 || int(id) > target))
+				|| health[id].hp <= 0 || was_hit(b, health[id].birth))
 				continue;
 			dist = entry;
 			target = int(id);
@@ -91,6 +113,67 @@ int		first_target(uint b, vec2 from, vec2 dir, float after, int after_id, inout 
 	}
 	return target;
 }
+
+#ifdef FIND
+bool	is_before(uvec2 a, uvec2 b)
+{
+	const float	at = uintBitsToFloat(a.x), other = uintBitsToFloat(b.x);
+
+	return at < other || (at == other && a.y < b.y);
+}
+
+/* The same tests as first_target, and it keeps the FOUND_MOST first ones, in order */
+void	find_all(uint b)
+{
+	const float	range = bullets[b].range;
+	uvec2		list[FOUND_MOST];
+	uint		count = 0u, more = 0u;
+
+	if (range <= 0.0)
+		return;
+	const float	speed = length(bullets[b].v);
+	const vec2	dir = bullets[b].v / speed;
+	const vec2	from = bullets[b].pos;
+	const float	dist = tiles_ray(from, dir, min(speed * DT, range));
+	const float	around = WALL_RADIUS * float(reach) + BULLET_RADIUS + 0.01;
+	const vec2	end = from + dir * dist;
+	const ivec2	low = clamp(ivec2(floor(min(from, end) - around)) - land_corner, ivec2(0), ivec2(cells_side - 1));
+	const ivec2	high = clamp(ivec2(floor(max(from, end) + around)) - land_corner, ivec2(0), ivec2(cells_side - 1));
+
+	for (int x = low.x; x <= high.x; x++)
+	{
+		const uint last = cells[x * cells_side + high.y + 1];
+		for (uint j = cells[x * cells_side + low.y]; j < last; j++)
+		{
+			const Body	body = bodies[j];
+			const float	entry = way_to(body, from, dir);
+
+			if (entry < 0.0 || entry > dist)
+				continue;
+			const uint	id = body_id(body);
+			uvec2		one = uvec2(floatBitsToUint(entry), id);
+			if (health[id].hp <= 0 || was_hit(b, health[id].birth))
+				continue;
+			if (count == FOUND_MOST)
+			{
+				more = 1u;
+				if (!is_before(one, list[count - 1u]))
+					continue;
+				count--;
+			}
+			uint i = count++;
+			for (; i > 0u && is_before(one, list[i - 1u]); i--)
+				list[i] = list[i - 1u];
+			list[i] = one;
+		}
+	}
+	founds[b].end = dist;
+	founds[b].count = count;
+	founds[b].more = more;
+	for (uint i = 0u; i < count; i++)
+		founds[b].list[i] = list[i];
+}
+#endif
 
 void	add_impact(vec2 pos, uint wall)
 {
@@ -130,7 +213,12 @@ void	fly(uint b)
 	const vec2	dir = bullets[b].v / speed;
 	const vec2	from = bullets[b].pos;
 	const float	way = min(speed * DT, range);
+#ifdef IN_ORDER
+	float		end = founds[b].end;
+	uint		next = 0u;
+#else
 	float		end = tiles_ray(from, dir, way);
+#endif
 	const bool	wall = end < way;
 	float		last = 0.0;
 	int			last_id = -1;
@@ -139,8 +227,23 @@ void	fly(uint b)
 	while (!stopped)
 	{
 		float		dist = end;
-		const int	target = first_target(b, from, dir, last, last_id, dist);
+		int			target = -1;
 
+#ifdef IN_ORDER
+		if (next < founds[b].count)
+		{
+			const uvec2 one = founds[b].list[next++];
+
+			dist = uintBitsToFloat(one.x);
+			target = int(one.y);
+			last = dist;
+			last_id = target;
+			if (health[target].hp <= 0)		// a bullet before this one killed it
+				continue;
+		}
+		else if (founds[b].more != 0u)
+#endif
+			target = first_target(b, from, dir, last, last_id, dist);
 		if (target < 0)
 			break;
 		if (!hit_target(b, uint(target), from + dir * dist, dir))
@@ -178,7 +281,10 @@ void	tick_bullet(uint b)
 
 void main()
 {
-#ifdef IN_ORDER
+#ifdef FIND
+	if (gl_GlobalInvocationID.x < bullet_slots)
+		find_all(gl_GlobalInvocationID.x);
+#elif defined(IN_ORDER)
 	for (uint b = 0u; b < bullet_slots; b++)
 		tick_bullet(b);
 #else

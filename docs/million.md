@@ -143,6 +143,10 @@ places. In the window with bombs and a dense crowd of a million, all in view: 11
 just under the 10 ms of the goal most of the time, not always: the pushes (4.3 ms) and the bullets (2 to 8 ms) are what is left to make faster.
 Looking only at the cells along the way of a bullet was tried: the same results, no gain, so it is not there.
 
+Then all the bullets look for who is on their way at the same time (`FIND` in `bullet.glsl`), and only what they do to them is still one bullet
+after the other. The results are the same to the last bit, and in this dense crowd the tick goes from 7.8 to 6.7 ms, the worst one from
+14 to 8.9 ms: **every tick is under 10 ms**. What is left is the pushes: 4.3 ms, 2.4 without the giants.
+
 The giants: 0.9 block of radius, 40 times the health of a walker, 6.6 times its weight and its blows.
 - The grid only looked one block around. As soon as there was a giant, everybody looks 2 blocks around (`reach`): 25 cells and not 9.
   The pushes go from 1.1 to 1.7 ms for a million, and nothing changes without giants. Another grid only for them would

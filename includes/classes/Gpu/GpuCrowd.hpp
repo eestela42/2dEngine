@@ -238,7 +238,7 @@ typedef struct s_gpu_crowd
 	GLuint				uniforms;
 	int					tops;				// size of the last level of grid_sum.glsl
 	GLuint				sums[2];			// the levels above the cells
-	GLuint				walk, clear, count, sum_up, sum_top, sum_down, scatter, push, push_fire, spit_fly, spit_start, leave, leave_sort, bullet, finish, spawn, empty;
+	GLuint				walk, clear, count, sum_up, sum_top, sum_down, scatter, push, push_fire, spit_fly, spit_start, leave, leave_sort, bullet, bullet_find, finish, spawn, empty;
 	int					next_bullet;
 	int					bullets_end;		// the last tick with something to do for them
 	bool				clearing;			// everybody leaves in the next tick
