@@ -15,6 +15,7 @@
 class AChunk;
 struct s_ecs;
 struct s_snapshot;
+struct s_ecs_settings;
 class Window; /* only a pointer here: the headless build has no Window */
 
 /*
@@ -56,7 +57,7 @@ public:
 	void SetupECS(s_ecs *ecs);
 
 	/* each frame: the blows of the walkers. Without health it starts again from player.start */
-	void FollowECS(const s_snapshot *snapshot, float walkerDamage, float dt);
+	void FollowECS(const s_snapshot *snapshot, const s_ecs_settings &walkers, float dt);
 	float GetHealth() const;
 	float GetMaxHealth() const;
 	int GetDeaths() const;
@@ -87,6 +88,7 @@ private:
 	float health;
 	float unhurtTime = 0.0f;	// seconds since the last blow
 	unsigned int blowsSeen = 0;	// see FollowECS
+	unsigned int spitHitsSeen = 0;
 	int deaths = 0;
 	t_guns guns;
 	bool hasAim = false;		// there is something to aim at: aimTarget

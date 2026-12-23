@@ -71,9 +71,14 @@ layout (std140, binding = 0) uniform Tick
 	int		burn_damage;			// in a tick, HP_UNIT
 
 	float	burn_chance;			// to catch it from who burns, in a tick
-	int		unused0;
-	int		unused1;
-	int		unused2;
+	int		spitters;				// %
+	int		spit_period;			// ticks
+	int		ecs_tick;				// of the ECS: the same walkers spit in the same ticks
+
+	float	spit_range;
+	int		first_spit;				// of their poses
+	int		max_spits;
+	int		unused;
 
 	Blast	blasts[MAX_BLASTS];
 	Batch	batches[MAX_BATCHES];
@@ -221,6 +226,27 @@ bvec2	move_box(inout vec2 pos, vec2 delta, float radius)
 	}
 	return hit;
 }
+/* How far a line goes before a wall */
+float	tiles_ray(vec2 from, vec2 dir, float dist)
+{
+	ivec2		tile = ivec2(floor(from)) - land_corner;
+	const ivec2	way = ivec2(dir.x < 0.0 ? -1 : 1, dir.y < 0.0 ? -1 : 1);
+	const vec2	size = 1.0 / max(abs(dir), vec2(1e-9));
+	vec2		next = (vec2(tile + land_corner) + vec2(greaterThan(dir, vec2(0))) - from) * size * vec2(way);
+	float		gone = 0.0;
+
+	while (gone < dist)
+	{
+		uint found = 0u;
+		if ((tile_row(tile.x, tile.y >> 4, found) >> (tile.y & 15) & 1u) != 0u || found != 0u)
+			return gone;
+		const int axis = next.x < next.y ? 0 : 1;
+		gone = next[axis];
+		next[axis] += size[axis];
+		tile[axis] += way[axis];
+	}
+	return dist;
+}
 #endif
 
 /*** The walkers ***/
@@ -344,6 +370,8 @@ layout (std430, binding = 14) buffer Events
 	uint	impact_count;
 	uint	free_count;				// slots given back: the end of their queue
 	uint	blows;					// that the player received, BLOW_UNIT for a walker
+	uint	spit_hits;				// the same, one for each
+	uint	unused_event[3];
 	Death	deaths[MAX_DEATHS];
 	Impact	impacts[MAX_IMPACTS];
 };

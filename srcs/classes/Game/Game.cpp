@@ -416,7 +416,7 @@ void Game::updateRagdolls()
 	float blend;
 
 	const t_snapshot *snapshot = readEntities(&blend);
-	player->FollowECS(snapshot, params.ecs.walker_damage, frameTime);
+	player->FollowECS(snapshot, params.ecs, frameTime);
 	ragdolls_follow_ecs(ragdolls, snapshot);
 	ragdolls_update(ragdolls, frameTime);
 }
@@ -604,6 +604,8 @@ void Game::tickEntities()
 	const int		room = gpuCrowd->tick.capacity;
 	crowd_renderer_use(&entityRenderer->crowd, MODEL_WALKER, before, now, 0, gpuCrowd->tick.count);
 	crowd_renderer_use(&entityRenderer->crowd, MODEL_BULLET, before, now, room, GPU_CROWD_MAX_BULLETS);
+	crowd_renderer_use(&entityRenderer->crowd, MODEL_SPIT, before, now, room + GPU_CROWD_MAX_BULLETS,
+		gpuCrowd->spits_on ? GPU_CROWD_MAX_SPITS : 0);
 	if (params.run_seconds <= 0)
 		return;
 	float gpu = 0;
@@ -900,7 +902,7 @@ void Game::drawGunUI()
 	const std::string text = guns.reload > 0 ? "Reloading"
 		: std::to_string(guns.ammo[guns.current]) + " / " + std::to_string(gun.magazine);
 	ImGui::ProgressBar(full, ImVec2(260, 0), text.c_str());
-	if (params.ecs.walker_damage > 0)
+	if (params.ecs.walker_damage > 0 || params.ecs.spitters > 0)
 	{
 		ImGui::PushStyleColor(ImGuiCol_PlotHistogram, ImVec4(0.6f, 0.08f, 0.05f, 1));
 		ImGui::ProgressBar(player->GetHealth() / player->GetMaxHealth(), ImVec2(260, 0), "Health");
@@ -1025,6 +1027,7 @@ void Game::manageUI()
 
 		bool changed = ImGui::Combo("Chase", &params.ecs.chase, "straight\0flow field\0");
 		changed |= ImGui::SliderInt("Flow radius", &params.ecs.flow_radius, FLOW_MIN_RADIUS, FLOW_MAX_RADIUS);
+		changed |= ImGui::SliderInt("Spitters, %", &params.ecs.spitters, 0, 100, "%d");
 		changed |= ImGui::SliderFloat("Fire, seconds", &params.ecs.burn_time, 0, 20);
 		changed |= ImGui::SliderFloat("Fire, spread", &params.ecs.burn_spread, 0, 20);
 		changed |= ImGui::SliderInt("Far flow radius", &params.ecs.flow_far, 0, FLOW_FAR_RADIUS);

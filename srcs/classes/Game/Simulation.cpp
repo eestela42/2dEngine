@@ -68,7 +68,7 @@ void	Simulation::frame(const Input &input)
 	if (!_ecsThread.joinable() && _frame % framesPerTick == 0)
 		ecs_tick(_ecs);
 	float blend;
-	_player.FollowECS(ecs_read_snapshot(_ecs, &blend), _params.ecs.walker_damage, frameInput.dt);
+	_player.FollowECS(ecs_read_snapshot(_ecs, &blend), _params.ecs, frameInput.dt);
 	if (!_collectMeshes)
 		dropMeshes();
 }

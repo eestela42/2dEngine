@@ -110,6 +110,16 @@ A million walkers, `make bench-gpu ARGS="1000000"`, RTX 4070 SUPER. 100 ticks pe
 | **attacks** (`walkers.damage`, `player.health`) | 2.6 ms, 383 to 390 ticks/s | an animation started by a distance, one number back to the CPU |
 | **far flow field** (`walkers.flow_far`, 512 blocks) | 2.5 ms, 394 ticks/s | a big job on another thread, 4 MB sent to the GPU |
 | **fire** (`walkers.burn_time`, `burn_damage`, `burn_spread`) | 2.7 to 3.3 ms, 302 to 369 ticks/s, 622,000 burning (2.9 to 3.1 ms without fire, the same minute: the machine was busy) | a state that goes from one neighbour to another, `ARGS="--fire 1000000"` |
+| **spitters** (`walkers.spitters`, `spit_damage`, `spit_range`, `spit_every`) | 2.4 to 3.3 ms, 307 to 416 ticks/s (busy machine), 28,000 to 61,000 spits in the air. Its own pass: 0.05 ms | the walkers create entities on the GPU, `ARGS="--spit 1000000"` |
+
+The spitters: a part of the walkers spit where the player is. A block stops it, and the player can walk away.
+- Who spits in this tick only depends on the slot and on the tick: no state in the walker, nothing to remember.
+- A new spit takes the next place of a ring of 65,536, whoever comes first. The order is luck, but nothing depends on it:
+  only the sum of the hits goes back to the CPU.
+- A spit is lost when 65,536 others start while it flies: then two runs are not exactly the same any more. It takes a range of
+  more than 60 blocks with 200,000 spitters around the player and no stone.
+- `check` with 1,000 walkers: 621 hits on the CPU, 620 on the GPU. One of them saw the player just along the corner of a block,
+  and the last digit of a float decides.
 
 The fire: a bomb starts it, a walker that burns gives it to who touches it, loses health, and glows.
 - The first pass of the pushes already looks at who touches who: the fire is one more test there, not one more search.

@@ -39,11 +39,13 @@ void Player::SetupECS(t_ecs *ecs)
 
 #define HEAL_WAIT	3		// seconds
 
-void Player::FollowECS(const t_snapshot *snapshot, float walkerDamage, float dt)
+void Player::FollowECS(const t_snapshot *snapshot, const t_ecs_settings &walkers, float dt)
 {
-	const float damage = (float)(snapshot->blows - blowsSeen) / BLOW_UNIT * walkerDamage;
+	const float damage = (float)(snapshot->blows - blowsSeen) / BLOW_UNIT * walkers.walker_damage
+		+ (float)(snapshot->spit_hits - spitHitsSeen) * walkers.spit_damage;
 
 	blowsSeen = snapshot->blows;
+	spitHitsSeen = snapshot->spit_hits;
 	unhurtTime = damage > 0 ? 0 : unhurtTime + dt;
 	health -= damage;
 	if (unhurtTime > HEAL_WAIT)

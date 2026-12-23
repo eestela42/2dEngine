@@ -56,6 +56,7 @@ enum e_component
 	COMP_NEW		= 1 << 8,	// set by ecs_spawn, until sys_unstick has seen it
 	COMP_RENDER		= 1 << 9,
 	COMP_BULLET		= 1 << 11,
+	COMP_SPIT		= 1 << 12,	// flies to the player, uses v and range of t_bullet
 	COMP_DEAD		= 1 << 10	// set by ecs_kill, removed at the end of the tick
 };
 
@@ -64,6 +65,7 @@ enum e_model
 	MODEL_WALKER,
 	MODEL_BOMB,
 	MODEL_BULLET,
+	MODEL_SPIT,
 	MODEL_COUNT
 };
 
@@ -140,7 +142,7 @@ typedef struct s_bullet
 {
 	glm::vec2	v;			// blocks per second. No COMP_VELOCITY : nothing pushes or slows a bullet
 	float		range;		// blocks left
-	float		damage;
+	float		damage;		// of a spit: the length of its way
 	t_pierce_odds	pierce;	// its chance to go through each entity
 	int			hit_count;
 	uint32_t	hits[BULLET_HITS];	// the birth of the last entities it hit : one is hurt once, even over several ticks
@@ -206,6 +208,11 @@ typedef struct s_ecs_settings
 	float		burn_time = 0;						// seconds, 0: nobody burns
 	float		burn_damage = 0.5f;					// per second
 	float		burn_spread = 2;					// how many times per second it is given to somebody who stays close
+	/* some of them spit from far, where the player is: it can walk away, or hide behind a block */
+	int			spitters = 0;						// %
+	float		spit_damage = 5;
+	float		spit_range = 20;					// blocks
+	float		spit_every = 3;						// seconds
 	int			threads = 0;						// that share a tick. 0: as many as the CPU has. Changes nothing else
 }	t_ecs_settings;
 
@@ -215,6 +222,29 @@ typedef struct s_ecs_settings
 inline float	burn_light(int tick, int id)
 {
 	return 0.45f + 0.2f * sinf((tick + id % 64) * 1.9f);
+}
+
+#define SPIT_SPEED		12.0f		// blocks per second
+#define SPIT_RADIUS		0.15f
+#define SPIT_CLOSE		2.0f		// blocks: closer than this it uses its arms
+
+inline int		spit_period(const t_ecs_settings *settings)
+{
+	return glm::max(1, (int)(settings->spit_every * ECS_TICK_RATE + 0.5f));
+}
+
+/* Is it a spitter, and is it its turn ? They do not all spit in the same tick */
+inline bool		spits_now(const t_ecs_settings *settings, uint32_t tick, uint32_t id)
+{
+	return (int)(id * 37 % 100) < settings->spitters && (tick + id + id / 100) % spit_period(settings) == 0;
+}
+
+/* It goes up, then falls on the ground. left: of its way */
+inline float	spit_height(float left, float way)
+{
+	const float done = 1 - left / way;
+
+	return 1.3f * (1 - done) + 4 * done * (1 - done) * glm::min(1.5f, way * 0.08f);
 }
 
 inline int		burn_ticks(const t_ecs_settings *settings)
@@ -289,6 +319,7 @@ typedef struct s_snapshot
 	int										impact_count;		// the same
 	t_impact								impacts[ECS_MAX_IMPACTS];
 	uint32_t								blows;				// that the player received, in BLOW_UNIT
+	uint32_t								spit_hits;
 	int										death_count;
 	t_death									deaths[ECS_MAX_DEATHS];
 }	t_snapshot;
@@ -381,6 +412,7 @@ typedef struct s_ecs
 	int			impact_count;
 	t_impact	impacts[ECS_MAX_IMPACTS];
 	uint32_t	blows;							// that the player received since the start, in BLOW_UNIT
+	uint32_t	spit_hits;						// the same, one for each
 	int			death_count;
 	t_death		deaths[ECS_MAX_DEATHS];
 	float		system_us[ECS_MAX_SYSTEMS + 1];		// how long each one took in the last tick, then the snapshot
@@ -424,6 +456,8 @@ float	walker_kind_dice(const t_ecs_settings *settings, int kind);
 void	ecs_spawn_walkers(t_ecs *ecs, int count, glm::vec2 pos, float radius);
 int		ecs_spawn_bomb(t_ecs *ecs, glm::vec2 pos);
 void	ecs_spawn_bullets(t_ecs *ecs, const t_shot *shot);
+/* way: how far it goes, blocks */
+void	ecs_spawn_spit(t_ecs *ecs, glm::vec2 from, glm::vec2 dir, float way);
 void	ecs_kill(t_ecs *ecs, int id);
 int		ecs_count(const t_ecs *ecs, uint32_t mask);
 float	ecs_random(t_ecs *ecs, float min, float max);

@@ -33,7 +33,7 @@ void	ecs_set_driver(t_ecs *ecs, const t_driver *driver)
 {
 	ecs->driver = driver;
 	ECS_EACH(ecs, id, 0)
-		if (ecs->mask[id] & (COMP_CHASE | COMP_BULLET))
+		if (ecs->mask[id] & (COMP_CHASE | COMP_BULLET | COMP_SPIT))
 			ecs->mask[id] = 0;
 	/* the systems go through all the used ids: only keep the ones that are needed */
 	while (ecs->end > 0 && !ecs->mask[ecs->end - 1])
@@ -153,6 +153,19 @@ int	ecs_spawn_bomb(t_ecs *ecs, glm::vec2 pos)
 	return id;
 }
 
+void	ecs_spawn_spit(t_ecs *ecs, glm::vec2 from, glm::vec2 dir, float way)
+{
+	const int id = ecs_spawn(ecs, COMP_POSITION | COMP_SPIT | COMP_RENDER, from);
+
+	if (id < 0)
+		return;
+	ecs->bullet[id].v = dir * SPIT_SPEED;
+	ecs->bullet[id].range = ecs->bullet[id].damage = way;
+	ecs->rotation[id].yaw = atan2f(dir.x, dir.y);
+	ecs->render[id].model = MODEL_SPIT;
+	ecs->last_pose[id] = get_pose(ecs, id);
+}
+
 void	ecs_spawn_bullets(t_ecs *ecs, const t_shot *shot)
 {
 	if (ecs->driver)
@@ -239,6 +252,11 @@ static t_pose	get_pose(const t_ecs *ecs, int id)
 		const float pulse = 0.5f + 0.5f * sinf(burnt * 12);
 		pose.scale = render->scale * (1 + 0.06f * pulse);
 		pose.flash = pulse * 0.8f;
+	}
+	else if (render->model == MODEL_SPIT)
+	{
+		pose.flash = 0.5f;
+		pose.height = spit_height(ecs->bullet[id].range, ecs->bullet[id].damage);
 	}
 	else if (render->model == MODEL_BULLET)
 	{
@@ -351,6 +369,7 @@ static void	write_snapshot(t_ecs *ecs)
 	snapshot->impact_count = ecs->impact_count;
 	std::copy(ecs->impacts, ecs->impacts + ECS_MAX_IMPACTS, snapshot->impacts);
 	snapshot->blows = ecs->blows;
+	snapshot->spit_hits = ecs->spit_hits;
 	snapshot->death_count = ecs->death_count;
 	std::copy(ecs->deaths, ecs->deaths + ECS_MAX_DEATHS, snapshot->deaths);
 	snapshot->time = std::chrono::steady_clock::now();

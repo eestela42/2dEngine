@@ -23,6 +23,7 @@ To draw them: the two last poses are in buffers[BUF_POSE_LAST] and buffers[BUF_P
 #define GPU_CROWD_MAX_BATCHES	16		// groups of new walkers in one tick, the others wait
 #define GPU_CROWD_MAX_BLASTS	8		// in one tick
 #define GPU_CROWD_MAX_BULLETS	1024
+#define GPU_CROWD_MAX_SPITS		65536		// a ring: a spit disappears if this many others start while it flies
 #define GPU_CROWD_MAX_DEATHS	512
 #define GPU_CROWD_MAX_IMPACTS	128
 
@@ -38,6 +39,7 @@ enum e_pass
 	PASS_LEAVE,
 	PASS_BULLET,
 	PASS_FINISH,
+	PASS_SPIT,
 	PASS_EVENTS,
 	PASS_COUNT
 };
@@ -104,7 +106,13 @@ typedef struct s_gpu_tick
 	int			burn_ticks;
 	int			burn_damage;
 	float		burn_chance;
-	int			unused[3];
+	int			spitters;
+	int			spit_period;
+	int			ecs_tick;
+	float		spit_range;
+	int			first_spit;
+	int			max_spits;
+	int			unused;
 	t_gpu_blast	blasts[GPU_CROWD_MAX_BLASTS];
 	t_gpu_batch	batches[GPU_CROWD_MAX_BATCHES];
 }	t_gpu_tick;
@@ -150,6 +158,8 @@ typedef struct s_gpu_events
 	uint32_t		impact_count;
 	uint32_t		free_count;
 	uint32_t		blows;
+	uint32_t		spit_hits;
+	uint32_t		unused[3];
 	t_gpu_death		deaths[GPU_CROWD_MAX_DEATHS];
 	t_gpu_impact	impacts[GPU_CROWD_MAX_IMPACTS];
 }	t_gpu_events;
@@ -216,11 +226,14 @@ typedef struct s_gpu_crowd
 	uint32_t			deaths_seen;
 	uint32_t			impacts_seen;
 	uint32_t			blows_seen;
+	uint32_t			spit_hits_seen;
+	bool				spits_on;			// somebody could spit since the start
+	GLuint				spits;				// not in buffers: only its shader knows it
 	GLuint				buffers[BUF_COUNT];
 	GLuint				uniforms;
 	int					tops;				// size of the last level of grid_sum.glsl
 	GLuint				sums[2];			// the levels above the cells
-	GLuint				walk, clear, count, sum_up, sum_top, sum_down, scatter, push, push_fire, leave, leave_sort, bullet, finish, spawn;
+	GLuint				walk, clear, count, sum_up, sum_top, sum_down, scatter, push, push_fire, spit_fly, spit_start, leave, leave_sort, bullet, finish, spawn;
 	int					next_bullet;
 	int					spawned;			// since the start: where the queue of free slots begins
 

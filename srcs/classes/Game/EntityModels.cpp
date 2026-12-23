@@ -70,12 +70,19 @@ static const std::vector<t_part>	g_bullet = {
 	{-0.2f, -0.2f, -4.0f,		0.4f, 0.4f, 16.0f,	MATERIAL_BRASS,			0,		1,		STILL},
 };
 
+/* A ball of acid, with its tail */
+static const std::vector<t_part>	g_spit = {
+	{-1.0f, -1.0f, -1.2f,		2.0f, 2.0f, 2.4f,	MATERIAL_GLASS,			0.95f,	0.9f,	STILL},
+	{-0.5f, -0.4f, -3.2f,		1.0f, 1.0f, 2.2f,	MATERIAL_GLASS,			0.90f,	0.9f,	STILL},
+};
+
 static const std::vector<t_part>	*entity_parts(int model)
 {
 	switch (model)
 	{
 	case MODEL_WALKER:	return &g_walker;
 	case MODEL_BOMB:	return &g_bomb;
+	case MODEL_SPIT:	return &g_spit;
 	}
 	return &g_bullet;
 }

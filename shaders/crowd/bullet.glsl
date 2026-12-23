@@ -37,27 +37,6 @@ layout (std430, binding = 9) readonly buffer Cells { uint cells[]; };
 layout (std430, binding = 10) readonly buffer Bodies { Body bodies[]; };
 layout (std430, binding = 13) buffer Bullets { Bullet bullets[]; };
 
-float	tiles_ray(vec2 from, vec2 dir, float dist)
-{
-	ivec2		tile = ivec2(floor(from)) - land_corner;
-	const ivec2	way = ivec2(dir.x < 0.0 ? -1 : 1, dir.y < 0.0 ? -1 : 1);
-	const vec2	size = 1.0 / max(abs(dir), vec2(1e-9));
-	vec2		next = (vec2(tile + land_corner) + vec2(greaterThan(dir, vec2(0))) - from) * size * vec2(way);
-	float		gone = 0.0;
-
-	while (gone < dist)
-	{
-		uint found = 0u;
-		if ((tile_row(tile.x, tile.y >> 4, found) >> (tile.y & 15) & 1u) != 0u || found != 0u)
-			return gone;
-		const int axis = next.x < next.y ? 0 : 1;
-		gone = next[axis];
-		next[axis] += size[axis];
-		tile[axis] += way[axis];
-	}
-	return dist;
-}
-
 float	pierce_chance(uint b, int hit)
 {
 	if (hit <= bullets[b].pierce_sure)

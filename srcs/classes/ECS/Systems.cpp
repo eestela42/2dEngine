@@ -428,6 +428,47 @@ static void	sys_attack(t_ecs *ecs)
 	ecs->blows += blows;
 }
 
+static void	fly_spit(t_ecs *ecs, int id)
+{
+	t_bullet		*spit = &ecs->bullet[id];
+	const glm::vec2	from = ecs->position[id], dir = spit->v / SPIT_SPEED;
+	const float		way = glm::min(SPIT_SPEED * ECS_DT, spit->range);
+
+	if (spit->range <= 0)			// it stopped in the last tick, and was drawn there
+	{
+		ecs_kill(ecs, id);
+		return;
+	}
+	float		end = tiles_ray(&ecs->tiles, from, dir, way);
+	const float	closest = glm::clamp(glm::dot(ecs->player - from, dir), 0.0f, end);
+	const bool	hit = glm::distance(from + dir * closest, ecs->player) < PLAYER_RADIUS + SPIT_RADIUS;
+
+	ecs->spit_hits += hit;
+	spit->range = hit || end < way ? 0 : spit->range - way;
+	ecs->position[id] = from + dir * (hit ? closest : end);
+}
+
+/* Not through the walls: they only spit when they see the player */
+static void	sys_spit(t_ecs *ecs)
+{
+	ECS_EACH(ecs, id, COMP_POSITION | COMP_SPIT)
+		fly_spit(ecs, id);
+	if (ecs->settings.spitters <= 0)
+		return;
+	for (int id = 0, end = ecs->end; id < end; id++)		// not the ones that are added here
+	{
+		if (!spits_now(&ecs->settings, ecs->tick, id) || !ecs_has(ecs, id, COMP_POSITION | COMP_CHASE))
+			continue;
+		const glm::vec2	to_player = ecs->player - ecs->position[id];
+		const float		dist = glm::length(to_player);
+
+		if (dist < SPIT_CLOSE || dist > ecs->settings.spit_range
+			|| tiles_ray(&ecs->tiles, ecs->position[id], to_player / dist, dist) < dist)
+			continue;
+		ecs_spawn_spit(ecs, ecs->position[id], to_player / dist, dist);
+	}
+}
+
 /* The legs follow the real speed : a blocked entity does not walk */
 static void	sys_animate(t_ecs *ecs)
 {
@@ -453,6 +494,7 @@ const t_system	g_systems[] = {
 	{"fire",		sys_fire},
 	{"health",		sys_health},
 	{"attack",		sys_attack},
+	{"spit",		sys_spit},
 	{"animate",		sys_animate},
 };
 const int		g_system_count = sizeof(g_systems) / sizeof(g_systems[0]);

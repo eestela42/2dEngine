@@ -34,6 +34,7 @@ static glm::vec3	flash_color(int model)
 	{
 	case MODEL_WALKER:	return glm::vec3(0.45f, 0.02f, 0.01f);
 	case MODEL_BULLET:	return glm::vec3(9, 3.6f, 0.8f);
+	case MODEL_SPIT:	return glm::vec3(0.22f, 0.7f, 0.05f);
 	}
 	return glm::vec3(1.6f, 0.35f, 0.08f);		// the bomb gets red hot
 }

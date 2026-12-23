@@ -86,6 +86,10 @@ static uint32_t	version(void *ctx)
 	return ((t_land *)ctx)->version;
 }
 
+/* --spit: everybody spits, from further than in the game. One walker out of five is around the player, on a land without
+   a stone: from far away there is always one that hides the player */
+static bool	g_spit = false;
+
 static t_land	make_land(float radius)
 {
 	t_land land = {};
@@ -95,7 +99,7 @@ static t_land	make_land(float radius)
 	land.chunks.assign(4 * land.half * land.half, t_tile_rows());
 	for (int x = -land.half * TILES_SIZE; x < land.half * TILES_SIZE; x++)
 		for (int y = -land.half * TILES_SIZE; y < land.half * TILES_SIZE; y++)
-			if (hash(x, y) % 100 < STONES && std::max(std::abs(x), std::abs(y)) > 2)
+			if (hash(x, y) % 100 < (g_spit ? 0 : STONES) && std::max(std::abs(x), std::abs(y)) > 2)
 				land.chunks[chunk_index(&land, x >> 4, y >> 4)].row[x & 15] |= 1 << (y & 15);
 	return land;
 }
@@ -168,6 +172,17 @@ static void	light_fires(t_gpu_crowd *crowd, int count)
 	glNamedBufferSubData(crowd->buffers[BUF_CHASE], 0, chases.size() * sizeof(uint32_t), chases.data());
 }
 
+static int	count_spits(const t_gpu_crowd *crowd)
+{
+	std::vector<float>	spits(GPU_CROWD_MAX_SPITS * 6 + 2);
+	int					flying = 0;
+
+	glGetNamedBufferSubData(crowd->spits, 0, spits.size() * sizeof(float), spits.data());
+	for (size_t i = 7; i < spits.size(); i += 6)
+		flying += spits[i] > 0;
+	return flying;
+}
+
 static int	count_fires(const t_gpu_crowd *crowd, int count)
 {
 	const std::vector<uint32_t>	chases = gpu_crowd_read<uint32_t>(crowd, BUF_CHASE, count * 8);
@@ -186,10 +201,14 @@ static t_ecs	*make_ecs(t_land *land, int count, float radius)
 	ecs->settings.walker_damage = 1;
 	ecs->settings.flow_far = g_far;
 	ecs->settings.burn_time = g_fire ? 4 : 0;
+	if (g_spit)
+		ecs->settings.spitters = 100, ecs->settings.spit_range = 60;
 	ecs->settings.burn_damage = 0.1f;			// they burn for a long time: more fires at once
 	if (g_kinds)
 		ecs->settings.walker_runners = 25, ecs->settings.walker_brutes = 5;
-	ecs_spawn_walkers(ecs, count, glm::vec2(0), radius);
+	const int close = g_spit ? count / 5 : 0;
+	ecs_spawn_walkers(ecs, close, glm::vec2(0), radius * 0.22f);
+	ecs_spawn_walkers(ecs, count - close, glm::vec2(0), radius);
 	return ecs;
 }
 
@@ -467,6 +486,8 @@ static void	bench(const t_options *options, int count)
 	printf("\n  cpu: mean %.0f 95%% %.0f us  flow %.0f/%.0f  bombs %.0f/%.0f  sending chunks and flow %.0f/%.0f  waiting for the events %.0f/%.0f\n",
 		orders.mean(), orders.slow(), flow.mean(), flow.slow(), bombs.mean(), bombs.slow(), send.mean(), send.slow(),
 		wait.mean(), wait.slow());
+	if (g_spit)
+		printf("  %d spits in the air at the end, %u hits\n", count_spits(crowd), crowd->events.spit_hits);
 	if (g_fire)
 		printf("  %d burn at the end\n", count_fires(crowd, count));
 	printf("  first tick %.1f ms  deaths %u  impacts %u  card before: %s, after: %s\n", first_us / 1000,
@@ -516,6 +537,8 @@ static void	check_rules(int count, int ticks, int window, bool attacked)
 	t_ecs		*ecs = make_ecs(&land, count, war.radius), *ecs_gpu = make_ecs(&land, count, war.radius);
 	if (g_far)						// or nobody would be far enough to use it
 		ecs->settings.flow_radius = ecs_gpu->settings.flow_radius = FLOW_MIN_RADIUS;
+	for (t_ecs *one : {ecs, ecs_gpu})
+		one->settings.spitters = 60, one->settings.spit_range = 30;
 	t_gpu_crowd	*crowd = make_crowd(ecs_gpu, &land, count, settings);
 	printf("The same rules, without the pushes: %d walkers%s\n", count, window ? ", the player walks to other chunks" : "");
 	std::vector<char> corner(count), random(count);		// random: it chose its way at random once
@@ -530,6 +553,7 @@ static void	check_rules(int count, int ticks, int window, bool attacked)
 		if (window && center != land.center)
 			land.version++;
 		land.center = center;
+		ecs->tick++;
 		ecs->player = player;
 		tiles_refresh(&ecs->tiles);
 		for (int i = 0; i < count; i++)
@@ -538,7 +562,7 @@ static void	check_rules(int count, int ticks, int window, bool attacked)
 			run_system(ecs, name);
 		for (int i = 0; i < count; i++)
 			random[i] |= corner[i] && is_lost(ecs, ecs->position[i]);
-		for (const char *name : {"chase", "move", "rotate", "attack", "animate"})
+		for (const char *name : {"chase", "move", "rotate", "attack", "spit", "animate"})
 			run_system(ecs, name);
 		ecs_set_player(ecs_gpu, player);
 		ecs_tick(ecs_gpu);
@@ -567,8 +591,13 @@ static void	check_rules(int count, int ticks, int window, bool attacked)
 		const double half_way = away.slow(0.5), nearly_all = away.slow(0.99);
 		printf("  after %3d ticks: distance median %.6f, 99%% %.6f, more than 0.01 block: %d walkers (%.2f%%), %d of them chose at random, other angles: %d\n",
 			tick + 1, half_way, nearly_all, far, 100.0 * far / count, far_random, turned);
-		printf("                   blows to the player: CPU %.2f, GPU %.2f\n", (double)ecs->blows / BLOW_UNIT,
-			(double)gpu_crowd_read<t_gpu_events>(crowd, BUF_EVENTS, 1)[0].blows / BLOW_UNIT);
+		const t_gpu_events				events = gpu_crowd_read<t_gpu_events>(crowd, BUF_EVENTS, 1)[0];
+		int								spits = 0;
+		ECS_EACH(ecs, id, COMP_SPIT)
+			spits++;
+		printf("                   blows to the player: CPU %.2f, GPU %.2f. Spits: in the air CPU %d, GPU %d, hits CPU %u, GPU %u\n",
+			(double)ecs->blows / BLOW_UNIT, (double)events.blows / BLOW_UNIT, spits, count_spits(crowd), ecs->spit_hits,
+			events.spit_hits);
 	}
 	gpu_crowd_free(crowd, ecs_gpu);
 	ecs_free(ecs_gpu);
@@ -721,6 +750,8 @@ static t_options	read_options(int argc, char **argv)
 			options.crowd.timers = false;
 		else if (name == "--kinds")
 			g_kinds = true;
+		else if (name == "--spit")
+			g_spit = true;
 		else if (name == "--fire")
 			g_fire = true;
 		else if (name == "--sync")
