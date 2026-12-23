@@ -4,6 +4,7 @@
 
 vec4 iPlace = vec4(0.0);
 vec4 iAnim;
+float iRaise = 0.0;
 
 #include "../impostor/grid.glsl"
 

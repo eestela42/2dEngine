@@ -7,7 +7,6 @@ The pushes are added as integers: a sum of floats depends on the order, and the 
 */
 layout (local_size_x = 128) in;
 
-#define PLAYER_RADIUS	0.3
 #define UNIT			1048576.0
 
 layout (std430, binding = 9) readonly buffer Cells { uint cells[]; };

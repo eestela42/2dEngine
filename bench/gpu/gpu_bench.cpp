@@ -161,6 +161,7 @@ static t_ecs	*make_ecs(t_land *land, int count, float radius)
 {
 	t_ecs *ecs = ecs_create({land, version, load, dig});
 
+	ecs->settings.walker_damage = 1;
 	if (g_kinds)
 		ecs->settings.walker_runners = 25, ecs->settings.walker_brutes = 5;
 	ecs_spawn_walkers(ecs, count, glm::vec2(0), radius);
@@ -463,8 +464,9 @@ static void	run_system(t_ecs *ecs, const char *name)
 The rules that do not depend on the others (unstick, chase, move, rotate, animate): each walker must do the same thing.
 Only a walker in a corner chooses at random.
 window: 0, or the chunks loaded around a player that walks across the land. The walkers behind stay in chunks that are gone.
+attacked: the player stands still. Else it is too fast to be hit.
 */
-static void	check_rules(int count, int ticks, int window)
+static void	check_rules(int count, int ticks, int window, bool attacked)
 {
 	const t_war				war = {radius_for(count), false};
 	t_land					land = make_land(war.radius + (window ? ticks : 0));
@@ -478,7 +480,7 @@ static void	check_rules(int count, int ticks, int window)
 	printf("The same rules, without the pushes: %d walkers%s\n", count, window ? ", the player walks to other chunks" : "");
 	for (int tick = 0; tick < ticks; tick++)
 	{
-		const glm::vec2		player = window ? (float)tick * glm::vec2(-0.9f, 0.6f) : player_at(tick);
+		const glm::vec2		player = window ? (float)tick * glm::vec2(-0.9f, 0.6f) : player_at(attacked ? 0 : tick);
 		const glm::ivec2	center = glm::ivec2(glm::floor(player)) >> 4;
 
 		if (window && center != land.center)
@@ -486,7 +488,7 @@ static void	check_rules(int count, int ticks, int window)
 		land.center = center;
 		ecs->player = player;
 		tiles_refresh(&ecs->tiles);
-		for (const char *name : {"unstick", "flow", "chase", "move", "rotate", "animate"})
+		for (const char *name : {"unstick", "flow", "chase", "move", "rotate", "attack", "animate"})
 			run_system(ecs, name);
 		ecs_set_player(ecs_gpu, player);
 		ecs_tick(ecs_gpu);
@@ -503,6 +505,9 @@ static void	check_rules(int count, int ticks, int window)
 			/* where nothing is loaded every way is blocked, as in a corner: it does not move, but looks around at random */
 			if (tiles_under_box(&ecs->tiles, ecs->position[i], ecs->collider[i].radius) & TILE_UNLOADED)
 				continue;
+			/* on the player, as nobody is pushed here: its direction is only what the last bits of its place say */
+			if (glm::distance(ecs->position[i], player) < 0.01f)
+				continue;
 			turned += std::abs(std::remainder(anims[i].x - ecs->rotation[i].yaw, 2 * (float)M_PI)) > 0.01
 				|| std::abs(std::remainder(anims[i].z - ecs->render[i].phase, 2 * (float)M_PI)) > 0.01
 				|| std::abs(anims[i].w - ecs->render[i].swing) > 0.01;
@@ -510,6 +515,8 @@ static void	check_rules(int count, int ticks, int window)
 		const double half_way = away.slow(0.5), nearly_all = away.slow(0.99);
 		printf("  after %3d ticks: distance median %.6f, 99%% %.6f, more than 0.01 block: %d walkers (%.2f%%), other angles: %d\n",
 			tick + 1, half_way, nearly_all, far, 100.0 * far / count, turned);
+		printf("                   blows to the player: CPU %.2f, GPU %.2f\n", (double)ecs->blows / BLOW_UNIT,
+			(double)gpu_crowd_read<t_gpu_events>(crowd, BUF_EVENTS, 1)[0].blows / BLOW_UNIT);
 	}
 	gpu_crowd_free(crowd, ecs_gpu);
 	ecs_free(ecs_gpu);
@@ -647,8 +654,9 @@ int	main(int argc, char **argv)
 			bench(&options, count);
 			continue;
 		}
-		check_rules(count, 100, 0);
-		check_rules(count, 100, 5);
+		check_rules(count, 100, 0, false);
+		check_rules(count, 100, 5, false);
+		check_rules(1000, 200, 0, true);
 		check_war(&options, count);
 	}
 	if (glGetError() != GL_NO_ERROR)

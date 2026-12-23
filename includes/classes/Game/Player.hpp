@@ -14,6 +14,7 @@
 
 class AChunk;
 struct s_ecs;
+struct s_snapshot;
 class Window; /* only a pointer here: the headless build has no Window */
 
 /*
@@ -54,6 +55,12 @@ public:
 	bool SetupChunks(std::vector<std::vector<AChunk*>> &tabChunks, std::mutex &tabChunks_mutex);
 	void SetupECS(s_ecs *ecs);
 
+	/* each frame: the blows of the walkers. Without health it starts again from player.start */
+	void FollowECS(const s_snapshot *snapshot, float walkerDamage, float dt);
+	float GetHealth() const;
+	float GetMaxHealth() const;
+	int GetDeaths() const;
+
 
 private:
 	void explodeAtPosition();
@@ -77,6 +84,10 @@ private:
 	glm::vec3 movementDirection = glm::vec3(0.0f, 0.0f, -1.0f);	// the last one, when it stands
 	std::mutex positionMutex;
 	int bombsPlaced = 0;
+	float health;
+	float unhurtTime = 0.0f;	// seconds since the last blow
+	unsigned int blowsSeen = 0;	// see FollowECS
+	int deaths = 0;
 	t_guns guns;
 	bool hasAim = false;		// there is something to aim at: aimTarget
 	glm::vec3 aimTarget = glm::vec3(0.0f);

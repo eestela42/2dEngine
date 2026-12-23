@@ -10,16 +10,19 @@ layout (std430, binding = 1) readonly buffer PosesBefore { Pose before[]; };
 layout (std430, binding = 2) readonly buffer PosesNow { Pose now[]; };
 
 uniform float blend;
+uniform float attacks;		// see split_raise
 uniform vec4 flashColor;	// more than 1: brighter than what the sun lights
 
 vec4 iPlace;				// world position, yaw
 vec4 iAnim;					// walk phase, swing, scale
 vec3 iFlash;				// its own light
+float iRaise;				// of the arms, 0..1
 
 void load_instance()
 {
 	Placed placed = pose_between(before[iEntity], now[iEntity], blend);
 
+	iRaise = split_raise(placed.place, attacks);
 	iPlace = placed.place;
 	iAnim = placed.anim;
 	iFlash = flashColor.rgb * placed.anim.w;

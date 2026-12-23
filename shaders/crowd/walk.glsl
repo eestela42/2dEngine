@@ -142,6 +142,8 @@ void main()
 	vec2	pos = position[id];
 	vec2	v = velocity[id];
 	Chase	c = chase[id];
+	const uint	attack = c.hit & ~HIT_MASK;		// finish.glsl counts it
+	c.hit &= HIT_MASK;
 
 	if ((tiles_under_box(pos, c.radius) & SOLID) != 0u)
 	{
@@ -157,7 +159,7 @@ void main()
 		anim[id].y = dir == vec2(0) ? 0.0 : atan(dir.x, dir.y);
 
 	const bvec2 hit = move_box(pos, v * DT, c.radius);
-	c.hit = uint(hit.x) | uint(hit.y) << 1;
+	c.hit = attack | uint(hit.x) | uint(hit.y) << 1;
 	position[id] = pos;
 	velocity[id] = mix(v, vec2(0), hit);
 	chase[id] = c;

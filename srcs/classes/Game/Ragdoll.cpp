@@ -136,10 +136,13 @@ static t_ragdoll	*new_ragdoll(t_ragdolls *ragdolls)
 		[](const t_ragdoll &a, const t_ragdoll &b) { return a.age < b.age; });
 }
 
+#define ARM_JOINT	17			// pixels: only the arms turn around something higher
+
 /* Where the joint of a living walker is, from its feet: the same as shaders/entity/animation.glsl */
 static glm::vec3	living_joint(const t_joint *joint, const t_death *death)
 {
-	const float		angle = joint->walk * std::sin(death->phase) * death->swing * WALKER_SWING_ANGLE;
+	const float		walk = joint->walk * std::sin(death->phase) * death->swing * WALKER_SWING_ANGLE;
+	const float		angle = joint->pivot > ARM_JOINT ? glm::mix(walk, -WALKER_RAISE_ANGLE, death->raise) : walk;
 	const glm::vec3	pivot(0, joint->pivot, 0);
 	const glm::mat4	turn = glm::rotate(glm::mat4(1), death->yaw, glm::vec3(0, 1, 0));
 	const glm::mat4	limb = glm::rotate(glm::mat4(1), angle, glm::vec3(1, 0, 0));

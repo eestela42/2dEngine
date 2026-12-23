@@ -97,7 +97,8 @@ typedef struct s_gpu_tick
 	int			bullet_slots;
 	glm::vec4	kinds[KIND_COUNT];
 	int			clear;
-	int			unused[3];
+	int			attacks;
+	int			unused[2];
 	t_gpu_blast	blasts[GPU_CROWD_MAX_BLASTS];
 	t_gpu_batch	batches[GPU_CROWD_MAX_BATCHES];
 }	t_gpu_tick;
@@ -124,7 +125,7 @@ typedef struct s_gpu_death
 	float		hit;
 	float		scale;
 	uint32_t	id;
-	uint32_t	tick;
+	float		raise;
 }	t_gpu_death;
 
 typedef struct s_gpu_impact
@@ -142,7 +143,7 @@ typedef struct s_gpu_events
 	uint32_t		death_count;
 	uint32_t		impact_count;
 	uint32_t		free_count;
-	uint32_t		unused;
+	uint32_t		blows;
 	t_gpu_death		deaths[GPU_CROWD_MAX_DEATHS];
 	t_gpu_impact	impacts[GPU_CROWD_MAX_IMPACTS];
 }	t_gpu_events;
@@ -207,6 +208,7 @@ typedef struct s_gpu_crowd
 	double				send_us;			// chunks and flow field, in the last tick
 	uint32_t			deaths_seen;
 	uint32_t			impacts_seen;
+	uint32_t			blows_seen;
 	GLuint				buffers[BUF_COUNT];
 	GLuint				uniforms;
 	int					tops;				// size of the last level of grid_sum.glsl

@@ -7,10 +7,27 @@ layout (local_size_x = 128) in;
 layout (std430, binding = 0) readonly buffer Positions { vec2 position[]; };
 layout (std430, binding = 1) readonly buffer Velocities { vec2 velocity[]; };
 layout (std430, binding = 2) buffer Anims { vec4 anim[]; };			// yaw, target, phase, swing
-layout (std430, binding = 3) readonly buffer Chases { Chase chase[]; };
+layout (std430, binding = 3) buffer Chases { Chase chase[]; };
 layout (std430, binding = 4) buffer Healths { Health health[]; };
 layout (std430, binding = 5) writeonly buffer Poses { Pose pose[]; };
 layout (std430, binding = 15) writeonly buffer FreeSlots { uint free_slots[]; };	// a queue: spawn.glsl takes them
+
+/* sys_attack. Returns how high the arms are */
+float	attack_player(uint id)
+{
+	const uint	state = chase[id].hit;
+	const float	radius = chase[id].radius;
+	int			attack = int(state >> ATTACK_BITS);
+	const bool	near = attacks != 0 && distance(position[id], player) < PLAYER_RADIUS + radius + ATTACK_REACH;
+
+	if (attacks == 0 || (attack == 0 && !near))
+		return 0.0;
+	attack = (attack + 1) % ATTACK_END;
+	chase[id].hit = (state & HIT_MASK) | uint(attack) << ATTACK_BITS;
+	if (attack == ATTACK_BLOW && near)
+		atomicAdd(blows, uint(BLOW_UNIT * radius * radius / (WALKER_RADIUS * WALKER_RADIUS) + 0.5));
+	return attack_raise(attack);
+}
 
 void	die(uint id, vec2 v, vec4 a, float scale)
 {
@@ -25,7 +42,7 @@ void	die(uint id, vec2 v, vec4 a, float scale)
 	if (length(v) > THROW_MAX)
 		v *= THROW_MAX / length(v);
 	deaths[n % MAX_DEATHS] = Death(position[id], a.x, a.z, vec3(v.x, fall.x, v.y), a.w, fall.y, scale,
-		id, uint(tick));
+		id, attack_raise(int(chase[id].hit >> ATTACK_BITS)));
 }
 
 void main()
@@ -57,5 +74,5 @@ void main()
 	a.w += (min(1.0, speed / 2.5) - a.w) * min(1.0, 8.0 * DT);
 	a.z = wrap_angle(a.z + min(speed, 5.0) * 4.2 / scale * DT);
 	anim[id] = a;
-	pose[id] = make_pose(position[id], a, hurt > DT ? 1.0 : 0.0, scale);
+	pose[id] = make_pose(position[id], a, hurt > DT ? 1.0 : 0.0, scale, attack_player(id));
 }

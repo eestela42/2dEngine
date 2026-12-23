@@ -5,6 +5,7 @@
 
 #define WALKER_PIXEL		(0.75f / 16)	// size of a pixel in blocks
 #define WALKER_SWING_ANGLE	0.8f			// SWING_ANGLE in shaders/entity/animation.glsl
+#define WALKER_RAISE_ANGLE	2.4f			// of the arms at the top of an attack
 
 /* The parts of a walker that move apart from each other once it is dead (Ragdoll.hpp) */
 enum e_walker_bone

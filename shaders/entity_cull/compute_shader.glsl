@@ -34,6 +34,7 @@ uniform int firstEntity;
 uniform int entityCount;
 uniform int firstCommand;	// of the first view, one per detail
 uniform int details;		// how many it has
+uniform float attacks;		// see split_raise
 uniform vec4 shape;			// height of its middle, radius around it, height
 
 void main()
@@ -42,6 +43,7 @@ void main()
 		return;
 	uint entity = uint(firstEntity) + gl_GlobalInvocationID.x;
 	Placed placed = pose_between(before[entity], now[entity], blend);
+	split_raise(placed.place, attacks);
 	float scale = placed.anim.z;
 	if (scale <= 0.0)
 		return;

@@ -14,6 +14,7 @@ Player::Player(Window *window, Camera &camera, const t_player_settings &settings
 	: window(window), camera(camera), settings(settings)
 {
 	guns_init(&this->guns, guns);
+	health = settings.health;
 	SetPosition(glm::vec3(settings.start.x, 0.0f, settings.start.y));
 }
 
@@ -34,6 +35,39 @@ bool Player::SetupChunks(std::vector<std::vector<AChunk*>> &tabChunks, std::mute
 void Player::SetupECS(t_ecs *ecs)
 {
 	this->ecs = ecs;
+}
+
+#define HEAL_WAIT	3		// seconds
+
+void Player::FollowECS(const t_snapshot *snapshot, float walkerDamage, float dt)
+{
+	const float damage = (float)(snapshot->blows - blowsSeen) / BLOW_UNIT * walkerDamage;
+
+	blowsSeen = snapshot->blows;
+	unhurtTime = damage > 0 ? 0 : unhurtTime + dt;
+	health -= damage;
+	if (unhurtTime > HEAL_WAIT)
+		health = std::min(settings.health, health + settings.heal * dt);
+	if (health > 0 || damage <= 0)
+		return;
+	deaths++;
+	health = settings.health;
+	SetPosition(glm::vec3(settings.start.x, 0.0f, settings.start.y));
+}
+
+float Player::GetHealth() const
+{
+	return health;
+}
+
+float Player::GetMaxHealth() const
+{
+	return settings.health;
+}
+
+int Player::GetDeaths() const
+{
+	return deaths;
 }
 
 /*

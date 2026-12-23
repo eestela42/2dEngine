@@ -107,6 +107,11 @@ A million walkers, `make bench-gpu ARGS="1000000"`, RTX 4070 SUPER. 100 ticks pe
 |---|---|---|
 | before | 2.4 ms | |
 | **kinds**: runners, brutes (`walkers.runners`, `walkers.brutes`, in %) | 2.6 ms, 385 ticks/s | bodies of different sizes and weights, `ARGS="--kinds 1000000"` |
+| **attacks** (`walkers.damage`, `player.health`) | 2.6 ms, 383 to 390 ticks/s | an animation started by a distance, one number back to the CPU |
+
+An attack is a counter of ticks in each walker: the arms go up, come down, and the blow counts if the player is still there.
+On the GPU it is in the bits next to the blocked axes, and the arms are in the byte of the pose that was the height (always 0 for a walker).
+The CPU only receives the sum of the blows since the start: with a lost or late event nothing is lost.
 
 What the kinds taught:
 

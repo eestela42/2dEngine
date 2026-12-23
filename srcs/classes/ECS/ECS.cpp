@@ -228,7 +228,10 @@ static t_pose	get_pose(const t_ecs *ecs, int id)
 	pose.scale = render->scale;
 
 	if (render->model == MODEL_WALKER)
+	{
 		pose.flash = ecs->health[id].hurt_time > 0 ? 1 : 0;
+		pose.raise = attack_raise(ecs->chase[id].attack);
+	}
 	else if (render->model == MODEL_BOMB)
 	{
 		/* swells and blinks, faster and faster */
@@ -347,6 +350,7 @@ static void	write_snapshot(t_ecs *ecs)
 	std::copy(ecs->explosions, ecs->explosions + ECS_MAX_EXPLOSIONS, snapshot->explosions);
 	snapshot->impact_count = ecs->impact_count;
 	std::copy(ecs->impacts, ecs->impacts + ECS_MAX_IMPACTS, snapshot->impacts);
+	snapshot->blows = ecs->blows;
 	snapshot->death_count = ecs->death_count;
 	std::copy(ecs->deaths, ecs->deaths + ECS_MAX_DEATHS, snapshot->deaths);
 	snapshot->time = std::chrono::steady_clock::now();

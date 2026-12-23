@@ -409,6 +409,7 @@ static void	send_tick(t_gpu_crowd *crowd, const t_ecs *ecs)
 	t_gpu_tick *tick = &crowd->tick;
 
 	tick->player = ecs->player;
+	tick->attacks = ecs->settings.walker_damage > 0;
 	tick->walker_speed = ecs->settings.walker_speed;
 	tick->walker_hp = (int)(ecs->settings.walker_health * HP_UNIT);
 	for (int i = 0; i < KIND_COUNT; i++)
@@ -447,12 +448,14 @@ static void	give_events(t_gpu_crowd *crowd, t_ecs *ecs)
 {
 	const t_gpu_events *events = &crowd->events;
 
+	ecs->blows += events->blows - crowd->blows_seen;
+	crowd->blows_seen = events->blows;
 	crowd->deaths_seen = std::max(crowd->deaths_seen + GPU_CROWD_MAX_DEATHS, events->death_count) - GPU_CROWD_MAX_DEATHS;
 	for (; crowd->deaths_seen < events->death_count; crowd->deaths_seen++)
 	{
 		const t_gpu_death *from = &events->deaths[crowd->deaths_seen % GPU_CROWD_MAX_DEATHS];
 		ecs->deaths[ecs->death_count++ % ECS_MAX_DEATHS] = {from->pos, from->yaw, from->phase, from->swing, from->scale,
-			from->velocity, from->hit};
+			from->velocity, from->hit, from->raise};
 	}
 	crowd->impacts_seen = std::max(crowd->impacts_seen + GPU_CROWD_MAX_IMPACTS, events->impact_count) - GPU_CROWD_MAX_IMPACTS;
 	for (; crowd->impacts_seen < events->impact_count; crowd->impacts_seen++)

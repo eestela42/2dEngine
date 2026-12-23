@@ -62,7 +62,7 @@ layout (std140, binding = 0) uniform Tick
 	vec4	kinds[KIND_COUNT];		// t_walker_kind, and the dice under which it is this kind
 
 	int		clear;					// 1: everybody leaves, without a death
-	int		unused0;
+	int		attacks;				// 0: they never attack
 	int		unused1;
 	int		unused2;
 
@@ -224,8 +224,26 @@ struct Chase
 	float	stuck_time;
 	float	squeeze;
 	float	radius;
-	uint	hit;					// blocked axes in the last move: 1 x, 2 y
+	uint	hit;					// blocked axes in the last move: 1 x, 2 y. Above ATTACK_BITS: ticks of its attack
 };
+
+#define ATTACK_BITS		2
+#define HIT_MASK		3u
+
+/* As in ECS.hpp */
+#define PLAYER_RADIUS	0.3
+#define ATTACK_UP		10
+#define ATTACK_BLOW		13
+#define ATTACK_END		20
+#define ATTACK_REACH	0.4
+#define BLOW_UNIT		1024.0
+
+float	attack_raise(int attack)
+{
+	if (attack <= ATTACK_UP)
+		return float(attack) / float(ATTACK_UP);
+	return max(0.0, 1.0 - float(attack - ATTACK_UP) / float(ATTACK_BLOW - ATTACK_UP));
+}
 
 struct Health
 {
@@ -240,12 +258,12 @@ struct Pose
 {
 	vec2	pos;
 	uint	angles;					// yaw, phase: divided by PI
-	uint	looks;					// swing, flash, scale / 4, height / 4
+	uint	looks;					// swing, flash, scale / 4, height / 4 (of a walker: how high its arms are)
 };
 
-Pose	make_pose(vec2 pos, vec4 anim, float flash, float scale)
+Pose	make_pose(vec2 pos, vec4 anim, float flash, float scale, float raise)
 {
-	return Pose(pos, packSnorm2x16(anim.xz / PI), packUnorm4x8(vec4(anim.w, flash, scale / 4.0, 0.0)));
+	return Pose(pos, packSnorm2x16(anim.xz / PI), packUnorm4x8(vec4(anim.w, flash, scale / 4.0, raise)));
 }
 
 /*
@@ -294,7 +312,7 @@ struct Death
 	float	hit;
 	float	scale;
 	uint	id;
-	uint	tick;
+	float	raise;
 };
 
 struct Impact
@@ -309,7 +327,7 @@ layout (std430, binding = 14) buffer Events
 	uint	death_count;
 	uint	impact_count;
 	uint	free_count;				// slots given back: the end of their queue
-	uint	unused;
+	uint	blows;					// that the player received, BLOW_UNIT for a walker
 	Death	deaths[MAX_DEATHS];
 	Impact	impacts[MAX_IMPACTS];
 };

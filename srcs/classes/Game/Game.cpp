@@ -415,7 +415,9 @@ void Game::updateRagdolls()
 {
 	float blend;
 
-	ragdolls_follow_ecs(ragdolls, readEntities(&blend));
+	const t_snapshot *snapshot = readEntities(&blend);
+	player->FollowECS(snapshot, params.ecs.walker_damage, frameTime);
+	ragdolls_follow_ecs(ragdolls, snapshot);
 	ragdolls_update(ragdolls, frameTime);
 }
 
@@ -703,6 +705,7 @@ void Game::printTimes()
 		printf("%s %.2f%s", g_pass_names[i], gpuCrowd->pass_us[i] / 1000, i < PASS_COUNT - 1 ? ", " : " (last tick)\n");
 	if (gpuCrowd)
 		printf("walkers    %d alive, %u dead\n", gpu_crowd_alive(gpuCrowd), gpuCrowd->events.death_count);
+	printf("player     %.0f health, died %d times\n", player->GetHealth(), player->GetDeaths());
 	printf("drawn      %d entities, %d chunks of %d\n", entityRenderer->crowd.drawn, vao_drawn, vao_counter);
 }
 
@@ -897,6 +900,12 @@ void Game::drawGunUI()
 	const std::string text = guns.reload > 0 ? "Reloading"
 		: std::to_string(guns.ammo[guns.current]) + " / " + std::to_string(gun.magazine);
 	ImGui::ProgressBar(full, ImVec2(260, 0), text.c_str());
+	if (params.ecs.walker_damage > 0)
+	{
+		ImGui::PushStyleColor(ImGuiCol_PlotHistogram, ImVec4(0.6f, 0.08f, 0.05f, 1));
+		ImGui::ProgressBar(player->GetHealth() / player->GetMaxHealth(), ImVec2(260, 0), "Health");
+		ImGui::PopStyleColor();
+	}
 	ImGui::End();
 }
 

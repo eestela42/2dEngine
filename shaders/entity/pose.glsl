@@ -2,11 +2,15 @@
 A pose of an entity, and where it is between its two last ones. See includes/classes/Game/CrowdPoses.hpp
 Only what exists in glm too: the tests also compile this file in C++.
 */
+#ifndef INOUT_VEC4
+# define INOUT_VEC4 inout vec4		// C++ says it in another way
+#endif
+
 struct Pose
 {
 	vec2 pos;
 	uint angles;		// yaw, phase of the walk
-	uint looks;			// swing, flash, scale, height
+	uint looks;			// swing, flash, scale, height (raise of the arms for a walker, see split_raise)
 };
 
 struct Placed
@@ -37,4 +41,13 @@ Placed pose_between(Pose before, Pose now, float blend)
 	placed.place = vec4(pos.x, looks.w * POSE_MAX, pos.y, turns.x);
 	placed.anim = vec4(turns.y, looks.x, looks.z * POSE_MAX, looks.y);
 	return placed;
+}
+
+// attacks: 1 for a model that stands on the ground and can raise its arms: this is what its height was. Returns the raise
+float split_raise(INOUT_VEC4 place, float attacks)
+{
+	float raise = place.y / POSE_MAX * attacks;
+
+	place.y *= 1.0f - attacks;
+	return raise;
 }

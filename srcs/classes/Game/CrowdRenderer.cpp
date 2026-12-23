@@ -321,6 +321,7 @@ static void	cull(t_crowd_renderer *crowd, int views)
 		shader->SetInt("firstEntity", source->first);
 		shader->SetInt("entityCount", source->count);
 		shader->SetInt("firstCommand", m * DETAIL_COUNT);
+		shader->SetFloat("attacks", m == MODEL_WALKER);
 		shader->SetInt("details", shape->details);
 		shader->SetFloat4("shape", shape->middle, shape->radius, shape->height, 0);
 		glDispatchCompute((source->count + CULL_GROUP - 1) / CULL_GROUP, 1, 1);
@@ -357,6 +358,7 @@ static void	draw_details(const t_crowd_renderer *crowd, Shader *shader, int view
 	if (crowd->sources[model].count == 0)
 		return;
 	bind_poses(&crowd->sources[model]);
+	shader->SetFloat("attacks", model == MODEL_WALKER);
 	shader->SetFloat4("flashColor", flash.r, flash.g, flash.b, 0);
 	glMultiDrawElementsIndirect(GL_TRIANGLES, GL_UNSIGNED_INT, (void *)(first * sizeof(t_draw_command)), count, 0);
 }

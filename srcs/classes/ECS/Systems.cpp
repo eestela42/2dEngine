@@ -358,7 +358,8 @@ static void	die(t_ecs *ecs, int id)
 	if (glm::length(v) > THROW_MAX)
 		v *= THROW_MAX / glm::length(v);
 	ecs->deaths[ecs->death_count++ % ECS_MAX_DEATHS] = {ecs->position[id], ecs->rotation[id].yaw,
-		render->phase, render->swing, render->scale, glm::vec3(v.x, health->up, v.y), health->hit};
+		render->phase, render->swing, render->scale, glm::vec3(v.x, health->up, v.y), health->hit,
+		ecs_has(ecs, id, COMP_CHASE) ? attack_raise(ecs->chase[id].attack) : 0};
 	ecs_kill(ecs, id);
 }
 
@@ -380,6 +381,27 @@ static void	sys_health(t_ecs *ecs)
 		else if (ecs_has(ecs, id, COMP_HEALTH) && ecs->health[id].hp <= 0)
 			die(ecs, id);
 	}
+}
+
+/* The walkers that are close enough hit the player. Everybody has the same rhythm, but not the same start */
+static void	sys_attack(t_ecs *ecs)
+{
+	std::atomic<uint32_t> blows(0);
+
+	if (ecs->settings.walker_damage <= 0)
+		return;
+	ecs_each_parallel(ecs, COMP_POSITION | COMP_COLLIDER | COMP_CHASE, [&](int id) {
+		int			*attack = &ecs->chase[id].attack;
+		const float	radius = ecs->collider[id].radius;
+		const bool	close = glm::distance(ecs->position[id], ecs->player) < PLAYER_RADIUS + radius + ATTACK_REACH;
+
+		if (*attack == 0 && !close)
+			return;
+		*attack = (*attack + 1) % ATTACK_END;
+		if (*attack == ATTACK_BLOW && close)
+			blows += (uint32_t)(BLOW_UNIT * radius * radius / (WALKER_RADIUS * WALKER_RADIUS) + 0.5f);
+	});
+	ecs->blows += blows;
 }
 
 /* The legs follow the real speed : a blocked entity does not walk */
@@ -405,6 +427,7 @@ const t_system	g_systems[] = {
 	{"bullet",		sys_bullet},
 	{"rotate",		sys_rotate},
 	{"health",		sys_health},
+	{"attack",		sys_attack},
 	{"animate",		sys_animate},
 };
 const int		g_system_count = sizeof(g_systems) / sizeof(g_systems[0]);

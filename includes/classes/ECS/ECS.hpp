@@ -95,7 +95,26 @@ typedef struct s_chase
 	float		detour_time;	// > 0 : walking around an obstacle
 	glm::vec2	detour_dir;
 	float		stuck_time;		// how long it has been against a wall without moving (CHASE_FLOW)
+	int			attack;			// ticks since it started one, 0: it does not attack
 }	t_chase;
+
+/*
+An attack: the arms go up, come down on the player, then it waits. In ticks since the start.
+The blow only counts if the player is still there when the arms are down.
+*/
+#define ATTACK_UP		10
+#define ATTACK_BLOW		13
+#define ATTACK_END		20
+#define ATTACK_REACH	0.4f		// blocks between the two bodies
+#define BLOW_UNIT		1024		// the blow of a walker. The other kinds: by their weight
+
+/* How high the arms are, 0..1 */
+inline float	attack_raise(int attack)
+{
+	if (attack <= ATTACK_UP)
+		return (float)attack / ATTACK_UP;
+	return glm::max(0.0f, 1 - (float)(attack - ATTACK_UP) / (ATTACK_BLOW - ATTACK_UP));
+}
 
 typedef struct s_health
 {
@@ -146,6 +165,7 @@ enum e_chase
 The kinds of enemies. Their size on the screen and the rhythm of their legs come from the radius, their weight too.
 radius: 0.45 at most. The grid only looks one block around: two of them must not touch from further (Crowd.cpp).
 */
+#define PLAYER_RADIUS	0.3f		// for the entities. Against the blocks it is player.collision_radius, smaller
 #define WALKER_RADIUS	0.35f		// the model has this size at a scale of 1
 
 enum e_walker_kind
@@ -173,6 +193,7 @@ typedef struct s_ecs_settings
 	int			walker_brutes = 0;					// %, big, slow and hard to kill
 	float		walker_health = 1;					// less than the damage of any gun: one hit kills
 	glm::vec2	walker_speed = glm::vec2(2.5f, 4);	// slowest, fastest. Blocks per second
+	float		walker_damage = 0;					// of a blow to the player, 0: they do not attack
 	int			chase = CHASE_FLOW;					// e_chase
 	int			flow_radius = 128;					// blocks around the player, FLOW_MAX_RADIUS at most
 	float		bomb_fuse = 2;						// seconds
@@ -193,6 +214,7 @@ typedef struct s_pose
 	float		swing;
 	float		scale;
 	float		flash;		// 0..1
+	float		raise;		// of the arms of a walker that attacks, 0..1
 }	t_pose;
 
 /* A bomb that blew up, for the smoke and the sounds */
@@ -217,6 +239,7 @@ typedef struct s_death
 	float		scale;
 	glm::vec3	velocity;		// blocks per second, y up
 	float		hit;			// height of the bullet, 0: its whole body was thrown
+	float		raise;			// of its arms, see t_pose
 }	t_death;
 
 /* A bullet that touched something, for the dust and the sounds */
@@ -240,6 +263,7 @@ typedef struct s_snapshot
 	t_explosion								explosions[ECS_MAX_EXPLOSIONS];
 	int										impact_count;		// the same
 	t_impact								impacts[ECS_MAX_IMPACTS];
+	uint32_t								blows;				// that the player received, in BLOW_UNIT
 	int										death_count;
 	t_death									deaths[ECS_MAX_DEATHS];
 }	t_snapshot;
@@ -330,6 +354,7 @@ typedef struct s_ecs
 	t_explosion	explosions[ECS_MAX_EXPLOSIONS];
 	int			impact_count;
 	t_impact	impacts[ECS_MAX_IMPACTS];
+	uint32_t	blows;							// that the player received since the start, in BLOW_UNIT
 	int			death_count;
 	t_death		deaths[ECS_MAX_DEATHS];
 	float		system_us[ECS_MAX_SYSTEMS + 1];		// how long each one took in the last tick, then the snapshot

@@ -2,7 +2,6 @@
 
 #include <cmath>
 
-#define PLAYER_RADIUS	0.3f		// for the entities. Against the blocks it is player.collision_radius, smaller
 #define PUSH_PASSES		4
 #define PAIR_MARGIN		0.1f		// in blocks: a pair that is not further can touch after the first pushes
 #define ID_BLOCK		16384		// entities read by one task

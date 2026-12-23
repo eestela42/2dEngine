@@ -67,6 +67,8 @@ void	Simulation::frame(const Input &input)
 	const int framesPerTick = std::max(1, _params.run_fps / ECS_TICK_RATE);
 	if (!_ecsThread.joinable() && _frame % framesPerTick == 0)
 		ecs_tick(_ecs);
+	float blend;
+	_player.FollowECS(ecs_read_snapshot(_ecs, &blend), _params.ecs.walker_damage, frameInput.dt);
 	if (!_collectMeshes)
 		dropMeshes();
 }
