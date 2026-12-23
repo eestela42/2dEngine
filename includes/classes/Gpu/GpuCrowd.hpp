@@ -3,6 +3,7 @@
 
 #include <cstdint>
 #include <cstddef>
+#include <deque>
 #include <vector>
 #include <glad/glad.h>
 #include <glm/glm.hpp>
@@ -22,7 +23,7 @@ To draw them: the two last poses are in buffers[BUF_POSE_LAST] and buffers[BUF_P
 #define GPU_CROWD_MAX_WALKERS	(1 << 21)	// ID_BITS of common.glsl
 #define GPU_CROWD_MAX_BATCHES	16		// groups of new walkers in one tick, the others wait
 #define GPU_CROWD_MAX_BLASTS	8		// in one tick
-#define GPU_CROWD_MAX_BULLETS	1024
+#define GPU_CROWD_MAX_BULLETS	16384		// that fly at once. A power of 2, MAX_BULLETS in common.glsl
 #define GPU_CROWD_MAX_SPITS		262144		// a ring: a spit disappears if this many others start while it flies, or lies
 #define GPU_CROWD_MAX_DEATHS	512
 #define GPU_CROWD_MAX_IMPACTS	128
@@ -122,7 +123,7 @@ typedef struct s_gpu_tick
 	int			body_ticks;
 	int			max_bodies;
 	int			first_body;
-	int			unused;
+	int			first_bullet;
 	t_gpu_blast	blasts[GPU_CROWD_MAX_BLASTS];
 	t_gpu_batch	batches[GPU_CROWD_MAX_BATCHES];
 }	t_gpu_tick;
@@ -218,6 +219,12 @@ enum e_crowd_buffer
 	BUF_COUNT			// 16: all what an OpenGL shader can have here
 };
 
+typedef struct s_bullet_group
+{
+	int		count;
+	int		end;				// the last tick with something to do for them
+}	t_bullet_group;
+
 typedef struct s_gpu_crowd
 {
 	t_gpu_crowd_settings	settings;
@@ -231,6 +238,7 @@ typedef struct s_gpu_crowd
 	std::vector<t_gpu_blast>	blasts;
 	std::vector<t_gpu_bullet>	bullets;
 	std::vector<t_gpu_pose>		muzzles;	// where each of them is first seen
+	std::vector<int>			ends;		// the last tick of each of them
 
 	/* what the GPU has */
 	std::vector<t_gpu_chunk>	land;
@@ -252,13 +260,14 @@ typedef struct s_gpu_crowd
 	GLuint				bursts;				// the same
 	GLuint				spits;
 	GLuint				dead;
+	GLuint				freed;
 	GLuint				buffers[BUF_COUNT];
 	GLuint				uniforms;
 	int					tops;				// size of the last level of grid_sum.glsl
 	GLuint				sums[2];			// the levels above the cells
-	GLuint				walk, clear, count, sum_up, sum_top, sum_down, scatter, push, push_fire, giants_clear, giants_list, burst_clear, spit_fly, spit_start, leave, leave_sort, bullet, bullet_find, finish, body, spawn, empty;
-	int					next_bullet;
-	int					bullets_end;		// the last tick with something to do for them
+	GLuint				walk, clear, count, sum_up, sum_top, sum_down, scatter, push, push_fire, giants_clear, giants_list, burst_clear, spit_fly, spit_start, leave, leave_sort, bullet, bullet_find, finish, free_count, free_sum, free_list, body, spawn, empty;
+	/* the bullets that fly, from tick.first_bullet: groups of them that end in the same tick */
+	std::deque<t_bullet_group>	flying;
 	bool				clearing;			// everybody leaves in the next tick
 	int					chases_seen;		// see chase_changes in t_ecs
 	int					spawned;			// since the start: where the queue of free slots begins

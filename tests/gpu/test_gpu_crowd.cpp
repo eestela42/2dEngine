@@ -545,14 +545,13 @@ TEST(gpu_the_same_war_twice)
 	}
 }
 
-/* Only half of the dead come back: which slots they take is the order in which the others died */
-KNOWN_BUG(gpu_the_same_war_twice_when_half_come_back, "the order of the free slots is luck, so when some stay free two runs are different (die of finish.glsl)")
+/* Only half of the dead come back: the slots must be given back in the same order, whoever dies first on the card */
+TEST(gpu_the_same_war_twice_when_half_come_back)
 {
 	const t_run first = run_war(50, 1);
-	bool		same = true;
-	for (int i = 0; i < 5 && same; i++)			// luck: until it is seen
-		same = run_war(50, 1).bytes == first.bytes;
-	CHECK(same);
+
+	for (int i = 0; i < 5; i++)
+		CHECK(run_war(50, 1).bytes == first.bytes);
 }
 
 TEST(gpu_the_same_deaths_twice)

@@ -11,7 +11,6 @@ layout (std430, binding = 3) buffer Chases { Chase chase[]; };
 layout (std430, binding = 4) buffer Healths { Health health[]; };
 layout (std430, binding = 5) writeonly buffer Poses { Pose pose[]; };
 layout (std430, binding = 6) buffer PosesLast { Pose pose_last[]; };
-layout (std430, binding = 15) writeonly buffer FreeSlots { uint free_slots[]; };	// a queue: spawn.glsl takes them
 
 /* sys_attack. Returns how high the arms are */
 float	attack_player(uint id)
@@ -84,7 +83,7 @@ void	leave_body(uint id, vec2 v, vec4 a, float scale, float up)
 
 void	die(uint id, vec2 v, vec4 a, float scale)
 {
-	free_slots[atomicAdd(free_count, 1u) % capacity] = id;
+	atomicOr(freed[id / 32u], 1u << (id % 32u));
 	health[id].hp = NOBODY;
 	pose[id] = Pose(vec2(0), 0u, 0u);
 	if (explodes(id))

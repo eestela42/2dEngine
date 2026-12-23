@@ -8,6 +8,7 @@ The C++ side of these structs is in GpuCrowd.cpp, in the same order.
 #define HP_UNIT		1024.0			// hp is an integer, so two bullets can hurt the same walker at once
 
 #define MAX_BLASTS	8
+#define MAX_BULLETS	16384
 
 #define MAX_BATCHES	16
 #define KIND_COUNT	4
@@ -58,7 +59,7 @@ layout (std140, binding = 0) uniform Tick
 
 	vec2	walker_speed;
 	int		walker_hp;
-	int		bullet_slots;
+	int		bullet_slots;			// that can have one, from first_bullet: they are used in turn
 
 	vec4	kinds[KIND_COUNT];		// t_walker_kind, and the dice under which it is this kind
 
@@ -89,7 +90,7 @@ layout (std140, binding = 0) uniform Tick
 	int		body_ticks;				// that the dead stay
 	int		max_bodies;				// 0: they do not
 	int		first_body;				// of their poses
-	int		unused_1;
+	int		first_bullet;
 
 	Blast	blasts[MAX_BLASTS];
 	Batch	batches[MAX_BATCHES];
@@ -459,6 +460,12 @@ Pose	body_pose(vec2 pos, uint angles, float swing, float scale, float height, fl
 {
 	return Pose(pos, angles, packUnorm4x8(vec4(swing, (height - BODY_LOWEST) / 4.0, scale / 4.0, lean * 0.5 + 0.5)));
 }
+#endif
+
+#ifdef USE_FREED
+
+/* One bit for each slot whose walker died in this tick, then numbers for free_slots.glsl */
+layout (std430, binding = 10) buffer Freed { uint freed[]; };		// not the bodies of the grid: see tick in GpuCrowd.cpp
 #endif
 
 #ifdef USE_GIANTS

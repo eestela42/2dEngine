@@ -179,6 +179,16 @@ kills thousands of walkers in a tick. The others disappeared.
 - With 886,000 dead in 14 s, all in view: 0.2 ms per tick, and the frame goes from 9.5 to 10.0 ms with a million things drawn.
 - They do not touch each other: they can lie at the same place. And they stay on the ground, not on the blocks.
 
+Bullets by thousands (`--bullets N`, in each tick), with everything on:
+
+| bullets per second | before | now |
+|---|---|---|
+| 160 | 0.9 ms for the bullets, 320 ticks/s | 0.5 ms, 349 ticks/s |
+| 2,000 | 1.7 ms, 255 ticks/s | 0.7 ms, 327 ticks/s |
+| 20,000 | 11.1 ms, 80 ticks/s | 2.6 ms, 213 ticks/s |
+
+"Before" for the two last lines is with room for 16,384 of them, but one after the other. Before that, 1,024 was the most.
+
 The spitters: a part of the walkers spit where the player is. A block stops it, and the player can walk away.
 - Who spits in this tick only depends on the slot and on the tick: no state in the walker, nothing to remember.
 - A new spit takes the next place of a ring of 65,536, whoever comes first. The order is luck, but nothing depends on it:

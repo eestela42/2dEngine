@@ -243,11 +243,13 @@ more than 1,000,000 walkers, a native Linux or Windows driver.
 Around a player who does not move, once the crowd has settled, 8 passes do **not** give the crowd of the CPU: it is less squeezed
 (overlap 0.159, 0.228 on the CPU) and 17% wider. 4 passes give the same width. Measured by `make test-gpu`, see [gpu-tests.md](gpu-tests.md).
 
-`make test-gpu` compares the crowd with the ECS of the CPU, and has a `KNOWN_BUG` for each of these:
+`make test-gpu` compares the crowd with the ECS of the CPU. No `KNOWN_BUG` is left:
 
-- **1024 bullets in one tick at most.** With more, the first ones are lost.
-- **When only a part of the dead come back, two runs are not the same**: the free slots are in the order of the deaths,
-  and the GPU writes them in any order. When all come back, two runs are the same.
+- **Bullets**: 16,384 fly at once (it was 1,024), the oldest ones are lost after that. Their places are used in turn, and only the part with
+  bullets is looked at. All of them look for who is on their way at the same time, and the ones that meet nobody also fly there.
+  Only the ones that touch somebody go one after the other, because the first may kill who the second would hit.
+- **The free slots** go in their queue from the smallest (`free_slots.glsl`: one bit for each dead, then the bits are counted), and not in the
+  order in which the card finished them. So two runs are the same to the last bit, even when only a part of the dead come back.
 
 Over 512 deaths or 128 impacts in a tick, all are counted but only that many are given to the game, so the others leave no body
 and no dust. Health and damage stop at about a million (`HP_MOST`), so that two of them are still an int.

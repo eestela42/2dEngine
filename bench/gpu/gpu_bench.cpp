@@ -5,7 +5,7 @@ What can the GPU do for the crowd ? The scenario of bench/stress_bench.cpp, in c
 	make bench-gpu ARGS=check							compares it with the ECS of the CPU
 	make bench-gpu ARGS="sweep --ticks 600 16384"		the same, then other ways to push. 600 ticks: the crowd is around the player
 	make bench-gpu ARGS="driver --gpu AMD"				the problems of the driver, see Driver.hpp
-Options: --kinds (runners and brutes too), --giants (1%), --puddles (--spit, and they stay 5 s), --fire, --burst (20% explode when they die), --bodies (the dead stay 20 s), --far RADIUS, --all (all of these), --ticks N, --passes N, --relax X, --average X, --resort, --parallel-bullets, --no-timers, --sync
+Options: --kinds (runners and brutes too), --giants (1%), --puddles (--spit, and they stay 5 s), --fire, --burst (20% explode when they die), --bodies (the dead stay 20 s), --bullets N (in each tick, 8), --far RADIUS, --all (all of these), --ticks N, --passes N, --relax X, --average X, --resort, --parallel-bullets, --no-timers, --sync
 What the numbers say: docs/gpu.md
 */
 #include "Context.hpp"
@@ -118,14 +118,16 @@ static glm::vec2	player_at(int tick)
 	return 0.5f + 2.0f * glm::vec2(std::cos(tick * 0.2f), std::sin(tick * 0.2f));
 }
 
+static int	g_bullets = 8;			// --bullets, in each tick. More than 8: all around the player
+
 static t_shot	shot_at(int tick)
 {
 	t_shot shot = {};
 
 	shot.pos = player_at(tick);
 	shot.dir = glm::vec2(std::cos(tick * 0.37f), std::sin(tick * 0.37f));
-	shot.bullets = 8;
-	shot.spread = 0.2f;
+	shot.bullets = g_bullets;
+	shot.spread = g_bullets > 8 ? (float)M_PI : 0.2f;
 	shot.speed = 60;
 	shot.range = 40;
 	shot.damage = 30;
@@ -764,6 +766,8 @@ static t_options	read_options(int argc, char **argv)
 			options.crowd.timers = false;
 		else if (name == "--all")
 			g_kinds = g_spit = g_fire = true, g_giants = 1, g_burst = 20, g_bodies = 20, g_puddles = 5, g_far = FLOW_FAR_RADIUS;
+		else if (name == "--bullets" && i + 1 < argc)
+			g_bullets = std::max(0, atoi(argv[++i]));
 		else if (name == "--bodies")
 			g_bodies = 20;
 		else if (name == "--burst")

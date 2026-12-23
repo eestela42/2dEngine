@@ -171,15 +171,38 @@ static int	walkers_hit_by(int bullets)
 	return hit;
 }
 
-TEST(gpu_bullets_all_the_slots)
+TEST(gpu_bullets_by_thousands)
 {
-	CHECK_EQ(walkers_hit_by(1023), 1023);
-	CHECK_EQ(walkers_hit_by(1024), 1024);
+	CHECK_EQ(walkers_hit_by(1), 1);
+	CHECK_EQ(walkers_hit_by(1500), 1500);
+	CHECK_EQ(walkers_hit_by(6000), 6000);
 }
 
-KNOWN_BUG(gpu_bullets_more_than_the_slots, "over 1024 bullets in a tick the first ones are lost without a word, the CPU has no such limit (send_bullets)")
+/* The places of the bullets are used in turn, again and again: none is lost at the end of them, and none hits twice */
+TEST(gpu_bullets_around_the_places)
 {
-	CHECK_EQ(walkers_hit_by(1500), 1500);
+	t_scene	scene;
+	t_shot	shot = make_shot(glm::vec2(0.5f), glm::vec2(1, 0), 0.01f);		// more would push it out of the range
+	int		sent = 0;
+
+	scene_make(&scene, glm::vec2(0), 100);
+	scene.ecs->settings.walker_speed = glm::vec2(0);
+	scene.ecs->settings.walker_health = 1000;
+	ecs_spawn_walker(scene.ecs, glm::vec2(5.5f, 0.5f));
+	scene_start(&scene);
+	shot.bullets = 1700;
+	for (int tick = 0; tick < 24; tick++)
+	{
+		ecs_send_shot(scene.ecs, &shot);
+		sent += shot.bullets;
+		tick_at(scene.ecs, FAR_PLAYER);
+	}
+	CHECK_GT(sent, 2 * GPU_CROWD_MAX_BULLETS);
+	CHECK_NEAR(gpu_walkers(scene.crowd)[0].hp, 1000 - sent * 10.0 / 1024, 0.1);
+	for (int tick = 0; tick < 8; tick++)
+		tick_at(scene.ecs, FAR_PLAYER);
+	CHECK_EQ(scene.crowd->tick.bullet_slots, 0);
+	CHECK_EQ(gpu_bullets(scene.crowd), 0);
 }
 
 /*

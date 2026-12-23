@@ -143,7 +143,7 @@ static void	make_events(t_gpu_crowd *crowd)
 static void	load_shaders(t_gpu_crowd *crowd)
 {
 	const std::string tiles = "#define USE_TILES\n", events = "#define USE_EVENTS\n", giants = "#define USE_GIANTS\n";
-	const std::string bursts = "#define USE_BURSTS\n", blasts = "#define USE_BLASTS\n", bodies = "#define USE_BODIES\n";
+	const std::string bursts = "#define USE_BURSTS\n", blasts = "#define USE_BLASTS\n", bodies = "#define USE_BODIES\n", freed = "#define USE_FREED\n";
 	const std::string each = "#define EACH " + std::to_string(SUM_EACH) + "u\n";
 	const std::string in_order = crowd->settings.bullets_in_order ? "#define IN_ORDER\n" : "";
 	const struct { GLuint *program; const char *file; std::string defines; } shaders[] = {
@@ -163,7 +163,10 @@ static void	load_shaders(t_gpu_crowd *crowd)
 		{&crowd->burst_clear, "burst_clear.glsl", bursts},
 		{&crowd->bullet, "bullet.glsl", tiles + events + in_order},
 		{&crowd->bullet_find, "bullet.glsl", tiles + events + "#define FIND\n"},
-		{&crowd->finish, "finish.glsl", events + bursts + bodies},
+		{&crowd->finish, "finish.glsl", events + bursts + bodies + freed},
+		{&crowd->free_count, "free_slots.glsl", events + freed + "#define COUNT\n"},
+		{&crowd->free_sum, "free_slots.glsl", events + freed + "#define SUM\n"},
+		{&crowd->free_list, "free_slots.glsl", events + freed},
 		{&crowd->body, "body.glsl", tiles + blasts + bodies},
 		{&crowd->spit_fly, "spit.glsl", tiles + events + "#define FLY\n"},
 		{&crowd->spit_start, "spit.glsl", tiles + events},
@@ -196,6 +199,12 @@ static std::vector<t_gpu_bullet>	free_bullets()
 
 	nobody.range = -1;
 	return std::vector<t_gpu_bullet>(GPU_CROWD_MAX_BULLETS, nobody);
+}
+
+/* As block_count in free_slots.glsl */
+static int	free_blocks(const t_gpu_crowd *crowd)
+{
+	return crowd->tick.capacity / (32 * 256) + 1;
 }
 
 /* As giants_side in common.glsl */
@@ -233,6 +242,7 @@ static void	make_buffers(t_gpu_crowd *crowd, const t_ecs *ecs)
 	crowd->giants = make_buffer((giants_cells(crowd) + 1 + (size_t)room * 3) * sizeof(uint32_t), NULL);
 	/* one place even without bodies: the shaders have to find something */
 	crowd->dead = make_buffer(std::max(crowd->tick.max_bodies, 1) * (size_t)DEAD_SIZE, NULL);
+	crowd->freed = make_buffer((room / 32 + 1 + free_blocks(crowd)) * sizeof(uint32_t), NULL);
 	crowd->bursts = make_buffer((BURST_CELLS + 1 + (size_t)room * 3) * sizeof(uint32_t), NULL);
 	crowd->spits = make_buffer((GPU_CROWD_MAX_SPITS * SPIT_FLOATS + 2) * sizeof(float),
 		std::vector<float>(GPU_CROWD_MAX_SPITS * SPIT_FLOATS + 2, 0).data());
@@ -247,7 +257,7 @@ static void	make_buffers(t_gpu_crowd *crowd, const t_ecs *ecs)
 static void	free_buffers(t_gpu_crowd *crowd)
 {
 	const GLuint programs[] = {crowd->walk, crowd->clear, crowd->count, crowd->sum_up, crowd->sum_top, crowd->sum_down,
-		crowd->scatter, crowd->push, crowd->push_fire, crowd->giants_clear, crowd->giants_list, crowd->burst_clear, crowd->spit_fly, crowd->spit_start, crowd->leave, crowd->leave_sort, crowd->bullet, crowd->bullet_find, crowd->finish, crowd->body, crowd->spawn, crowd->empty};
+		crowd->scatter, crowd->push, crowd->push_fire, crowd->giants_clear, crowd->giants_list, crowd->burst_clear, crowd->spit_fly, crowd->spit_start, crowd->leave, crowd->leave_sort, crowd->bullet, crowd->bullet_find, crowd->finish, crowd->free_count, crowd->free_sum, crowd->free_list, crowd->body, crowd->spawn, crowd->empty};
 
 	glFinish();
 	for (GLuint program : programs)
@@ -263,6 +273,7 @@ static void	free_buffers(t_gpu_crowd *crowd)
 	glDeleteBuffers(1, &crowd->giants);
 	glDeleteBuffers(1, &crowd->bursts);
 	glDeleteBuffers(1, &crowd->dead);
+	glDeleteBuffers(1, &crowd->freed);
 }
 
 static void	add_walkers(void *ctx, int count, glm::vec2 pos, float radius)
@@ -280,14 +291,14 @@ static void	add_blast(void *ctx, const t_explosion *from)
 }
 
 /*
-Until this one stops. 4: it is drawn where it stopped, then its place is cleaned in both buffers of poses, and one for the
+When this one stops. 4: it is drawn where it stopped, then its place is cleaned in both buffers of poses, and one for the
 last digit of its range.
 */
-static void	keep_bullets(t_gpu_crowd *crowd, float range, float speed)
+static int	bullet_end(const t_gpu_crowd *crowd, float range, float speed)
 {
 	const float ticks = glm::clamp(range / glm::max(speed * ECS_DT, 0.001f), 0.0f, 1e6f);
 
-	crowd->bullets_end = std::max(crowd->bullets_end, crowd->tick.tick + (int)ceilf(ticks) + 4);
+	return crowd->tick.tick + (int)ceilf(ticks) + 4;
 }
 
 static void	add_bullets(void *ctx, t_ecs *ecs, const t_shot *shot)
@@ -295,7 +306,6 @@ static void	add_bullets(void *ctx, t_ecs *ecs, const t_shot *shot)
 	t_gpu_crowd			*crowd = (t_gpu_crowd *)ctx;
 	const t_pierce_odds	odds = pierce_odds(&shot->pierce);
 
-	keep_bullets(crowd, shot->range, shot->speed);
 	for (int i = 0; i < shot->bullets; i++)
 	{
 		const float		yaw = atan2f(shot->dir.x, shot->dir.y) + ecs_random(ecs, -shot->spread, shot->spread);
@@ -305,6 +315,7 @@ static void	add_bullets(void *ctx, t_ecs *ecs, const t_shot *shot)
 		const glm::vec2	muzzle = shot->pos + glm::vec2(shot->muzzle.x, shot->muzzle.z);
 
 		crowd->bullets.push_back(bullet);
+		crowd->ends.push_back(bullet_end(crowd, shot->range, shot->speed));
 		crowd->muzzles.push_back({muzzle, glm::packSnorm2x16(glm::vec2(remainderf(yaw, 2 * (float)M_PI) / (float)M_PI, 0)),
 			glm::packUnorm4x8(glm::vec4(0, 0.5f, 0.25f, shot->muzzle.y / 4))});
 	}
@@ -320,6 +331,7 @@ static void	clear(void *ctx)
 	crowd->batches.clear();
 	crowd->bullets.clear();
 	crowd->muzzles.clear();
+	crowd->ends.clear();
 }
 
 static void	tick(void *ctx, t_ecs *ecs);
@@ -333,7 +345,7 @@ static void	take_bullets(t_gpu_crowd *crowd, const t_ecs *ecs)
 		t_gpu_bullet	bullet = {ecs->position[id], from->v, from->range, from->damage, from->pierce, from->hit_count, ecs->birth[id], {}};
 
 		std::fill(std::begin(bullet.hits), std::end(bullet.hits), UINT32_MAX);
-		keep_bullets(crowd, from->range, glm::length(from->v));
+		crowd->ends.push_back(bullet_end(crowd, from->range, glm::length(from->v)));
 		crowd->bullets.push_back(bullet);
 		crowd->muzzles.push_back({ecs->position[id], glm::packSnorm2x16(glm::vec2(ecs->rotation[id].yaw / (float)M_PI, 0)),
 			glm::packUnorm4x8(glm::vec4(0, 0.5f, 0.25f, BULLET_HEIGHT / 4))});
@@ -357,7 +369,6 @@ t_gpu_crowd	*gpu_crowd_create(t_ecs *ecs, int capacity, int window, const t_gpu_
 	crowd->tick.cells_side = side;
 	crowd->tick.relax = settings.relax;
 	crowd->tick.average = settings.average;
-	crowd->tick.bullet_slots = GPU_CROWD_MAX_BULLETS;
 	crowd->land.resize(chunks * chunks);
 	/* one more cell: where the last one ends. Then each level is full: the shader has no side to check */
 	crowd->tops = side * side / (SUM_EACH * SUM_EACH) + 1;
@@ -481,20 +492,53 @@ static void	send_flow(t_gpu_crowd *crowd, const t_ecs *ecs)
 	crowd->flow_on = on;
 }
 
+/* The places of the ones that stopped are free. The oldest group first: one that flies for long keeps the ones after it */
+static void	forget_bullets(t_gpu_crowd *crowd)
+{
+	t_gpu_tick *tick = &crowd->tick;
+
+	while (!crowd->flying.empty() && (crowd->flying.front().end < tick->tick || tick->bullet_slots > GPU_CROWD_MAX_BULLETS))
+	{
+		t_bullet_group	*oldest = &crowd->flying.front();
+		const int		count = oldest->end < tick->tick ? oldest->count
+			: std::min(oldest->count, tick->bullet_slots - GPU_CROWD_MAX_BULLETS);		// too many: the new ones take their places
+
+		tick->first_bullet = (tick->first_bullet + count) % GPU_CROWD_MAX_BULLETS;
+		tick->bullet_slots -= count;
+		oldest->count -= count;
+		if (oldest->count == 0)
+			crowd->flying.pop_front();
+	}
+}
+
 static void	send_bullets(t_gpu_crowd *crowd)
 {
-	/* the oldest slots are free again: a bullet lives less than a second */
-	for (size_t i = 0; i < crowd->bullets.size(); i++)
-	{
-		const int slot = crowd->next_bullet;
+	const int	poses = crowd->tick.capacity;
 
-		glNamedBufferSubData(crowd->buffers[BUF_BULLETS], slot * sizeof(t_gpu_bullet), sizeof(t_gpu_bullet), &crowd->bullets[i]);
-		glNamedBufferSubData(crowd->buffers[BUF_POSE_LAST], (crowd->tick.capacity + slot) * sizeof(t_gpu_pose),
-			sizeof(t_gpu_pose), &crowd->muzzles[i]);
-		crowd->next_bullet = (slot + 1) % GPU_CROWD_MAX_BULLETS;
+	/* more than all the places: only the last ones */
+	const size_t	lost = crowd->bullets.size() - std::min(crowd->bullets.size(), (size_t)GPU_CROWD_MAX_BULLETS);
+	/* one copy, two at the end of the places: a copy for each bullet is slow */
+	for (size_t i = lost; i < crowd->bullets.size();)
+	{
+		const int		slot = (crowd->tick.first_bullet + crowd->tick.bullet_slots) % GPU_CROWD_MAX_BULLETS;
+		const size_t	count = std::min(crowd->bullets.size() - i, (size_t)(GPU_CROWD_MAX_BULLETS - slot));
+
+		glNamedBufferSubData(crowd->buffers[BUF_BULLETS], slot * sizeof(t_gpu_bullet), count * sizeof(t_gpu_bullet), &crowd->bullets[i]);
+		glNamedBufferSubData(crowd->buffers[BUF_POSE_LAST], (poses + slot) * sizeof(t_gpu_pose), count * sizeof(t_gpu_pose),
+			&crowd->muzzles[i]);
+		for (size_t j = i; j < i + count; j++)
+		{
+			if (crowd->flying.empty() || crowd->flying.back().end != crowd->ends[j])
+				crowd->flying.push_back({0, crowd->ends[j]});
+			crowd->flying.back().count++;
+		}
+		crowd->tick.bullet_slots += (int)count;
+		i += count;
 	}
+	forget_bullets(crowd);
 	crowd->bullets.clear();
 	crowd->muzzles.clear();
+	crowd->ends.clear();
 }
 
 /* The new walkers take the slots that are free for sure: who does not find one is lost, as in the ECS */
@@ -721,7 +765,6 @@ static void	clear_all(t_gpu_crowd *crowd)
 		glClearNamedBufferData(crowd->spits, GL_R32UI, GL_RED_INTEGER, GL_UNSIGNED_INT, NULL);
 	bind_buffers(crowd);
 	run(crowd->empty, crowd->tick.capacity, 128);
-	keep_bullets(crowd, 0, 0);			// their poses
 	clear_bursts(crowd);
 }
 
@@ -763,11 +806,11 @@ static void	run_bullets(t_gpu_crowd *crowd)
 	sort_in_cells(crowd);
 	if (crowd->settings.bullets_in_order)
 	{
-		run(crowd->bullet_find, GPU_CROWD_MAX_BULLETS, 16);
+		run(crowd->bullet_find, crowd->tick.bullet_slots, 16);
 		run(crowd->bullet, 1, 1);
 	}
 	else
-		run(crowd->bullet, GPU_CROWD_MAX_BULLETS, 16);
+		run(crowd->bullet, crowd->tick.bullet_slots, 16);
 }
 
 static void	run_spits(const t_gpu_crowd *crowd)
@@ -797,6 +840,8 @@ static void	tick(void *ctx, t_ecs *ecs)
 	if (crowd->clearing)
 		clear_all(crowd);
 	send_bullets(crowd);
+	/* again: a clear needs the tick, and comes before the bullets */
+	glNamedBufferSubData(crowd->uniforms, 0, sizeof(crowd->tick), &crowd->tick);
 	bind_buffers(crowd);
 	const int	count = crowd->tick.count;
 
@@ -819,11 +864,15 @@ static void	tick(void *ctx, t_ecs *ecs)
 	if (crowd->tick.bursts_on || crowd->tick.tick == 0)
 		clear_bursts(crowd);
 	start_pass(crowd, timers, PASS_BULLET);
-	if (crowd->tick.tick <= crowd->bullets_end)
+	if (crowd->tick.bullet_slots > 0)
 		run_bullets(crowd);
 	start_pass(crowd, timers, PASS_FINISH);
 	glBindBufferBase(GL_SHADER_STORAGE_BUFFER, BUF_CELLS, crowd->dead);		// the grid is not needed any more
+	glBindBufferBase(GL_SHADER_STORAGE_BUFFER, BUF_BODIES, crowd->freed);
 	run(crowd->finish, count, 128);
+	run(crowd->free_count, free_blocks(crowd), 16);
+	run(crowd->free_sum, 1, 1);
+	run(crowd->free_list, free_blocks(crowd), 16);
 	start_pass(crowd, timers, PASS_BODY);
 	if (crowd->tick.max_bodies > 0)
 		run(crowd->body, gpu_crowd_bodies(crowd), 128);

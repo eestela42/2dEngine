@@ -3,7 +3,7 @@ sys_bullet. A bullet only looks at the cells it crosses.
 IN_ORDER: one invocation does all the bullets, one after the other as the CPU. A walker killed by a bullet is not there
 for the next one, so the result is always the same. Without it they all fly at once, and who hits first is luck.
 FIND: before IN_ORDER, all the bullets at once: who is on the way of each, the closest first. This is nearly all the work, and
-it does not depend on the order.
+it does not depend on the order. The ones that meet nobody also fly there: they change nothing for the others.
 */
 #ifdef IN_ORDER
 layout (local_size_x = 1) in;
@@ -45,7 +45,7 @@ struct Found
 	float	end;					// where a wall stops it
 	uint	count;
 	uint	more;					// 1: there were others, further
-	uint	unused;
+	uint	done;					// 1: it met nobody, there is nothing left to do
 	uvec2	list[FOUND_MOST];		// how far (the bits of a float), id
 };
 
@@ -130,7 +130,10 @@ void	find_all(uint b)
 	uint		count = 0u, more = 0u;
 
 	if (range <= 0.0)
+	{
+		founds[b].count = founds[b].more = 0u;
 		return;
+	}
 	const float	speed = length(bullets[b].v);
 	const vec2	dir = bullets[b].v / speed;
 	const vec2	from = bullets[b].pos;
@@ -213,7 +216,7 @@ void	fly(uint b)
 	const vec2	dir = bullets[b].v / speed;
 	const vec2	from = bullets[b].pos;
 	const float	way = min(speed * DT, range);
-#ifdef IN_ORDER
+#if defined(IN_ORDER) || defined(FIND)
 	float		end = founds[b].end;
 	uint		next = 0u;
 #else
@@ -279,16 +282,28 @@ void	tick_bullet(uint b)
 	draw(b);
 }
 
+/* The oldest one first */
+uint	bullet_of(uint n)
+{
+	return (uint(first_bullet) + n) & (MAX_BULLETS - 1u);
+}
+
 void main()
 {
 #ifdef FIND
-	if (gl_GlobalInvocationID.x < bullet_slots)
-		find_all(gl_GlobalInvocationID.x);
-#elif defined(IN_ORDER)
-	for (uint b = 0u; b < bullet_slots; b++)
+	if (gl_GlobalInvocationID.x >= bullet_slots)
+		return;
+	const uint b = bullet_of(gl_GlobalInvocationID.x);
+	find_all(b);
+	founds[b].done = founds[b].count + founds[b].more == 0u ? 1u : 0u;
+	if (founds[b].done != 0u)
 		tick_bullet(b);
+#elif defined(IN_ORDER)
+	for (uint n = 0u; n < bullet_slots; n++)
+		if (founds[bullet_of(n)].done == 0u)
+			tick_bullet(bullet_of(n));
 #else
 	if (gl_GlobalInvocationID.x < bullet_slots)
-		tick_bullet(gl_GlobalInvocationID.x);
+		tick_bullet(bullet_of(gl_GlobalInvocationID.x));
 #endif
 }
