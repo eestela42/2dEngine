@@ -102,7 +102,8 @@ void	add_impact(vec2 pos, uint wall)
 bool	hit_target(uint b, uint target, vec2 pos, vec2 dir)
 {
 	const float	damage = bullets[b].damage;
-	const int	before = atomicAdd(health[target].hp, -int(damage * HP_UNIT));
+	const int	lost = hp_units(damage * HP_UNIT);
+	const int	before = atomicAdd(health[target].hp, -lost);
 
 	if (before <= 0)
 		return false;
@@ -110,7 +111,7 @@ bool	hit_target(uint b, uint target, vec2 pos, vec2 dir)
 	add_impact(pos, 0u);
 	health[target].hurt_time = 0.15;
 	health[target].fall = packHalf2x16(vec2(1.5, BULLET_HEIGHT));
-	if (before - int(damage * HP_UNIT) > 0)
+	if (before - lost > 0)
 		velocity[target] += dir * damage * 0.08;
 	else
 		velocity[target] = dir * (4.0 + damage * 0.03);
@@ -171,8 +172,6 @@ void	draw(uint b)
 
 void	tick_bullet(uint b)
 {
-	if (clear != 0)
-		bullets[b].range = FREE;
 	if (bullets[b].range != FREE)
 		fly(b);
 	draw(b);

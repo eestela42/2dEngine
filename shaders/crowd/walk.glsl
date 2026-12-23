@@ -133,7 +133,11 @@ vec2	choose_direction(inout Chase c, uint id, vec2 pos, vec2 v, vec2 to_player)
 		c.detour_dir = dir;
 		return dir;
 	}
-	squeeze(c, v);
+	/* only with a flow field, as on the CPU */
+	if (flow_side > 0)
+		squeeze(c, v);
+	else
+		c.squeeze = 0.0;
 	/* too far to know: straight, and around what blocks it */
 	if (c.hit != 0u)
 		start_detour(c, id, to_player);

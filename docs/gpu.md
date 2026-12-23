@@ -237,3 +237,18 @@ The other measures of this page are from before these fixes.
 
 Not done: drawing, the flow field on the GPU, a field bigger than 128 blocks, bullet and bomb poses, a chunk table that moves,
 more than 1,000,000 walkers, a native Linux or Windows driver.
+
+## Limits that are known
+
+`make test-gpu` compares the crowd with the ECS of the CPU, and has a `KNOWN_BUG` for each of these:
+
+- **1024 bullets in one tick at most.** With more, the first ones are lost.
+- **A bullet can miss a walker who was pushed more than 0.35 block out of its cell in this same tick.** It needs a pile:
+  the test puts 200 walkers at the same place.
+- **When only a part of the dead come back, two runs are not the same**: the free slots are in the order of the deaths,
+  and the GPU writes them in any order. When all come back, two runs are the same.
+
+Over 512 deaths or 128 impacts in a tick, all are counted but only that many are given to the game, so the others leave no body
+and no dust. Health and damage stop at about a million (`HP_MOST`), so that two of them are still an int.
+
+A clear is done before everything else of its tick (`clear.glsl`): who is sent after it, even in the same tick, stays.

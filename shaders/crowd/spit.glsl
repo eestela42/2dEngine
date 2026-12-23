@@ -44,7 +44,7 @@ void main()
 	const uint i = gl_GlobalInvocationID.x;
 	Spit spit = spits[i];
 
-	if (spit.way == 0.0 || spit.left <= 0.0 || clear != 0)
+	if (spit.way == 0.0 || spit.left <= 0.0)
 	{
 		spits[i].way = 0.0;
 		pose[first_spit + i] = Pose(vec2(0), 0u, 0u);

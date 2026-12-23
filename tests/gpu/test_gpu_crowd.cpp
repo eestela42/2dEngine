@@ -384,7 +384,7 @@ TEST(gpu_the_door_is_not_locked)
 }
 
 /* On the CPU only the flow field squeezes them, and going back to straight ends it */
-KNOWN_BUG(gpu_no_squeeze_when_straight, "walkers that chase straight get thinner when they are stuck, not on the CPU (choose_direction of walk.glsl)")
+TEST(gpu_no_squeeze_when_straight)
 {
 	t_scene cpu, gpu;
 	float	thinner[2] = {0, 0};
@@ -526,7 +526,7 @@ KNOWN_BUG(gpu_the_same_war_twice_when_half_come_back, "the order of the free slo
 	CHECK(same);
 }
 
-KNOWN_BUG(gpu_the_same_deaths_twice, "the deaths of a tick are given in an order that is luck (die of finish.glsl)")
+TEST(gpu_the_same_deaths_twice)
 {
 	const t_run first = run_war(100, 1);
 	bool		same = true;

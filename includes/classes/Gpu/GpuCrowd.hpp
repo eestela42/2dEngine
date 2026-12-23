@@ -159,7 +159,8 @@ typedef struct s_gpu_events
 	uint32_t		free_count;
 	uint32_t		blows;
 	uint32_t		spit_hits;
-	uint32_t		unused[3];
+	uint32_t		deaths_before;
+	uint32_t		unused[2];
 	t_gpu_death		deaths[GPU_CROWD_MAX_DEATHS];
 	t_gpu_impact	impacts[GPU_CROWD_MAX_IMPACTS];
 }	t_gpu_events;
@@ -233,9 +234,10 @@ typedef struct s_gpu_crowd
 	GLuint				uniforms;
 	int					tops;				// size of the last level of grid_sum.glsl
 	GLuint				sums[2];			// the levels above the cells
-	GLuint				walk, clear, count, sum_up, sum_top, sum_down, scatter, push, push_fire, spit_fly, spit_start, leave, leave_sort, bullet, finish, spawn;
+	GLuint				walk, clear, count, sum_up, sum_top, sum_down, scatter, push, push_fire, spit_fly, spit_start, leave, leave_sort, bullet, finish, spawn, empty;
 	int					next_bullet;
 	int					spawned;			// since the start: where the queue of free slots begins
+	int					left;				// at least this many left: a clear is known before its events
 
 	/* the events of the last ticks, on their way back */
 	GLuint				back[GPU_CROWD_MAX_DELAY];
@@ -257,7 +259,7 @@ NULL when this GPU cannot do it: the ECS is not changed, and does everything as 
 */
 t_gpu_crowd	*gpu_crowd_create(t_ecs *ecs, int capacity, int window, const t_gpu_crowd_settings &settings);
 void	gpu_crowd_free(t_gpu_crowd *crowd, t_ecs *ecs);
-int		gpu_crowd_alive(const t_gpu_crowd *crowd);		// as far as the CPU knows: settings.delay ticks ago
+int		gpu_crowd_alive(const t_gpu_crowd *crowd);		// as far as the CPU knows: the deaths are settings.delay ticks late, a clear is not
 
 /* Waits for the GPU and copies a buffer: for the checks, much too slow for a game */
 template <typename T>

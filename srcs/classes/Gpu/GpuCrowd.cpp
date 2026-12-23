@@ -4,6 +4,7 @@
 #include <algorithm>
 #include <chrono>
 #include <cmath>
+#include <cstddef>
 #include <cstdio>
 #include <cstring>
 #include <glm/gtc/packing.hpp>
@@ -13,6 +14,7 @@
 #define SHADERS		"shaders/crowd/"
 #define SUM_EACH	64			// numbers for one invocation of grid_sum.glsl
 #define HP_UNIT		1024
+#define HP_MOST		1000000000	// two of them are still an int
 #define SPIT_FLOATS	6			// Spit in spit.glsl. All at 0: its place is free
 #define NOBODY		(-2147483647)
 #define SUM_LOWER	9			// its bindings: the ones of the cells and of the bodies
@@ -69,6 +71,26 @@ static GLuint	make_buffer(size_t size, const void *data)
 }
 
 /* The walkers of the ECS take the first slots, in the order of their ids */
+static bool	is_walker(const t_ecs *ecs, int id)
+{
+	return ecs_has(ecs, id, COMP_POSITION | COMP_CHASE | COMP_HEALTH);
+}
+
+/* As make_pose in common.glsl, without what lasts less than a tick */
+static t_gpu_pose	pose_of(const t_ecs *ecs, int id)
+{
+	const t_render	*render = &ecs->render[id];
+	const glm::vec2	turns = glm::vec2(ecs->rotation[id].yaw, render->phase) / (float)M_PI;
+
+	return {ecs->position[id], glm::packSnorm2x16(turns), glm::packUnorm4x8(glm::vec4(render->swing, 0, render->scale / 4, 0))};
+}
+
+/* Never 0, or it would be dead */
+static int	hp_units(float hp)
+{
+	return (int)glm::clamp(hp * HP_UNIT, 1.0f, (float)HP_MOST);
+}
+
 static void	take_walkers(t_gpu_crowd *crowd, const t_ecs *ecs)
 {
 	const int					room = crowd->tick.capacity;
@@ -83,13 +105,13 @@ static void	take_walkers(t_gpu_crowd *crowd, const t_ecs *ecs)
 		free_slots[i] = i;
 	for (int id = 0; id < ecs->end && count < room; id++)
 	{
-		if (!ecs_has(ecs, id, COMP_POSITION | COMP_CHASE | COMP_HEALTH))
+		if (!is_walker(ecs, id))
 			continue;
 		positions[count] = ecs->position[id];
 		velocities[count] = ecs->velocity[id].v;
 		anims[count] = glm::vec4(ecs->rotation[id].yaw, ecs->rotation[id].target, ecs->render[id].phase, ecs->render[id].swing);
 		chases[count] = {ecs->chase[id].speed, 0, glm::vec2(0), 0, 0, ecs->collider[id].radius, 0};
-		healths[count] = {(int)(ecs->health[id].hp * HP_UNIT), 0, 0, (uint32_t)count};
+		healths[count] = {hp_units(ecs->health[id].hp), 0, 0, (uint32_t)count};
 		count++;
 	}
 	crowd->spawned = crowd->tick.count = count;
@@ -135,6 +157,7 @@ static void	load_shaders(t_gpu_crowd *crowd)
 		{&crowd->spit_fly, "spit.glsl", tiles + events + "#define FLY\n"},
 		{&crowd->spit_start, "spit.glsl", tiles + events},
 		{&crowd->spawn, "spawn.glsl", ""},
+		{&crowd->empty, "clear.glsl", events},
 	};
 
 	crowd->ok = true;
@@ -156,15 +179,27 @@ static bool	gpu_can()
 	return buffers >= BUF_COUNT;
 }
 
+static std::vector<t_gpu_bullet>	free_bullets()
+{
+	t_gpu_bullet nobody = {};
+
+	nobody.range = -1;
+	return std::vector<t_gpu_bullet>(GPU_CROWD_MAX_BULLETS, nobody);
+}
+
 static void	make_buffers(t_gpu_crowd *crowd, const t_ecs *ecs)
 {
 	const int	room = crowd->tick.capacity, chunks = crowd->tick.land_chunks * crowd->tick.land_chunks;
-	t_gpu_bullet	nobody = {};
+	const std::vector<t_gpu_bullet> bullets = free_bullets();
 
-	nobody.range = -1;
-	const std::vector<t_gpu_bullet> bullets(GPU_CROWD_MAX_BULLETS, nobody);
 	take_walkers(crowd, ecs);
-	crowd->buffers[BUF_POSE] = make_buffer((room + GPU_CROWD_MAX_BULLETS + GPU_CROWD_MAX_SPITS) * sizeof(t_gpu_pose), NULL);
+	/* where they are in the ECS: it is their last pose in the first tick */
+	std::vector<t_gpu_pose>	poses(room + GPU_CROWD_MAX_BULLETS + GPU_CROWD_MAX_SPITS);
+	int						taken = 0;
+	for (int id = 0; id < ecs->end && taken < room; id++)
+		if (is_walker(ecs, id))
+			poses[taken++] = pose_of(ecs, id);
+	crowd->buffers[BUF_POSE] = make_buffer(poses.size() * sizeof(t_gpu_pose), poses.data());
 	crowd->buffers[BUF_POSE_LAST] = make_buffer((room + GPU_CROWD_MAX_BULLETS + GPU_CROWD_MAX_SPITS) * sizeof(t_gpu_pose), NULL);
 	crowd->buffers[BUF_TILES] = make_buffer(chunks * (sizeof(t_tile_rows) + sizeof(uint32_t)), NULL);
 	crowd->buffers[BUF_FLOW] = make_buffer((FAR_FIRST + FLOW_SIDE(FLOW_FAR_RADIUS) * FLOW_SIDE(FLOW_FAR_RADIUS)) * sizeof(uint32_t), NULL);
@@ -187,7 +222,7 @@ static void	make_buffers(t_gpu_crowd *crowd, const t_ecs *ecs)
 static void	free_buffers(t_gpu_crowd *crowd)
 {
 	const GLuint programs[] = {crowd->walk, crowd->clear, crowd->count, crowd->sum_up, crowd->sum_top, crowd->sum_down,
-		crowd->scatter, crowd->push, crowd->push_fire, crowd->spit_fly, crowd->spit_start, crowd->leave, crowd->leave_sort, crowd->bullet, crowd->finish, crowd->spawn};
+		crowd->scatter, crowd->push, crowd->push_fire, crowd->spit_fly, crowd->spit_start, crowd->leave, crowd->leave_sort, crowd->bullet, crowd->finish, crowd->spawn, crowd->empty};
 
 	glFinish();
 	for (GLuint program : programs)
@@ -240,12 +275,29 @@ static void	clear(void *ctx)
 	t_gpu_crowd *crowd = (t_gpu_crowd *)ctx;
 
 	crowd->tick.clear = 1;
+	crowd->left = crowd->spawned;
+	crowd->blasts.clear();
 	crowd->batches.clear();
 	crowd->bullets.clear();
 	crowd->muzzles.clear();
 }
 
 static void	tick(void *ctx, t_ecs *ecs);
+
+/* The ones that fly. The walkers have other numbers now, so who was already hit is forgotten, not how many */
+static void	take_bullets(t_gpu_crowd *crowd, const t_ecs *ecs)
+{
+	ECS_EACH(ecs, id, COMP_POSITION | COMP_BULLET)
+	{
+		const t_bullet	*from = &ecs->bullet[id];
+		t_gpu_bullet	bullet = {ecs->position[id], from->v, from->range, from->damage, from->pierce, from->hit_count, ecs->birth[id], {}};
+
+		std::fill(std::begin(bullet.hits), std::end(bullet.hits), UINT32_MAX);
+		crowd->bullets.push_back(bullet);
+		crowd->muzzles.push_back({ecs->position[id], glm::packSnorm2x16(glm::vec2(ecs->rotation[id].yaw / (float)M_PI, 0)),
+			glm::packUnorm4x8(glm::vec4(0, 0.5f, 0.25f, BULLET_HEIGHT / 4))});
+	}
+}
 
 t_gpu_crowd	*gpu_crowd_create(t_ecs *ecs, int capacity, int window, const t_gpu_crowd_settings &settings)
 {
@@ -275,6 +327,7 @@ t_gpu_crowd	*gpu_crowd_create(t_ecs *ecs, int capacity, int window, const t_gpu_
 		delete crowd;
 		return NULL;
 	}
+	take_bullets(crowd, ecs);
 	ecs_set_driver(ecs, &crowd->driver);
 	return crowd;
 }
@@ -290,7 +343,7 @@ void	gpu_crowd_free(t_gpu_crowd *crowd, t_ecs *ecs)
 
 int	gpu_crowd_alive(const t_gpu_crowd *crowd)
 {
-	return crowd->spawned - (int)crowd->events.free_count;
+	return crowd->spawned - std::max((int)crowd->events.free_count, crowd->left);
 }
 
 /*** What the CPU sends ***/
@@ -425,7 +478,7 @@ static void	send_tick(t_gpu_crowd *crowd, const t_ecs *ecs)
 	tick->player = ecs->player;
 	tick->attacks = ecs->settings.walker_damage > 0;
 	tick->burn_ticks = burn_ticks(&ecs->settings);
-	tick->burn_damage = (int)(ecs->settings.burn_damage * ECS_DT * HP_UNIT + 0.5f);
+	tick->burn_damage = (int)glm::min(ecs->settings.burn_damage * ECS_DT * HP_UNIT + 0.5f, (float)HP_MOST);
 	tick->burn_chance = burn_chance(&ecs->settings);
 	tick->spitters = ecs->settings.spitters;
 	tick->spit_period = spit_period(&ecs->settings);
@@ -435,7 +488,7 @@ static void	send_tick(t_gpu_crowd *crowd, const t_ecs *ecs)
 	tick->max_spits = GPU_CROWD_MAX_SPITS;
 	crowd->spits_on |= tick->spitters > 0;
 	tick->walker_speed = ecs->settings.walker_speed;
-	tick->walker_hp = (int)(ecs->settings.walker_health * HP_UNIT);
+	tick->walker_hp = hp_units(ecs->settings.walker_health);
 	for (int i = 0; i < KIND_COUNT; i++)
 		tick->kinds[i] = glm::vec4(g_walker_kinds[i].radius, g_walker_kinds[i].speed, g_walker_kinds[i].health,
 			walker_kind_dice(&ecs->settings, i));
@@ -476,19 +529,28 @@ static void	give_events(t_gpu_crowd *crowd, t_ecs *ecs)
 	crowd->blows_seen = events->blows;
 	ecs->spit_hits += events->spit_hits - crowd->spit_hits_seen;
 	crowd->spit_hits_seen = events->spit_hits;
-	crowd->deaths_seen = std::max(crowd->deaths_seen + GPU_CROWD_MAX_DEATHS, events->death_count) - GPU_CROWD_MAX_DEATHS;
-	for (; crowd->deaths_seen < events->death_count; crowd->deaths_seen++)
+	/* the deaths of one tick: in the order of the slots as on the CPU, the GPU writes them in any order */
+	const uint32_t			dead = events->death_count - crowd->deaths_seen;
+	const uint32_t			told = std::min(dead, (uint32_t)GPU_CROWD_MAX_DEATHS);
+	std::vector<t_gpu_death>	deaths;
+	for (uint32_t i = events->death_count - told; i != events->death_count; i++)
+		deaths.push_back(events->deaths[i % GPU_CROWD_MAX_DEATHS]);
+	std::sort(deaths.begin(), deaths.end(), [](const t_gpu_death &a, const t_gpu_death &b) { return a.id < b.id; });
+	ecs->death_count += dead - told;				// more than the list can say: they are only counted
+	for (const t_gpu_death &from : deaths)
+		ecs->deaths[ecs->death_count++ % ECS_MAX_DEATHS] = {from.pos, from.yaw, from.phase, from.swing, from.scale,
+			from.velocity, from.hit, from.raise};
+	crowd->deaths_seen = events->death_count;
+
+	const uint32_t	hits = events->impact_count - crowd->impacts_seen;
+	const uint32_t	shown = std::min(hits, (uint32_t)GPU_CROWD_MAX_IMPACTS);
+	ecs->impact_count += hits - shown;
+	for (uint32_t i = events->impact_count - shown; i != events->impact_count; i++)
 	{
-		const t_gpu_death *from = &events->deaths[crowd->deaths_seen % GPU_CROWD_MAX_DEATHS];
-		ecs->deaths[ecs->death_count++ % ECS_MAX_DEATHS] = {from->pos, from->yaw, from->phase, from->swing, from->scale,
-			from->velocity, from->hit, from->raise};
-	}
-	crowd->impacts_seen = std::max(crowd->impacts_seen + GPU_CROWD_MAX_IMPACTS, events->impact_count) - GPU_CROWD_MAX_IMPACTS;
-	for (; crowd->impacts_seen < events->impact_count; crowd->impacts_seen++)
-	{
-		const t_gpu_impact *from = &events->impacts[crowd->impacts_seen % GPU_CROWD_MAX_IMPACTS];
+		const t_gpu_impact *from = &events->impacts[i % GPU_CROWD_MAX_IMPACTS];
 		ecs->impacts[ecs->impact_count++ % ECS_MAX_IMPACTS] = {from->pos, from->wall != 0};
 	}
+	crowd->impacts_seen = events->impact_count;
 }
 
 static void	send_events_back(t_gpu_crowd *crowd, int slot)
@@ -580,6 +642,18 @@ static void	sort_in_cells(t_gpu_crowd *crowd, int slot = -1)
 	swap_buffers(crowd, BUF_BODIES, BUF_BODIES_OUT);
 }
 
+/* Before the bullets and the walkers of this tick */
+static void	clear_all(t_gpu_crowd *crowd)
+{
+	const std::vector<t_gpu_bullet>	bullets = free_bullets();
+
+	glNamedBufferSubData(crowd->buffers[BUF_BULLETS], 0, bullets.size() * sizeof(t_gpu_bullet), bullets.data());
+	if (crowd->spits_on)
+		glClearNamedBufferData(crowd->spits, GL_R32UI, GL_RED_INTEGER, GL_UNSIGNED_INT, NULL);
+	bind_buffers(crowd);
+	run(crowd->empty, crowd->tick.capacity, 128);
+}
+
 /* All the places for a buffer are used: this one takes the place of one that its shader does not need */
 static void	run_spits(const t_gpu_crowd *crowd)
 {
@@ -605,10 +679,15 @@ static void	tick(void *ctx, t_ecs *ecs)
 	crowd->send_us = now_us() - start;
 	send_tick(crowd, ecs);
 	swap_buffers(crowd, BUF_POSE, BUF_POSE_LAST);
+	if (crowd->tick.clear)
+		clear_all(crowd);
 	send_bullets(crowd);
 	bind_buffers(crowd);
 	const int	count = crowd->tick.count;
 
+	/* death_count goes to deaths_before */
+	glCopyNamedBufferSubData(crowd->buffers[BUF_EVENTS], crowd->buffers[BUF_EVENTS], offsetof(t_gpu_events, death_count),
+		offsetof(t_gpu_events, deaths_before), sizeof(uint32_t));
 	start_pass(crowd, timers, PASS_SPAWN);
 	if (crowd->tick.spawn_count > 0)
 		run(crowd->spawn, crowd->tick.spawn_count, 64);

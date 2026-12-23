@@ -290,7 +290,7 @@ TEST(gpu_bullets_straight)
 	check_shot_at_a_stone(glm::vec2(0, -1), glm::ivec2(1, 0));
 }
 
-KNOWN_BUG(gpu_bullets_straight_to_y, "a bullet with v.x = 0 looks at the walls of the next column: it goes through stones (tiles_ray of bullet.glsl)")
+TEST(gpu_bullets_straight_to_y)
 {
 	check_shot_at_a_stone(glm::vec2(0, 1), glm::ivec2(1, 0));
 }
@@ -330,7 +330,7 @@ TEST(gpu_health_and_damage)
 		CHECK_EQ(alive_after_a_shot(&twins.gpu, one.x, one.y), alive_after_a_shot(&twins.cpu, one.x, one.y));
 }
 
-KNOWN_BUG(gpu_health_of_millions, "over 2 million, walkers.health is more than an int in 1/1024: they die when they are born (send_tick)")
+TEST(gpu_health_of_millions)
 {
 	t_twins twins;
 
@@ -352,7 +352,7 @@ TEST(gpu_damage_of_millions)
 	}
 }
 
-KNOWN_BUG(gpu_two_bombs_of_millions, "two bombs of over 2 million damage in the same tick: hp goes under the smallest int, and they live (leave_grid.glsl)")
+TEST(gpu_two_bombs_of_millions)
 {
 	t_twins twins;
 
@@ -367,7 +367,7 @@ KNOWN_BUG(gpu_two_bombs_of_millions, "two bombs of over 2 million damage in the 
 	CHECK_EQ(gpu_count(twins.gpu.crowd), ecs_count(twins.cpu.ecs, COMP_CHASE));
 }
 
-KNOWN_BUG(gpu_health_of_nearly_nothing, "a runner with the smallest walkers.health (0.001) has 0 / 1024 hp: it dies when it is born (spawn.glsl)")
+TEST(gpu_health_of_nearly_nothing)
 {
 	t_twins twins;
 
@@ -538,7 +538,7 @@ static void	kill_everybody(t_twins *twins, int delay)
 	CHECK_EQ(gpu_crowd_alive(twins->gpu.crowd), 0);
 }
 
-KNOWN_BUG(gpu_deaths_more_than_the_list_count, "over 512 deaths in a tick, death_count of the snapshot misses the others: the CPU counts them all (give_events)")
+TEST(gpu_deaths_more_than_the_list_count)
 {
 	t_twins twins;
 
@@ -547,7 +547,7 @@ KNOWN_BUG(gpu_deaths_more_than_the_list_count, "over 512 deaths in a tick, death
 }
 
 /* the 512 that are given must be real ones: this place, and the size of who was there */
-KNOWN_BUG(gpu_deaths_more_than_the_list, "over 512 deaths in a tick, many walkers write the same place of the list at once: the CPU gets mixes of two bodies (die of finish.glsl)")
+TEST(gpu_deaths_more_than_the_list)
 {
 	for (int round = 0; round < 3; round++)
 	{
@@ -575,7 +575,7 @@ KNOWN_BUG(gpu_deaths_more_than_the_list, "over 512 deaths in a tick, many walker
 	}
 }
 
-KNOWN_BUG(gpu_impacts_more_than_the_list, "over 128 impacts in a tick, impact_count of the snapshot misses the others: the CPU counts them all (give_events)")
+TEST(gpu_impacts_more_than_the_list)
 {
 	t_twins twins;
 

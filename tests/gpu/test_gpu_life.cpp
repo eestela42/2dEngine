@@ -280,7 +280,7 @@ static void	check_clear(int delay)
 			tick_at(scene.ecs, glm::vec2(0));
 			CHECK_EQ(gpu_count(scene.crowd), 0);
 			CHECK_EQ(gpu_bullets(scene.crowd), 0);
-			CHECK_EQ(gpu_crowd_alive(scene.crowd), tick > delay ? 0 : 500);		// what its comment says
+			CHECK_EQ(gpu_crowd_alive(scene.crowd), 0);		// at once: a clear does not wait for the events
 		}
 		CHECK_EQ(ecs_count(scene.ecs, COMP_BOMB), 0);
 	}
@@ -341,7 +341,7 @@ static void	orders_after_a_clear(t_ecs *ecs)
 	tick_at(ecs, FAR_PLAYER);
 }
 
-KNOWN_BUG(gpu_clear_then_spawn_in_the_same_tick, "the walkers sent after a clear, in the same tick, leave too (finish.glsl)")
+TEST(gpu_clear_then_spawn_in_the_same_tick)
 {
 	t_scene cpu, gpu;
 
@@ -354,7 +354,7 @@ KNOWN_BUG(gpu_clear_then_spawn_in_the_same_tick, "the walkers sent after a clear
 	CHECK_EQ(gpu_count(gpu.crowd), 50);
 }
 
-KNOWN_BUG(gpu_clear_then_shoot_in_the_same_tick, "the bullets sent after a clear, in the same tick, leave too (bullet.glsl)")
+TEST(gpu_clear_then_shoot_in_the_same_tick)
 {
 	t_scene cpu, gpu;
 
@@ -388,7 +388,7 @@ TEST(gpu_clear_then_spawn_in_the_next_tick)
 	}
 }
 
-KNOWN_BUG(gpu_clear_then_fill_again, "after a clear the slots are free delay ticks later: until then who is sent is lost, not late (give_batches)")
+TEST(gpu_clear_then_fill_again)
 {
 	t_scene				scene;
 	t_scene_settings	settings;
@@ -408,7 +408,7 @@ KNOWN_BUG(gpu_clear_then_fill_again, "after a clear the slots are free delay tic
 }
 
 /* 40 bombs at once: only 8 for each tick, so 32 are still waiting when everybody leaves */
-KNOWN_BUG(gpu_clear_forgets_the_bombs_that_wait, "the explosions over 8 still wait after a clear, and kill the walkers that come next (clear)")
+TEST(gpu_clear_forgets_the_bombs_that_wait)
 {
 	t_scene scene;
 
@@ -521,7 +521,7 @@ TEST(gpu_less_slots_than_walkers)
 }
 
 /* The first pose is where they were in the ECS, else the first images show them coming from 0 0 */
-KNOWN_BUG(gpu_first_poses, "the last pose of the walkers taken from the ECS is empty in the first tick (make_buffers)")
+TEST(gpu_first_poses)
 {
 	t_scene scene;
 
@@ -538,7 +538,7 @@ KNOWN_BUG(gpu_first_poses, "the last pose of the walkers taken from the ECS is e
 }
 
 /* ecs_set_driver takes them out of the ECS: "the driver must have copied them" (ECS.hpp) */
-KNOWN_BUG(gpu_takes_the_bullets_of_the_ecs, "the bullets that fly when the crowd goes to the GPU are lost (gpu_crowd_create)")
+TEST(gpu_takes_the_bullets_of_the_ecs)
 {
 	t_scene			scene;
 	const t_shot	shot = slow_bullets(20);

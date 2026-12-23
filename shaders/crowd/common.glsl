@@ -61,7 +61,7 @@ layout (std140, binding = 0) uniform Tick
 
 	vec4	kinds[KIND_COUNT];		// t_walker_kind, and the dice under which it is this kind
 
-	int		clear;					// 1: everybody leaves, without a death
+	int		clear;					// only for the CPU, see clear.glsl
 	int		attacks;				// 0: they never attack
 	int		far_side;				// the same as flow_side, for the big field
 	int		far_first;				// where it is in the buffer
@@ -235,6 +235,8 @@ float	tiles_ray(vec2 from, vec2 dir, float dist)
 	vec2		next = (vec2(tile + land_corner) + vec2(greaterThan(dir, vec2(0))) - from) * size * vec2(way);
 	float		gone = 0.0;
 
+	/* it never crosses the sides of an axis that it does not follow */
+	next = mix(next, vec2(1e30), equal(dir, vec2(0)));
 	while (gone < dist)
 	{
 		uint found = 0u;
@@ -281,6 +283,14 @@ float	attack_raise(int attack)
 	if (attack <= ATTACK_UP)
 		return float(attack) / float(ATTACK_UP);
 	return max(0.0, 1.0 - float(attack - ATTACK_UP) / float(ATTACK_BLOW - ATTACK_UP));
+}
+
+#define HP_MOST		1000000000.0		// two of them are still an int
+
+/* A number of HP_UNIT that is an int, whatever the parameters are */
+int		hp_units(float hp)
+{
+	return int(min(hp, HP_MOST));
 }
 
 struct Health
@@ -371,7 +381,8 @@ layout (std430, binding = 14) buffer Events
 	uint	free_count;				// slots given back: the end of their queue
 	uint	blows;					// that the player received, BLOW_UNIT for a walker
 	uint	spit_hits;				// the same, one for each
-	uint	unused_event[3];
+	uint	deaths_before;			// death_count at the start of the tick
+	uint	unused_event[2];
 	Death	deaths[MAX_DEATHS];
 	Impact	impacts[MAX_IMPACTS];
 };

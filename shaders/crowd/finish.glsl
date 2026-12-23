@@ -55,15 +55,15 @@ void	die(uint id, vec2 v, vec4 a, float scale)
 	free_slots[atomicAdd(free_count, 1u) % capacity] = id;
 	health[id].hp = NOBODY;
 	pose[id] = Pose(vec2(0), 0u, 0u);
-	if (clear != 0)
-		return;
 	const uint n = atomicAdd(death_count, 1u);
 	const vec2 fall = unpackHalf2x16(health[id].fall);		// up, hit
 
 	if (length(v) > THROW_MAX)
 		v *= THROW_MAX / length(v);
-	deaths[n % MAX_DEATHS] = Death(position[id], a.x, a.z, vec3(v.x, fall.x, v.y), a.w, fall.y, scale,
-		id, attack_raise(int((chase[id].hit & ATTACK_MASK) >> ATTACK_BITS)));
+	/* one place, one body: more than that at once and two of them would mix */
+	if (n - deaths_before < MAX_DEATHS)
+		deaths[n % MAX_DEATHS] = Death(position[id], a.x, a.z, vec3(v.x, fall.x, v.y), a.w, fall.y, scale,
+			id, attack_raise(int((chase[id].hit & ATTACK_MASK) >> ATTACK_BITS)));
 }
 
 void main()
@@ -85,7 +85,7 @@ void main()
 	const bool	burns = burn(id);
 
 	a.x = wrap_angle(a.x + clamp(wrap_angle(a.y - a.x), -TURN_SPEED * DT, TURN_SPEED * DT));
-	if (health[id].hp <= 0 || clear != 0)
+	if (health[id].hp <= 0)
 	{
 		die(id, v, a, scale);
 		return;
