@@ -551,3 +551,36 @@ TEST(gpu_takes_the_bullets_of_the_ecs)
 	tick_at(scene.ecs, glm::vec2(0));
 	CHECK_EQ(ecs_count(scene.ecs, COMP_BULLET) + gpu_bullets(scene.crowd), 20);
 }
+
+/* Their pass is skipped when nobody shoots: what was drawn last must be gone from both buffers of poses */
+TEST(gpu_bullets_leave_nothing_behind)
+{
+	for (const bool cleared : {false, true})
+	{
+		t_scene	scene;
+		t_shot	shot = slow_bullets(20);
+
+		scene_make(&scene, glm::vec2(0), 60);
+		scene_start(&scene);
+		for (int round = 0; round < 2; round++)
+		{
+			ecs_send_shot(scene.ecs, &shot);
+			tick_at(scene.ecs, glm::vec2(0));
+			REQUIRE(gpu_bullets(scene.crowd) == 20);
+			if (cleared)
+				ecs_send_clear(scene.ecs);
+			const int life = cleared ? 0 : (int)(shot.range / (shot.speed * ECS_DT));
+			for (int tick = 0; tick < life + 6; tick++)
+				tick_at(scene.ecs, glm::vec2(0));
+			CHECK_EQ(gpu_bullets(scene.crowd), 0);
+			for (const int buffer : {BUF_POSE, BUF_POSE_LAST})
+			{
+				const auto	poses = gpu_crowd_read<t_gpu_pose>(scene.crowd, buffer, scene.crowd->tick.capacity + GPU_CROWD_MAX_BULLETS);
+				int			left = 0;
+				for (int i = scene.crowd->tick.capacity; i < (int)poses.size(); i++)
+					left += poses[i].looks != 0;
+				CHECK_EQ(left, 0);
+			}
+		}
+	}
+}

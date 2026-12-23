@@ -160,8 +160,7 @@ typedef struct s_gpu_events
 	uint32_t		blows;
 	uint32_t		spit_hits;
 	uint32_t		deaths_before;
-	uint32_t		drift;
-	uint32_t		zero;
+	uint32_t		unused[2];
 	t_gpu_death		deaths[GPU_CROWD_MAX_DEATHS];
 	t_gpu_impact	impacts[GPU_CROWD_MAX_IMPACTS];
 }	t_gpu_events;
@@ -237,6 +236,7 @@ typedef struct s_gpu_crowd
 	GLuint				sums[2];			// the levels above the cells
 	GLuint				walk, clear, count, sum_up, sum_top, sum_down, scatter, push, push_fire, spit_fly, spit_start, leave, leave_sort, bullet, finish, spawn, empty;
 	int					next_bullet;
+	int					bullets_end;		// the last tick with something to do for them
 	bool				clearing;			// everybody leaves in the next tick
 	int					chases_seen;		// see chase_changes in t_ecs
 	int					spawned;			// since the start: where the queue of free slots begins

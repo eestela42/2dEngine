@@ -99,6 +99,15 @@ fight: bullets, blood, bodies, shadows.
 first used. The bodies and the gas are now drawn once without a size in the first frame, during the loading. The worst frame
 goes from 40 ms to 12 to 14 ms (a million, 159,000 drawn, guns and bombs). A new shader that is not used from the start needs the same.
 
+**All of them in view.** The camera 750 blocks away, 999,000 walkers in a disc of 450 blocks, the whole land loaded: 1,000,088 entities
+drawn, 7.7 ms per frame (95% under 10.8), with a tick of 3.5 ms on the GPU. In a disc of 300 blocks with most of them
+burning: 11.8 ms, 12.7 without the fire, so the fire costs nothing to draw.
+
+This crowd is so dense that the pushes take a third of the walkers more than 0.3 block away in each tick, some of them 4 blocks. The bullets looked
+for them where they were before the pushes. Looking further around took up to 59 ms, not looking missed them. Now they are sorted again before the
+bullets: 0.4 ms more when somebody shoots (368 ticks/s became 322), nothing when nobody does, and the dense crowd went
+from 10.1 to 6.1 ms per tick.
+
 To do it again, in a parameters file: `entities.count = 1000000`, `entities.radius = 675`, `world.render_distance = 43`,
 `run.vsync = 0`, `run.seconds = 20`, `run.picture = image.ppm`.
 WSL takes the AMD card by default: `MESA_D3D12_DEFAULT_ADAPTER_NAME=NVIDIA ./ft_miencraft --params file.conf`.

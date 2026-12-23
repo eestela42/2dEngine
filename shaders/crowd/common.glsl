@@ -360,9 +360,6 @@ float	body_room(Body body)
 #define MAX_DEATHS		512
 #define MAX_IMPACTS		128
 
-#define DRIFT			0.3			// blocks: nearly nobody is pushed further in a tick
-#define DRIFT_UNIT		1024.0
-
 struct Death
 {
 	vec2	pos;
@@ -391,8 +388,7 @@ layout (std430, binding = 14) buffer Events
 	uint	blows;					// that the player received, BLOW_UNIT for a walker
 	uint	spit_hits;				// the same, one for each
 	uint	deaths_before;			// death_count at the start of the tick
-	uint	drift;					// the furthest a body was pushed from where it was sorted in this tick, in DRIFT_UNIT. 0: DRIFT at most
-	uint	zero;					// always: it is copied to drift
+	uint	unused_event[2];
 	Death	deaths[MAX_DEATHS];
 	Impact	impacts[MAX_IMPACTS];
 };

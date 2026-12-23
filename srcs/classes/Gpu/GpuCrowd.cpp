@@ -150,7 +150,7 @@ static void	load_shaders(t_gpu_crowd *crowd)
 		{&crowd->scatter, "grid_scatter.glsl", ""},
 		{&crowd->push, "push.glsl", tiles},
 		{&crowd->push_fire, "push.glsl", tiles + "#define SPREAD_FIRE\n"},
-		{&crowd->leave, "leave_grid.glsl", events},
+		{&crowd->leave, "leave_grid.glsl", ""},
 		{&crowd->leave_sort, "leave_grid.glsl", "#define NO_BLAST\n"},
 		{&crowd->bullet, "bullet.glsl", tiles + events + in_order},
 		{&crowd->finish, "finish.glsl", events},
@@ -251,11 +251,23 @@ static void	add_blast(void *ctx, const t_explosion *from)
 		blast_half_width(&from->blast), from->push, 0, 0});
 }
 
+/*
+Until this one stops. 4: it is drawn where it stopped, then its place is cleaned in both buffers of poses, and one for the
+last digit of its range.
+*/
+static void	keep_bullets(t_gpu_crowd *crowd, float range, float speed)
+{
+	const float ticks = glm::clamp(range / glm::max(speed * ECS_DT, 0.001f), 0.0f, 1e6f);
+
+	crowd->bullets_end = std::max(crowd->bullets_end, crowd->tick.tick + (int)ceilf(ticks) + 4);
+}
+
 static void	add_bullets(void *ctx, t_ecs *ecs, const t_shot *shot)
 {
 	t_gpu_crowd			*crowd = (t_gpu_crowd *)ctx;
 	const t_pierce_odds	odds = pierce_odds(&shot->pierce);
 
+	keep_bullets(crowd, shot->range, shot->speed);
 	for (int i = 0; i < shot->bullets; i++)
 	{
 		const float		yaw = atan2f(shot->dir.x, shot->dir.y) + ecs_random(ecs, -shot->spread, shot->spread);
@@ -293,6 +305,7 @@ static void	take_bullets(t_gpu_crowd *crowd, const t_ecs *ecs)
 		t_gpu_bullet	bullet = {ecs->position[id], from->v, from->range, from->damage, from->pierce, from->hit_count, ecs->birth[id], {}};
 
 		std::fill(std::begin(bullet.hits), std::end(bullet.hits), UINT32_MAX);
+		keep_bullets(crowd, from->range, glm::length(from->v));
 		crowd->bullets.push_back(bullet);
 		crowd->muzzles.push_back({ecs->position[id], glm::packSnorm2x16(glm::vec2(ecs->rotation[id].yaw / (float)M_PI, 0)),
 			glm::packUnorm4x8(glm::vec4(0, 0.5f, 0.25f, BULLET_HEIGHT / 4))});
@@ -656,9 +669,23 @@ static void	clear_all(t_gpu_crowd *crowd)
 		glClearNamedBufferData(crowd->spits, GL_R32UI, GL_RED_INTEGER, GL_UNSIGNED_INT, NULL);
 	bind_buffers(crowd);
 	run(crowd->empty, crowd->tick.capacity, 128);
+	keep_bullets(crowd, 0, 0);			// their poses
 }
 
 /* All the places for a buffer are used: this one takes the place of one that its shader does not need */
+/*
+The pushes took the walkers away from where they were sorted, up to 4 blocks in a dense crowd: a bullet that looks so far around
+is 5 times slower, and one that does not look misses them. So they are sorted again.
+*/
+static void	run_bullets(t_gpu_crowd *crowd)
+{
+	sort_in_cells(crowd);
+	if (crowd->settings.bullets_in_order)
+		run(crowd->bullet, 1, 1);
+	else
+		run(crowd->bullet, GPU_CROWD_MAX_BULLETS, 16);
+}
+
 static void	run_spits(const t_gpu_crowd *crowd)
 {
 	glBindBufferBase(GL_SHADER_STORAGE_BUFFER, BUF_BODY_VELOCITY, crowd->spits);
@@ -692,8 +719,6 @@ static void	tick(void *ctx, t_ecs *ecs)
 	/* death_count goes to deaths_before */
 	glCopyNamedBufferSubData(crowd->buffers[BUF_EVENTS], crowd->buffers[BUF_EVENTS], offsetof(t_gpu_events, death_count),
 		offsetof(t_gpu_events, deaths_before), sizeof(uint32_t));
-	glCopyNamedBufferSubData(crowd->buffers[BUF_EVENTS], crowd->buffers[BUF_EVENTS], offsetof(t_gpu_events, zero),
-		offsetof(t_gpu_events, drift), sizeof(uint32_t));
 	start_pass(crowd, timers, PASS_SPAWN);
 	if (crowd->tick.spawn_count > 0)
 		run(crowd->spawn, crowd->tick.spawn_count, 64);
@@ -715,10 +740,8 @@ static void	tick(void *ctx, t_ecs *ecs)
 	start_pass(crowd, timers, PASS_LEAVE);
 	run(crowd->leave, count, 128);
 	start_pass(crowd, timers, PASS_BULLET);
-	if (crowd->settings.bullets_in_order)
-		run(crowd->bullet, 1, 1);
-	else
-		run(crowd->bullet, GPU_CROWD_MAX_BULLETS, 16);
+	if (crowd->tick.tick <= crowd->bullets_end)
+		run_bullets(crowd);
 	start_pass(crowd, timers, PASS_FINISH);
 	run(crowd->finish, count, 128);
 	start_pass(crowd, timers, PASS_SPIT);
