@@ -505,8 +505,9 @@ static void	check_rules(int count, int ticks, int window, bool attacked)
 			/* where nothing is loaded every way is blocked, as in a corner: it does not move, but looks around at random */
 			if (tiles_under_box(&ecs->tiles, ecs->position[i], ecs->collider[i].radius) & TILE_UNLOADED)
 				continue;
-			/* on the player, as nobody is pushed here: its direction is only what the last bits of its place say */
-			if (glm::distance(ecs->position[i], player) < 0.01f)
+			/* nobody is pushed here, so they run through the player: exactly half a turn, by the left or by the right ?
+			   Only the last bit of a float says it */
+			if (glm::distance(ecs->position[i], player) < PLAYER_RADIUS)
 				continue;
 			turned += std::abs(std::remainder(anims[i].x - ecs->rotation[i].yaw, 2 * (float)M_PI)) > 0.01
 				|| std::abs(std::remainder(anims[i].z - ecs->render[i].phase, 2 * (float)M_PI)) > 0.01
