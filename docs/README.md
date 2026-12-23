@@ -10,6 +10,7 @@
 | [look.md](look.md) | the ground, the stones, the fog, the colors |
 | [gas.md](gas.md) | smoke, fire, dust, clouds |
 | [../tests/README.md](../tests/README.md) | how to write a test |
+| [stress-tests.md](stress-tests.md) | what must stay true when the ECS is optimized, and the measured limits |
 
 What changed in the big updates, with their commits: [../update-saves](../update-saves/README.md).
 

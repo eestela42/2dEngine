@@ -359,6 +359,54 @@ TEST(stress_crowd_passes_a_door)
 	ecs_free(ecs);
 }
 
+/*
+The player right in front of the door: they arrive from both sides at once, and two of them can lock it.
+Measured with 48 crowds: 33 to 40 pass. If the ones that are stuck do not get thinner: 0 to 22.
+*/
+TEST(stress_a_door_is_never_locked)
+{
+	for (int seed = 0; seed < 5; seed++)
+	{
+		t_land	land;
+		int		passed = 0;
+
+		land_make(&land, glm::vec2(0), 40, false);
+		for (int y = -48; y < 64; y++)
+			if (y)
+				land_set(&land, -1, y, true);
+		t_ecs *ecs = land_ecs(&land, glm::vec2(2.5f, 0.5f));
+		ecs->random += seed * 7919;
+		ecs_spawn_walkers(ecs, 40, glm::vec2(-14.5f, 0.5f), 9);
+		run_ticks(ecs, 600);
+		ECS_EACH(ecs, id, COMP_CHASE)
+			passed += ecs->position[id].x > 0;
+		test_log("%d of 40 passed", passed);
+		CHECK_GT(passed, 26);
+		ecs_free(ecs);
+	}
+}
+
+/* without the arrows, a walker still goes around the stone in front of it */
+TEST(stress_chase_in_line_goes_around_a_stone)
+{
+	t_land land;
+
+	land_make(&land, glm::vec2(0), 60, false);
+	t_ecs *ecs = land_ecs(&land, glm::vec2(40.5f, 0.5f));
+	ecs->settings.chase = CHASE_LINE;
+	for (int i = 0; i < 9; i++)
+	{
+		ecs_spawn_walker(ecs, glm::vec2(-20.5f, 6 * i - 23.5f));
+		/* on its line to the player */
+		const glm::vec2 stone = glm::mix(ecs->position[i], glm::vec2(40.5f, 0.5f), 0.15f);
+		land_set(&land, (int)std::floor(stone.x), (int)std::floor(stone.y), true);
+	}
+	run_ticks(ecs, 30 * ECS_TICK_RATE);
+	for (int i = 0; i < 9; i++)
+		CHECK_LT(glm::length(ecs->position[i] - glm::vec2(40.5f, 0.5f)), 3);
+	ecs_free(ecs);
+}
+
 /* two stones at the same place of the tile cache, 64 chunks apart, with somebody against each of them */
 TEST(stress_stones_far_apart_are_not_mixed)
 {
