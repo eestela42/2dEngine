@@ -77,6 +77,47 @@ TEST(ragdoll_falls_and_lies_down)
 	}
 }
 
+/* the same shot many times. return how far from each other the bodies end, in blocks: hips, then hands from their hips */
+static glm::vec2	spread_of(float random)
+{
+	t_blocks			blocks;
+	t_ragdoll_settings	settings;
+	settings.random = random;
+	auto				ragdolls = new_ragdolls(&blocks, settings);
+	const t_death		death = shot_dead(glm::vec2(0.5f), 1, glm::vec2(5, 0));
+	glm::vec2			spread(0);
+
+	for (int i = 0; i < 40; i++)
+		ragdoll_add(ragdolls.get(), &death);
+	for (int i = 0; i < 60 * 8; i++)
+		ragdolls_update(ragdolls.get(), DT);
+	const glm::vec3 *first = ragdolls->list[0].now;
+	for (int i = 0; i < ragdolls->count; i++)
+	{
+		const glm::vec3 *now = ragdolls->list[i].now;
+
+		CHECK(ragdolls->list[i].asleep);
+		CHECK_LT(now[JOINT_HEAD].y, 0.7);
+		if (random <= 1)								// still away from the gun, a wild one can do anything
+			CHECK_GT(now[JOINT_RIGHT_HIP].x, 0.5);
+		spread.x = std::max(spread.x, glm::distance(now[JOINT_RIGHT_HIP], first[JOINT_RIGHT_HIP]));
+		spread.y = std::max(spread.y, glm::distance(now[JOINT_LEFT_HAND] - now[JOINT_LEFT_HIP],
+			first[JOINT_LEFT_HAND] - first[JOINT_LEFT_HIP]));
+	}
+	test_log("random %.0f: hips %.2f, hands %.2f", random, spread.x, spread.y);
+	return spread;
+}
+
+TEST(ragdoll_two_deaths_are_different)
+{
+	const glm::vec2	same = spread_of(0), normal = spread_of(1), wild = spread_of(2);
+
+	CHECK_EQ(same, glm::vec2(0));
+	CHECK_GT(normal.x, 0.5);
+	CHECK_GT(normal.y, 0.3);
+	CHECK_GT(wild.x, normal.x);
+}
+
 /* thrown at a wall, it does not go inside. Thrown up, it can lie on it */
 TEST(ragdoll_stays_out_of_the_blocks)
 {

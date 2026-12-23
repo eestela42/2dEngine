@@ -44,6 +44,7 @@ typedef struct s_ragdoll_settings
 {
 	int		max = 256;			// bodies at once, the oldest leaves its place. RAGDOLL_MAX at most
 	float	seconds = 10;		// before it disappears
+	float	random = 1;			// how different two deaths are. 0: always the same, 2: wild
 }	t_ragdoll_settings;
 
 typedef struct s_ragdoll

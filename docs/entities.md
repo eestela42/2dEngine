@@ -44,6 +44,7 @@ the elbows bend on one side only. It lies on the ground and on the blocks, and t
 A body that does not move any more costs nothing.
 
 - how many, how long: `ragdolls.max`, `ragdolls.seconds`
+- how different two deaths are: `ragdolls.random` (0: always the same, 1: normal, 2: wild). What changes is in `random_chance`
 - heavier, more slippery, stiffer: the numbers at the top of `Ragdoll.cpp`
 - how far a bullet or a bomb throws it: `hit_target` and `explode` (`Systems.cpp`)
 - its shape: `g_body` (the points) and `g_links`. The parts of the model say which bone they follow (`EntityModels.cpp`)

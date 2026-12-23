@@ -148,22 +148,71 @@ static glm::vec3	living_joint(const t_joint *joint, const t_death *death)
 		* WALKER_PIXEL * death->scale;
 }
 
+/* What makes a death different from the others. All of it is 0 with ragdolls.random = 0 */
+typedef struct s_chance
+{
+	float		force;				// added to 1
+	float		turn;				// of the direction, radians
+	float		up;					// blocks per second
+	float		hit;				// higher: falls on its back. lower: the legs go first
+	glm::vec3	spin;				// radians per second
+	glm::vec3	limbs[4];			// blocks per second, at the end of each arm and leg
+}	t_chance;
+
+static glm::vec3	random_vec3(t_ragdolls *ragdolls, float max)
+{
+	const float x = random_float(ragdolls, -max, max);
+	const float y = random_float(ragdolls, -max, max);
+	const float z = random_float(ragdolls, -max, max);
+
+	return glm::vec3(x, y, z);
+}
+
+static t_chance	random_chance(t_ragdolls *ragdolls)
+{
+	const float	much = ragdolls->settings.random;
+	t_chance	chance;
+
+	chance.force = std::max(-0.8f, random_float(ragdolls, -0.4f, 0.4f) * much);
+	chance.turn = random_float(ragdolls, -0.4f, 0.4f) * much;
+	chance.up = random_float(ragdolls, 0, 1.5f) * much;
+	chance.hit = random_float(ragdolls, -0.45f, 0.35f) * much;
+	chance.spin = random_vec3(ragdolls, 3) * much;
+	for (glm::vec3 &limb : chance.limbs)
+		limb = random_vec3(ragdolls, 3) * much;
+	return chance;
+}
+
+/* The speed the limbs add to a joint: half at the elbows and the knees, all at the hands and the feet */
+static glm::vec3	limb_speed(const t_chance *chance, int joint)
+{
+	if (joint < JOINT_RIGHT_ELBOW)
+		return glm::vec3(0);
+	/* elbows, hands, knees, feet: each one right then left */
+	const int	pair = (joint - JOINT_RIGHT_ELBOW) / 2, side = (joint - JOINT_RIGHT_ELBOW) % 2;
+
+	return chance->limbs[pair / 2 * 2 + side] * (pair % 2 ? 1.0f : 0.5f);
+}
+
 /* It starts in the pose the walker had. What was hit goes faster than the rest, so the body turns */
 void	ragdoll_add(t_ragdolls *ragdolls, const t_death *death)
 {
+	const t_chance	chance = random_chance(ragdolls);
 	t_ragdoll		*body = new_ragdoll(ragdolls);
-	const glm::vec3	spin(random_float(ragdolls, -2, 2), random_float(ragdolls, -3, 3), random_float(ragdolls, -2, 2));
 
 	if (!body)
 		return;
 	*body = t_ragdoll();
 	body->scale = death->scale;
+	const glm::vec3	thrown = glm::vec3(glm::rotate(glm::mat4(1), chance.turn, glm::vec3(0, 1, 0))
+		* glm::vec4(death->velocity * (1 + chance.force), 0)) + glm::vec3(0, chance.up, 0);
 	for (int i = 0; i < JOINT_COUNT; i++)
 	{
 		const glm::vec3	place = living_joint(&g_body[i], death);
-		const float		away = (place.y - death->hit) / 0.45f;
+		const float		away = (place.y - death->hit - chance.hit) / 0.45f;
 		const float		part = death->hit > 0 ? 0.3f + 0.9f * std::exp(-away * away) : 1;
-		const glm::vec3	speed = death->velocity * part + glm::cross(spin, place - glm::vec3(0, 0.7f, 0));
+		const glm::vec3	speed = thrown * part + limb_speed(&chance, i)
+			+ glm::cross(chance.spin, place - glm::vec3(0, 0.7f, 0));
 
 		body->now[i] = glm::vec3(death->pos.x, 0, death->pos.y) + place;
 		body->before[i] = body->now[i] - speed * STEP;

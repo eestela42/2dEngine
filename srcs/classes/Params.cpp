@@ -89,6 +89,8 @@ std::vector<Params::Field>	Params::fields()
 			"bodies of dead enemies at once, 0: none",							0, RAGDOLL_MAX},
 		{"ragdolls.seconds",		FLOAT,		&ragdolls.seconds,
 			"before a body disappears",											0, 3600},
+		{"ragdolls.random",			FLOAT,		&ragdolls.random,
+			"how different two deaths are. 0: always the same, 2: wild",		0, 5},
 
 		{"sun.direction",			FLOAT,		&sun.azimuth,
 			"where it is around us, in degrees",								-360, 360},
