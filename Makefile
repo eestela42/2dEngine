@@ -168,7 +168,7 @@ endif
 # Everything except what draws or opens the window. A new file that uses OpenGL, GLFW or ImGui goes in this list
 GRAPHICS_SRCS		:= $(addprefix $(SRCS_DIR)/, stb_image.cpp $(addprefix classes/, Shader.cpp ShaderHandler.cpp Window.cpp \
 						$(addprefix Game/, Game.cpp InputHandler.cpp SkyBox.cpp mesh.cpp \
-						EntityRenderer.cpp GasRenderer.cpp LookRenderer.cpp ShadowMap.cpp))) \
+						EntityRenderer.cpp CrowdRenderer.cpp Impostors.cpp GasRenderer.cpp LookRenderer.cpp ShadowMap.cpp))) \
 						$(shell find $(SRCS_DIR)/classes/Texture $(SRCS_DIR)/classes/VAO -name '*.cpp')
 HEADLESS_SRCS		:= $(filter-out $(GRAPHICS_SRCS), $(shell find $(SRCS_DIR) -name '*.cpp'))
 HEADLESS_OBJS		:= $(patsubst $(SRCS_DIR)/%.cpp,$(HEADLESS_OBJS_DIR)/%.o,$(HEADLESS_SRCS))
@@ -255,7 +255,7 @@ DRAW_BENCH_DIR		:= $(OBJS_DIR)/bench-draw
 DRAW_BENCH_SRCS		:= $(wildcard bench/draw/*.cpp) $(addprefix $(SRCS_DIR)/, stb_image.cpp classes/Shader.cpp \
 						classes/ShaderHandler.cpp classes/Frustum.cpp classes/ECS/Workers.cpp classes/ECS/Tiles.cpp \
 						classes/ECS/Blast.cpp \
-						$(addprefix classes/Game/, Camera.cpp EntityRenderer.cpp LookRenderer.cpp ShadowMap.cpp Sun.cpp \
+						$(addprefix classes/Game/, Camera.cpp EntityRenderer.cpp CrowdRenderer.cpp CrowdPoses.cpp Impostors.cpp LookRenderer.cpp ShadowMap.cpp Sun.cpp \
 						Surface.cpp Parts.cpp EntityModels.cpp PlayerModel.cpp GunList.cpp Ragdoll.cpp Skeleton.cpp))
 DRAW_BENCH_OBJS		:= $(patsubst %.cpp,$(DRAW_BENCH_DIR)/%.o,$(DRAW_BENCH_SRCS)) $(DRAW_BENCH_DIR)/glad.o
 ARGS				= --gpu NVIDIA

@@ -1,23 +1,12 @@
 /*
 Where a vertex of an entity is in the world, with its animation.
-Shared by the entity (shaders/entity) and its shadow (shaders/entity_shadow).
-Only functions and types that exist in glm too: the tests also compile this file in C++.
+Shared by the entity (shaders/entity), its shadow (shaders/entity_shadow) and its pictures (shaders/impostor_bake).
+Before it: iPlace and iAnim, see instance.glsl
 */
 layout (location = 0) in vec3 aPos;
 layout (location = 1) in vec3 aNormal;
 layout (location = 2) in vec2 aTexCoord;
-layout (location = 3) in vec3 aLimb;
-
-layout (location = 4) in vec4 iPlace;
-layout (location = 5) in vec4 iAnim;
-layout (location = 6) in vec4 iEffect;
-
-/*
-aLimb   : swing direction, height of the joint (the third one is for the player)
-iPlace  : world position, yaw
-iAnim   : walk phase, swing, scale
-iEffect : flash color, how much is gone
-*/
+layout (location = 3) in vec3 aLimb;	// swing direction, height of the joint (the third one is for the player)
 
 const float SWING_ANGLE = 0.8f;
 

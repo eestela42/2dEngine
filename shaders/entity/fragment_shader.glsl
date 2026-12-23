@@ -10,17 +10,11 @@ out vec4 FragColor;
 uniform sampler2D entityTexture;
 
 #include "dissolve.glsl"
-#include "../look.glsl"
-#include "../sun.glsl"
+#include "shade.glsl"
 
 void main()
 {
 	if (is_gone(entityTexture, TexCoord, effect.a))
 		discard;
-
-	vec3 color = to_linear(texture(entityTexture, TexCoord).rgb) * sunlight(position, normalize(normal));
-	// the flash hides a part of it, and gives its own light
-	float flash = min(1.0, max(effect.r, max(effect.g, effect.b)));
-	color = color * (1.0 - 0.6 * flash) + 0.6 * effect.rgb;
-	FragColor = vec4(add_fog(color, position), 1.0);
+	FragColor = vec4(shade(texture(entityTexture, TexCoord).rgb, position, normal, effect.rgb), 1.0);
 }

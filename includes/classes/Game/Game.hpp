@@ -123,7 +123,9 @@ private :
 	void loadPlayerObject();
 	void drawPlayerObject(const glm::vec3 &playerPosition, const glm::mat4 &view, const glm::mat4 &proj);
 	/* the shadow maps. Something new needs to be drawn there too to have a shadow */
-	void drawShadows(const glm::vec3 &playerPosition, const glm::mat4 &proj);
+	void placeShadows(const glm::vec3 &playerPosition, const glm::mat4 &proj);
+	void updateCrowd(const glm::vec3 &playerPosition, const glm::mat4 &view, const glm::mat4 &proj);
+	void drawShadows(const glm::vec3 &playerPosition);
 	glm::mat4 playerModelMatrix(const glm::vec3 &playerPosition);
 
 	void setupECS();

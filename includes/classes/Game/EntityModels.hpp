@@ -26,6 +26,7 @@ enum e_walker_bone
 The shapes of the entities of the ECS. To change one, change its list of parts in EntityModels.cpp.
 The player is in PlayerModel.hpp, the guns in GunList.hpp.
 */
-std::vector<t_entity_vertex>	entity_model(int model);		// e_model, in blocks
+std::vector<t_entity_vertex>	entity_model(int model);			// e_model, in blocks
+std::vector<t_entity_vertex>	entity_model_simple(int model);		// the same with few triangles, for far away
 
 #endif

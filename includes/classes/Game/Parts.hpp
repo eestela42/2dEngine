@@ -33,5 +33,10 @@ typedef struct s_entity_vertex
 
 /* Triangles, turned counter clockwise when seen from outside. pixel: the size of one in the result */
 std::vector<t_entity_vertex>	parts_mesh(const std::vector<t_part> &parts, float pixel);
+/*
+The same from far: each part is a box. As large as the round one looks from any side, and its corners take the light
+like the round edges did.
+*/
+std::vector<t_entity_vertex>	parts_mesh_simple(const std::vector<t_part> &parts, float pixel);
 
 #endif

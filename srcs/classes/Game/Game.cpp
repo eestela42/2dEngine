@@ -251,7 +251,9 @@ void Game::Loop() {
 	updateRagdolls();
 
 	manageVAO();
-	drawShadows(playerPosition, proj);
+	placeShadows(playerPosition, proj);
+	updateCrowd(playerPosition, view, proj);
+	drawShadows(playerPosition);
 
 	glBindFramebuffer(GL_FRAMEBUFFER, sceneFBO);
     glViewport(0, 0, DEFAULT_WINDOW_WIDTH, DEFAULT_WINDOW_HEIGHT);
@@ -282,10 +284,9 @@ void Game::Loop() {
 	blocks->Setmat4("matrix", matrix);
 	vao_drawn = vertexArrayObjectHandler->DrawAllElements(frustum);
 
-	float				blend;
-	const t_snapshot	*snapshot = ecs_read_snapshot(ecs, &blend);
-	sendLight(entityRenderer->shader, playerPosition);
-	entity_renderer_draw(entityRenderer, snapshot, blend, view, proj, &frustum);
+	sendLight(entityRenderer->crowd.shaders[0], playerPosition);
+	sendLight(entityRenderer->crowd.impostor_shaders[0], playerPosition);
+	crowd_renderer_draw(&entityRenderer->crowd, 0, false);
 	sendLight(entityRenderer->ragdoll_shader, playerPosition);
 	entity_renderer_draw_ragdolls(entityRenderer, ragdolls, matrix, &frustum);
 	if (model_mesh)
@@ -449,9 +450,42 @@ glm::mat4 Game::playerModelMatrix(const glm::vec3 &playerPosition)
 }
 
 /*
+Which part of the world each shadow map shows, from what the camera sees.
+*/
+void Game::placeShadows(const glm::vec3 &playerPosition, const glm::mat4 &proj)
+{
+	t_viewer viewer;
+	viewer.position = camera->GetPosition(playerPosition);
+	viewer.direction = glm::normalize(camera->GetDirection());
+	viewer.spread = viewer_spread(proj);
+	const glm::vec2 depths = vertexArrayObjectHandler->SeenDepths(frustum, viewer.position, viewer.direction);
+	/* the player and the entities can stand out of the box of their chunk */
+	viewer.near = std::max(0.0f, depths.x - 4);
+	viewer.far = depths.y + 4;
+	shadow_maps_update(&shadows, &sun, &viewer);
+}
+
+/*
+Give the entities to the GPU: it finds who the camera and each shadow map see.
+*/
+void Game::updateCrowd(const glm::vec3 &playerPosition, const glm::mat4 &view, const glm::mat4 &proj)
+{
+	const t_entity_fog	fog = {camera->GetPosition(playerPosition), playerPosition, look.fog_density};
+	t_entity_view		views[1 + SUN_MAPS];
+	float				blend;
+	const t_snapshot	*snapshot = ecs_read_snapshot(ecs, &blend);
+
+	views[0] = entity_view_camera(view, proj, &frustum, &fog, DEFAULT_WINDOW_HEIGHT);
+	for (int i = 0; i < SUN_MAPS; i++)
+		views[1 + i] = entity_view_sun(shadows.maps[i].matrix, &shadows.maps[i].frustum, &fog,
+			sun_direction(&sun), shadows.maps[i].pixel);
+	crowd_renderer_update(&entityRenderer->crowd, snapshot, blend, views, sun.shadows ? 1 + SUN_MAPS : 1);
+}
+
+/*
 Draw the depth of everything that can shade what the camera sees, from the sun.
 */
-void Game::drawShadows(const glm::vec3 &playerPosition, const glm::mat4 &proj)
+void Game::drawShadows(const glm::vec3 &playerPosition)
 {
 	/* the chunks store the height in z (see chunk_to_world) */
 	const glm::mat4 chunkToWorld(
@@ -462,19 +496,6 @@ void Game::drawShadows(const glm::vec3 &playerPosition, const glm::mat4 &proj)
 
 	if (!sun.shadows)
 		return;
-
-	t_viewer viewer;
-	viewer.position = camera->GetPosition(playerPosition);
-	viewer.direction = glm::normalize(camera->GetDirection());
-	viewer.spread = viewer_spread(proj);
-	const glm::vec2 depths = vertexArrayObjectHandler->SeenDepths(frustum, viewer.position, viewer.direction);
-	/* the player and the entities can stand out of the box of their chunk */
-	viewer.near = std::max(0.0f, depths.x - 4);
-	viewer.far = depths.y + 4;
-	shadow_maps_update(&shadows, &sun, &viewer);
-
-	float				blend;
-	const t_snapshot	*snapshot = ecs_read_snapshot(ecs, &blend);
 
 	Shader *shader = shaderHandler->GetShader("shadow");
 	for (int i = 0; i < SUN_MAPS; i++)
@@ -496,7 +517,7 @@ void Game::drawShadows(const glm::vec3 &playerPosition, const glm::mat4 &proj)
 		else
 			entity_renderer_draw_player_shadow(entityRenderer, &playerBody, map.matrix);
 
-		entity_renderer_draw_shadows(entityRenderer, snapshot, blend, map.matrix, &map.frustum);
+		crowd_renderer_draw(&entityRenderer->crowd, 1 + i, true);
 		entity_renderer_draw_ragdoll_shadows(entityRenderer, ragdolls, map.matrix, &map.frustum);
 	}
 	shadow_map_end();
@@ -529,10 +550,7 @@ void Game::setupECS()
 	chunkMap.tab = &chunkInstanciator->getTabChunks();
 	chunkMap.mutex = &chunkInstanciator->getTabChunks_mutex();
 	ecs = ecs_create(terrain_from_chunks(&chunkMap));
-	entityRenderer = entity_renderer_create(shaderHandler->GetShader("entity"),
-		shaderHandler->GetShader("entity_shadow"),
-		shaderHandler->GetShader("player"), shaderHandler->GetShader("player_shadow"),
-		shaderHandler->GetShader("ragdoll"), shaderHandler->GetShader("ragdoll_shadow"));
+	entityRenderer = entity_renderer_create(shaderHandler);
 	ragdolls = ragdolls_create(terrain_from_chunks(&chunkMap), &params.ragdolls);
 	player->SetupECS(ecs);
 	/* the ECS thread is not running yet: the entities can be placed directly */
@@ -752,7 +770,7 @@ void Game::manageUI()
 	const glm::vec3 cameraPosition = camera->GetPosition(player->GetPosition());
 	ImGui::Text("Camera Position: (%.2f, %.2f, %.2f)", cameraPosition.x, cameraPosition.y, cameraPosition.z);
 	ImGui::Text("Seed: %ld", chunkInstanciator->getCurrentSeed());
-	ImGui::Text("Entities drawn: %d / %d", entityRenderer->drawn, entityRenderer->total);
+	ImGui::Text("Entities drawn: %d / %d", entityRenderer->crowd.drawn, entityRenderer->crowd.first[MODEL_COUNT]);
 	ImGui::Text("Bodies on the ground: %d", ragdolls->count);
 	ImGui::Text("VAOs drawn: %d / %d", vao_drawn, vao_counter);
 	/* keep drawing what was seen at that moment: move the camera to look at what is culled */

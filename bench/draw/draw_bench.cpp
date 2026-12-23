@@ -11,8 +11,8 @@ walkers in a disc around the player, always as dense, in no order. A new tick co
 per second.
 
 frame: what the player gets, with 2 frames on their way like with a screen. The others are parts of it:
-	fill, upload	the CPU
-	shadows, main	the GPU, from its own clock. The entities only, not the ground
+	fill, upload			the CPU. Only when there is a new tick, so 3 times more in that frame
+	cull, shadows, main		the GPU, from its own clock. The entities only, not the ground
 */
 #include "Offscreen.hpp"
 
@@ -43,14 +43,14 @@ frame: what the player gets, with 2 frames on their way like with a screen. The 
 
 /*** The crowd ***/
 
+static uint32_t	g_random;
+
 static float	random_float(float min, float max)
 {
-	static uint32_t	state = 42;
-
-	state ^= state << 13;
-	state ^= state >> 17;
-	state ^= state << 5;
-	return min + (max - min) * (state / 4294967296.0f);
+	g_random ^= g_random << 13;
+	g_random ^= g_random >> 17;
+	g_random ^= g_random << 5;
+	return min + (max - min) * (g_random / 4294967296.0f);
 }
 
 static float	crowd_radius(int count)
@@ -84,6 +84,7 @@ static void	make_crowd(t_snapshot *ticks, int walkers)
 {
 	const float	radius = crowd_radius(walkers);
 
+	g_random = 42;			// the same crowd whatever was made before
 	for (int t = 0; t < TICKS; t++)
 		ticks[t].count = 0;
 	/* bombs and bullets, close enough to be seen */
@@ -161,9 +162,7 @@ typedef struct s_scene
 static void	scene_create(t_scene *scene)
 {
 	scene->shaders.reset(new ShaderHandler("shaders"));
-	const auto shader = [&](const char *name) { return scene->shaders->GetShader(name); };
-	scene->renderer = entity_renderer_create(shader("entity"), shader("entity_shadow"),
-		shader("player"), shader("player_shadow"), shader("ragdoll"), shader("ragdoll_shadow"));
+	scene->renderer = entity_renderer_create(scene->shaders.get());
 	look_create(&scene->look_renderer);
 	shadow_maps_create(&scene->shadows, SHADOW_SIZE);
 	scene->target = target_create(WIDTH, HEIGHT, GL_RGBA32F);
@@ -239,10 +238,11 @@ static void	send_light(t_scene *scene, Shader *shader)
 	look_send(&scene->look, shader, scene->camera, glm::vec3(0));
 }
 
-/* The same order as Game::Loop. queries: how long the GPU works on the shadows, on the entities */
-static void	draw_frame(t_scene *scene, const t_snapshot *snapshot, float blend, glm::vec2 depths, const GLuint queries[2])
+/* The same order as Game::Loop. queries: how long the GPU works on the choice of who is drawn, the shadows, the entities */
+static void	draw_frame(t_scene *scene, const t_snapshot *snapshot, float blend, glm::vec2 depths, const GLuint queries[3])
 {
 	t_viewer	viewer;
+	t_crowd_renderer	*crowd = &scene->renderer->crowd;
 	Shader		*ground = scene->shaders->GetShader("default_texture");
 
 	viewer.position = scene->camera;
@@ -251,19 +251,29 @@ static void	draw_frame(t_scene *scene, const t_snapshot *snapshot, float blend, 
 	viewer.near = std::max(0.0f, depths.x - 4);
 	viewer.far = depths.y + 4;
 	shadow_maps_update(&scene->shadows, &scene->sun, &viewer);
+
+	const t_entity_fog	fog = {scene->camera, glm::vec3(0), scene->look.fog_density};
+	t_entity_view		views[1 + SUN_MAPS];
+	views[0] = entity_view_camera(scene->view, scene->proj, &scene->frustum, &fog, HEIGHT);
+	for (int i = 0; i < SUN_MAPS; i++)
+		views[1 + i] = entity_view_sun(scene->shadows.maps[i].matrix, &scene->shadows.maps[i].frustum, &fog,
+			sun_direction(&scene->sun), scene->shadows.maps[i].pixel);
 	glBeginQuery(GL_TIME_ELAPSED, queries[0]);
+	crowd_renderer_update(crowd, snapshot, blend, views, 1 + SUN_MAPS);
+	glEndQuery(GL_TIME_ELAPSED);
+
+	glBeginQuery(GL_TIME_ELAPSED, queries[1]);
 	for (int i = 0; i < SUN_MAPS; i++)
 	{
 		shadow_map_begin(&scene->shadows, i);
-		entity_renderer_draw_shadows(scene->renderer, snapshot, blend,
-			scene->shadows.maps[i].matrix, &scene->shadows.maps[i].frustum);
+		crowd_renderer_draw(crowd, 1 + i, true);
 	}
 	glEndQuery(GL_TIME_ELAPSED);
 
 	glBindFramebuffer(GL_FRAMEBUFFER, scene->target.fbo);
 	glViewport(0, 0, WIDTH, HEIGHT);
-	const glm::vec3 fog = glm::pow(scene->look.fog_color, glm::vec3(2.2f));
-	glClearColor(fog.r, fog.g, fog.b, 1);
+	const glm::vec3 far = glm::pow(scene->look.fog_color, glm::vec3(2.2f));
+	glClearColor(far.r, far.g, far.b, 1);
 	glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
 	send_light(scene, ground);
 	look_send_blocks(&scene->look_renderer, &scene->look, ground);
@@ -272,9 +282,10 @@ static void	draw_frame(t_scene *scene, const t_snapshot *snapshot, float blend, 
 	glDrawArrays(GL_TRIANGLES, 0, 6);
 	glBindVertexArray(0);
 
-	send_light(scene, scene->renderer->shader);
-	glBeginQuery(GL_TIME_ELAPSED, queries[1]);
-	entity_renderer_draw(scene->renderer, snapshot, blend, scene->view, scene->proj, &scene->frustum);
+	send_light(scene, crowd->shaders[0]);
+	send_light(scene, crowd->impostor_shaders[0]);
+	glBeginQuery(GL_TIME_ELAPSED, queries[2]);
+	crowd_renderer_draw(crowd, 0, false);
 	glEndQuery(GL_TIME_ELAPSED);
 }
 
@@ -312,12 +323,12 @@ static void	measure(t_scene *scene, const t_snapshot *ticks, int frames)
 {
 	const int				slots = ON_THEIR_WAY + 1;
 	const glm::vec2			depths = seen_depths(scene);
-	GLuint					queries[slots][2];
+	GLuint					queries[slots][3];
 	GLsync					fences[slots] = {};
-	std::vector<double>		frame_ms, shadow_ms, main_ms;
+	std::vector<double>		frame_ms, cull_ms, shadow_ms, main_ms;
 	double					start = 0, first = 0;
 
-	glGenQueries(slots * 2, queries[0]);
+	glGenQueries(slots * 3, queries[0]);
 	for (int f = 0; f < WARM_UP + frames + slots; f++)
 	{
 		const int slot = f % slots;
@@ -329,8 +340,9 @@ static void	measure(t_scene *scene, const t_snapshot *ticks, int frames)
 			fences[slot] = 0;
 			if (f - slots >= WARM_UP)
 			{
-				shadow_ms.push_back(gpu_ms(queries[slot][0]));
-				main_ms.push_back(gpu_ms(queries[slot][1]));
+				cull_ms.push_back(gpu_ms(queries[slot][0]));
+				shadow_ms.push_back(gpu_ms(queries[slot][1]));
+				main_ms.push_back(gpu_ms(queries[slot][2]));
 			}
 		}
 		const double now = now_ms();
@@ -344,19 +356,19 @@ static void	measure(t_scene *scene, const t_snapshot *ticks, int frames)
 		if (f == WARM_UP)
 		{
 			first = now;
-			scene->renderer->times = {};
+			scene->renderer->crowd.times = {};
 		}
 		draw_frame(scene, &ticks[f / FRAMES_PER_TICK % TICKS], (f % FRAMES_PER_TICK) / (float)FRAMES_PER_TICK,
 			depths, queries[slot]);
 		fences[slot] = glFenceSync(GL_SYNC_GPU_COMMANDS_COMPLETE, 0);
 		glFlush();
 	}
-	glDeleteQueries(slots * 2, queries[0]);
-	const t_entity_times times = scene->renderer->times;
-	printf("%8.2f %8.2f |%8.2f %8.2f |%8.2f %8.2f |%8d | %.0f\n",
+	glDeleteQueries(slots * 3, queries[0]);
+	const t_crowd_times times = scene->renderer->crowd.times;
+	printf("%8.2f %8.2f |%8.2f %8.2f |%8.2f %8.2f %8.2f |%8d | %.0f\n",
 		first / frames, *std::max_element(frame_ms.begin(), frame_ms.end()),
 		times.fill / 1000 / frames, times.upload / 1000 / frames,
-		median(shadow_ms), median(main_ms), scene->renderer->drawn, 1000 * frames / first);
+		median(cull_ms), median(shadow_ms), median(main_ms), scene->renderer->crowd.drawn, 1000 * frames / first);
 	fflush(stdout);
 }
 
@@ -366,11 +378,11 @@ static void	picture(t_scene *scene, const t_snapshot *ticks, const std::string &
 {
 	const std::string	path = out + "/" + name + ".png";
 	t_difference		difference;
-	GLuint				queries[2];
+	GLuint				queries[3];
 
-	glGenQueries(2, queries);
+	glGenQueries(3, queries);
 	draw_frame(scene, &ticks[0], 0.5f, seen_depths(scene), queries);
-	glDeleteQueries(2, queries);
+	glDeleteQueries(3, queries);
 	if (!save_picture(scene, path))
 		fprintf(stderr, "%s: can not write it\n", path.c_str());
 	else if (!ref.empty() && png_compare(path, ref + "/" + name + ".png", &difference))
@@ -409,8 +421,8 @@ int	main(int argc, char **argv)
 	if (!offscreen_open(gpu))
 		return 1;
 	printf("%s, %d x %d, times in ms\n\n", offscreen_gpu(), WIDTH, HEIGHT);
-	printf("%9s %-8s|%8s %8s |%8s %8s |%8s %8s |%8s | per second\n",
-		"walkers", "camera", "frame", "worst", "fill", "upload", "shadows", "main", "drawn");
+	printf("%9s %-8s|%8s %8s |%8s %8s |%8s %8s %8s |%8s | per second\n",
+		"walkers", "camera", "frame", "worst", "fill", "upload", "cull", "shadows", "main", "drawn");
 
 	t_scene								scene;
 	std::unique_ptr<t_snapshot[]>		ticks(new t_snapshot[TICKS]);
