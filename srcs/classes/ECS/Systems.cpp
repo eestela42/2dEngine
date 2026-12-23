@@ -18,14 +18,21 @@ static float	wrap_angle(float angle)
 	return angle;
 }
 
-/* Entities placed in a wall (the chunk was generated after them) go to the nearest hole. */
+/*
+Entities placed in a wall (the chunk was generated after them) go to the nearest hole.
+Nobody walks into a wall: so only the new ones can be in one, until the world changes.
+*/
 static void	sys_unstick(t_ecs *ecs)
 {
-	ecs_each_parallel(ecs, COMP_POSITION | COMP_COLLIDER, [=](int id) {
+	const bool changed = ecs->unstick_stamp != ecs->tiles.stamp;
+
+	ecs->unstick_stamp = ecs->tiles.stamp;
+	ecs_each_parallel(ecs, COMP_POSITION | COMP_COLLIDER | (changed ? 0 : COMP_NEW), [=](int id) {
 		const float		radius = ecs->collider[id].radius;
 		const glm::vec2	pos = ecs->position[id];
 		float			best = INFINITY;
 
+		ecs->mask[id] &= ~COMP_NEW;
 		if (!(tiles_under_box(&ecs->tiles, pos, radius) & TILE_SOLID))
 			return;
 		for (int x = -UNSTICK_RANGE; x <= UNSTICK_RANGE; x++)
@@ -337,23 +344,36 @@ static void	sys_rotate(t_ecs *ecs)
 }
 
 /* Without hp, an entity leaves the ECS. Its body goes on in the main thread (Ragdoll.hpp) */
+static void	die(t_ecs *ecs, int id)
+{
+	const t_health	*health = &ecs->health[id];
+	const t_render	*render = &ecs->render[id];
+	glm::vec2		v = ecs->velocity[id].v;
+
+	if (glm::length(v) > THROW_MAX)
+		v *= THROW_MAX / glm::length(v);
+	ecs->deaths[ecs->death_count++ % ECS_MAX_DEATHS] = {ecs->position[id], ecs->rotation[id].yaw,
+		render->phase, render->swing, render->scale, glm::vec3(v.x, health->up, v.y), health->hit};
+	ecs_kill(ecs, id);
+}
+
+/* The deaths are numbered, so they are written one by one, in the order of the ids: only where there are some */
 static void	sys_health(t_ecs *ecs)
 {
-	ECS_EACH(ecs, id, COMP_HEALTH)
-	{
-		const t_health	*health = &ecs->health[id];
-		const t_render	*render = &ecs->render[id];
+	std::atomic<bool> dead[ECS_MAX_ENTITIES / ECS_GRAIN + 1] = {};
 
-		if (health->hurt_time > 0)
+	ecs_each_parallel(ecs, COMP_HEALTH, [&](int id) {
+		if (ecs->health[id].hurt_time > 0)
 			ecs->health[id].hurt_time -= ECS_DT;
-		if (health->hp > 0)
-			continue;
-		glm::vec2 v = ecs->velocity[id].v;
-		if (glm::length(v) > THROW_MAX)
-			v *= THROW_MAX / glm::length(v);
-		ecs->deaths[ecs->death_count++ % ECS_MAX_DEATHS] = {ecs->position[id], ecs->rotation[id].yaw,
-			render->phase, render->swing, render->scale, glm::vec3(v.x, health->up, v.y), health->hit};
-		ecs_kill(ecs, id);
+		if (ecs->health[id].hp <= 0)
+			dead[id / ECS_GRAIN].store(true, std::memory_order_relaxed);
+	});
+	for (int id = 0; id < ecs->end; id++)
+	{
+		if (!dead[id / ECS_GRAIN])
+			id |= ECS_GRAIN - 1;			// to the next block
+		else if (ecs_has(ecs, id, COMP_HEALTH) && ecs->health[id].hp <= 0)
+			die(ecs, id);
 	}
 }
 

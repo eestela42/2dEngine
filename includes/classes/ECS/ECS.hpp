@@ -53,6 +53,7 @@ enum e_component
 	COMP_CHASE		= 1 << 5,
 	COMP_HEALTH		= 1 << 6,
 	COMP_BOMB		= 1 << 7,
+	COMP_NEW		= 1 << 8,	// set by ecs_spawn, until sys_unstick has seen it
 	COMP_RENDER		= 1 << 9,
 	COMP_BULLET		= 1 << 11,
 	COMP_DEAD		= 1 << 10	// set by ecs_kill, removed at the end of the tick
@@ -280,6 +281,7 @@ typedef struct s_ecs
 	t_flow		flow;
 	t_crowd		crowd;
 	t_workers	workers;
+	uint32_t	unstick_stamp;					// of the tiles, when sys_unstick looked at everybody
 	uint32_t	tick;							// how many were done
 	int			explosion_count;
 	t_explosion	explosions[ECS_MAX_EXPLOSIONS];
@@ -346,7 +348,7 @@ The same on all the threads, for the systems where an entity only writes its own
 
 	ecs_each_parallel(ecs, COMP_POSITION | COMP_BOMB, [=](int id) { ... });
 */
-#define ECS_GRAIN	8192		// entities in a task
+#define ECS_GRAIN	8192		// entities in a task, power of 2
 
 template <typename F>
 void	ecs_each_parallel(t_ecs *ecs, uint32_t components, F work)

@@ -37,6 +37,13 @@ typedef struct s_crowd_body
 	uint32_t	flags;				// e_body
 }	t_crowd_body;
 
+/* Two bodies that touch, or could after a push. a < b, except where the grid wraps around */
+typedef struct s_pair
+{
+	int	a;
+	int	b;
+}	t_pair;
+
 typedef struct s_crowd
 {
 	int						count;
@@ -48,6 +55,10 @@ typedef struct s_crowd
 	std::vector<glm::vec2>	pos;
 	std::vector<float>		room;		// its radius for the other bodies
 	std::vector<t_crowd_body>		body;
+
+	/* who is close to who, for all the passes. One list for each stripe */
+	std::vector<std::vector<t_pair>>	pairs;
+	std::vector<int>					pair_count;
 
 	/* first step of the sort: by stripe */
 	std::vector<glm::vec2>	loose_pos;

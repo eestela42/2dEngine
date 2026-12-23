@@ -4,6 +4,7 @@
 
 #define PLAYER_RADIUS	0.3f		// for the entities. Against the blocks it is player.collision_radius, smaller
 #define PUSH_PASSES		4
+#define PAIR_MARGIN		0.1f		// in blocks: a pair that is not further can touch after the first pushes
 #define ID_BLOCK		16384		// entities read by one task
 #define STRIPE_BODIES	1024		// a task pushes about this many bodies, or more
 
@@ -197,14 +198,81 @@ static void	push_pair(t_ecs *ecs, int a, int b, glm::vec2 diff, float dist2, flo
 	stop_toward(&body_b->v, dir);
 }
 
-/* a against everybody from begin to end */
-static bool	push_range(t_ecs *ecs, int a, int begin, int end)
+/*** Who touches who ***/
+
+/*
+a and everybody from begin to end. No branch: each one is written, and stays only when it is close.
+The CPU cannot guess who is close, and a wrong guess costs more than all of this.
+*/
+static t_pair	*add_pairs(const t_crowd *crowd, int a, int begin, int end, t_pair *out)
 {
-	const t_crowd	*crowd = &ecs->crowd;
-	bool			pushed = false;
+	const glm::vec2	pos = crowd->pos[a];
+	const float		room = crowd->room[a] + PAIR_MARGIN;
 
 	for (int b = begin; b < end; b++)
 	{
+		const float x = crowd->pos[b].x - pos.x, y = crowd->pos[b].y - pos.y;
+		const float radius = room + crowd->room[b];
+
+		*out = {a, b};
+		out += x * x + y * y < radius * radius;
+	}
+	return out;
+}
+
+/*
+Each pair once: a block looks at itself, the next one on its row, and 3 on the next row.
+In memory it is only two ranges, except on the sides of the grid.
+*/
+static void	find_pairs(t_crowd *crowd, int stripe)
+{
+	std::vector<t_pair>	&pairs = crowd->pairs[stripe];
+	const int			*start = crowd->start.data();
+	const int			side = crowd->side;
+	int					count = 0;
+
+	for (int a = crowd->stripe_start[stripe]; a < crowd->stripe_start[stripe + 1]; a++)
+	{
+		const int	slot = crowd->body[a].slot;
+		const int	row = slot & ~(side - 1), y = slot & (side - 1);
+		const int	next_row = (row + side) & (side * side - 1);
+		const bool	middle = y > 0 && y < side - 1;
+		const int	left = (y - 1) & (side - 1), right = (y + 1) & (side - 1);
+		int			ranges[5][2];
+		int			range_count = 0, most = count;
+
+		if (middle)
+		{
+			ranges[range_count][0] = a + 1, ranges[range_count++][1] = start[slot + 2];
+			ranges[range_count][0] = start[next_row + left], ranges[range_count++][1] = start[next_row + right + 1];
+		}
+		else
+		{
+			ranges[range_count][0] = a + 1, ranges[range_count++][1] = start[slot + 1];
+			for (const int near : {row + right, next_row + left, next_row + y, next_row + right})
+				ranges[range_count][0] = start[near], ranges[range_count++][1] = start[near + 1];
+		}
+		for (int i = 0; i < range_count; i++)
+			most += ranges[i][1] - ranges[i][0];
+		if (most >= (int)pairs.size())				// one more than needed: add_pairs always writes
+			pairs.resize(2 * most + 64);
+		t_pair *out = &pairs[count];
+		for (int i = 0; i < range_count; i++)
+			out = add_pairs(crowd, a, ranges[i][0], ranges[i][1], out);
+		count = out - pairs.data();
+	}
+	crowd->pair_count[stripe] = count;
+}
+
+static bool	push_pairs(t_ecs *ecs, int stripe)
+{
+	const t_crowd	*crowd = &ecs->crowd;
+	const t_pair	*pairs = crowd->pairs[stripe].data();
+	bool			pushed = false;
+
+	for (int i = 0; i < crowd->pair_count[stripe]; i++)
+	{
+		const int		a = pairs[i].a, b = pairs[i].b;
 		const glm::vec2	diff = crowd->pos[b] - crowd->pos[a];
 		const float		dist2 = diff.x * diff.x + diff.y * diff.y;
 		const float		radius = crowd->room[a] + crowd->room[b];
@@ -213,35 +281,6 @@ static bool	push_range(t_ecs *ecs, int a, int begin, int end)
 			continue;
 		push_pair(ecs, a, b, diff, dist2, radius);
 		pushed = true;
-	}
-	return pushed;
-}
-
-/*
-Each pair once: a block looks at itself, the next one on its row, and 3 on the next row.
-In memory it is only two ranges, except on the sides of the grid.
-*/
-static bool	push_block(t_ecs *ecs, int x, int y)
-{
-	const t_crowd	*crowd = &ecs->crowd;
-	const int		*start = crowd->start.data();
-	const int		side = crowd->side;
-	const int		row = x * side, next_row = ((x + 1) & (side - 1)) * side;
-	bool			pushed = false;
-
-	for (int a = start[row + y]; a < start[row + y + 1]; a++)
-	{
-		if (y > 0 && y < side - 1)
-		{
-			pushed |= push_range(ecs, a, a + 1, start[row + y + 2]);
-			pushed |= push_range(ecs, a, start[next_row + y - 1], start[next_row + y + 2]);
-			continue;
-		}
-		const int left = (y - 1) & (side - 1), right = (y + 1) & (side - 1);
-		pushed |= push_range(ecs, a, a + 1, start[row + y + 1]);
-		pushed |= push_range(ecs, a, start[row + right], start[row + right + 1]);
-		for (const int slot : {next_row + left, next_row + y, next_row + right})
-			pushed |= push_range(ecs, a, start[slot], start[slot + 1]);
 	}
 	return pushed;
 }
@@ -290,15 +329,7 @@ static bool	push_stripes(t_ecs *ecs, int parity)
 	workers_for(&ecs->workers, stripes / 2, grain, [&](int begin, int end) {
 		for (int i = begin; i < end; i++)
 		{
-			const int	stripe = 2 * i + parity;
-			bool		mine = false;
-
-			if (crowd->stripe_start[stripe] == crowd->stripe_start[stripe + 1])
-				continue;
-			for (int x = stripe * CROWD_ROWS; x < (stripe + 1) * CROWD_ROWS; x++)
-				for (int y = 0; y < crowd->side; y++)
-					mine |= push_block(ecs, x, y);
-			if (mine)
+			if (push_pairs(ecs, 2 * i + parity))
 				pushed.store(true, std::memory_order_relaxed);
 		}
 	});
@@ -333,8 +364,16 @@ static void	write_back(t_ecs *ecs)
 
 void	crowd_push(t_ecs *ecs)
 {
-	bool pushed = true;
+	const int	stripes = ecs->crowd.side / CROWD_ROWS;
+	bool		pushed = true;
 
+	if ((int)ecs->crowd.pairs.size() < stripes)
+		ecs->crowd.pairs.resize(stripes);
+	ecs->crowd.pair_count.resize(stripes);
+	workers_for(&ecs->workers, stripes, 1 + STRIPE_BODIES * stripes / (ecs->crowd.count + 1), [=](int begin, int end) {
+		for (int stripe = begin; stripe < end; stripe++)
+			find_pairs(&ecs->crowd, stripe);
+	});
 	for (int pass = 0; pushed && pass < PUSH_PASSES; pass++)
 	{
 		pushed = push_stripes(ecs, 0);

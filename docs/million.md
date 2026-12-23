@@ -35,10 +35,23 @@ Ryzen 7 7700X, one thread, in microseconds per tick:
 |---|---|---|---|---|---|
 | before | 3,092 | 105,763 | 910,832 | too long | |
 | crowd sorted by block, threads ([crowd.md](crowd.md)) | 1,047 | 5,474 | 13,923 | 42,949 | 23 |
+| pairs listed once, tiles read chunk by chunk, `unstick` only for the new ones | 926 | 5,142 | 12,955 | 37,663 to 40,158 | 25 to 27 |
 
 The crowd is as good as before: with 65,536 walkers, the mean overlap is 0.0188 block (it was 0.0191), nobody in a wall.
 
-With a million: push 27,489, snapshot 4,732, chase 2,992, move 2,464, unstick 1,511, the rest 3,761.
+With a million: push 23,002, snapshot 4,752, chase 3,214, move 2,665, the rest 4,030.
+
+### What limits it
+
+- **The memory.** The first step of the sort and the snapshot take the same time with 8 and with 16 threads:
+  they wait for the memory. Only fewer bytes per walker can make them faster.
+- **The pushes.** 4 passes of 3 ms. About half of it is for the bodies next to a stone.
+
+### Tried, and not kept
+
+- `-O3 -march=native`: 4% faster.
+- the 3x3 blocks around each body kept in 9 bits, to never read the tiles during the pushes: same result, same time.
+  What costs is to compute the collision, not to read the tiles.
 
 ## The branches
 

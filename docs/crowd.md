@@ -29,6 +29,9 @@ row x + 1   [ y-1 |  y  | y+1 ]
 The grid wraps around, and its side follows the number of entities. Two blocks far away can share a slot:
 it is still right, since the distance is what decides.
 
+**The pairs once per tick.** `find_pairs` lists who is close to who, then the 4 passes read this list.
+It has no branch: who is close is random for the CPU, and to guess wrong costs more than to write one pair for nothing.
+
 **The walls.** A body with nothing solid around its block, that stays on its block, cannot touch a wall.
 `BODY_NEAR_WALL` says it once per tick, so most pushes do not look at the tiles.
 

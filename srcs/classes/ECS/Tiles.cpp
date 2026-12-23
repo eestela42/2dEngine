@@ -102,12 +102,12 @@ static int	tiles_in_area(t_tiles *tiles, glm::vec2 low, glm::vec2 high)
 
 	if (x1 < x0 || y1 < y0)		// a box without size, on the side of a tile
 		return TILE_EMPTY;
-	if (CHUNK_OF(x0) == CHUNK_OF(x1) && CHUNK_OF(y0) == CHUNK_OF(y1))
-		return tiles_in_chunk(get_chunk(tiles, CHUNK_OF(x0), CHUNK_OF(y0)), x0, y0, x1, y1);
-	/* on the side of a chunk : tile by tile */
-	for (int x = x0; x <= x1; x++)
-		for (int y = y0; y <= y1; y++)
-			found |= tiles_in_chunk(get_chunk(tiles, CHUNK_OF(x), CHUNK_OF(y)), x, y, x, y);
+	/* 1 chunk nearly always, 2 or 4 on its sides */
+	for (int chunk_x = CHUNK_OF(x0); chunk_x <= CHUNK_OF(x1); chunk_x++)
+	for (int chunk_y = CHUNK_OF(y0); chunk_y <= CHUNK_OF(y1); chunk_y++)
+		found |= tiles_in_chunk(get_chunk(tiles, chunk_x, chunk_y),
+			glm::max(x0, chunk_x * TILES_SIZE), glm::max(y0, chunk_y * TILES_SIZE),
+			glm::min(x1, chunk_x * TILES_SIZE + TILES_SIZE - 1), glm::min(y1, chunk_y * TILES_SIZE + TILES_SIZE - 1));
 	return found;
 }
 
