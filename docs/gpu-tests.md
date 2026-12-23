@@ -19,8 +19,7 @@ A `KNOWN_BUG(name, "what is wrong")` is a test that fails for a reason that is k
 It does not make the run fail. When the bug is fixed the test passes, and **then** the run fails:
 change `KNOWN_BUG` to `TEST`, and it guards the fix.
 
-With `GPU=AMD` the run fails only because `gpu_deaths_more_than_the_list` passes: its mixed bodies depend on how the card writes,
-and they were only seen on NVIDIA. The other tests say the same on both cards.
+2 of the 18 that were found are left: see the limits in [gpu.md](gpu.md).
 
 ## What each file guards
 
@@ -58,5 +57,5 @@ The shaders or `GpuCrowd.cpp` were broken in 30 ways, one at a time: the run was
 the others, 3 passes of push, walls ignored by the pushes, a bullet that hits twice, a sum that depends on the order in a cell...),
 and one by a crash: when the driver stays in the ECS after `gpu_crowd_free`, the program stops there.
 
-5 of the known bugs were also fixed for a moment (the bullets after a big push, the ones straight to +y, the squeeze, the counts of
+5 of the first known bugs were also fixed for a moment (the bullets after a big push, the ones straight to +y, the squeeze, the counts of
 deaths and impacts, the bombs after a clear): each time only the test of this bug said it is gone, and nothing else changed.

@@ -240,11 +240,12 @@ more than 1,000,000 walkers, a native Linux or Windows driver.
 
 ## Limits that are known
 
+Around a player who does not move, once the crowd has settled, 8 passes do **not** give the crowd of the CPU: it is less squeezed
+(overlap 0.159, 0.228 on the CPU) and 17% wider. 4 passes give the same width. Measured by `make test-gpu`, see [gpu-tests.md](gpu-tests.md).
+
 `make test-gpu` compares the crowd with the ECS of the CPU, and has a `KNOWN_BUG` for each of these:
 
 - **1024 bullets in one tick at most.** With more, the first ones are lost.
-- **A bullet can miss a walker who was pushed more than 0.35 block out of its cell in this same tick.** It needs a pile:
-  the test puts 200 walkers at the same place.
 - **When only a part of the dead come back, two runs are not the same**: the free slots are in the order of the deaths,
   and the GPU writes them in any order. When all come back, two runs are the same.
 

@@ -2,7 +2,7 @@
 NO_BLAST: only to sort again between two pushes */
 layout (local_size_x = 128) in;
 
-layout (std430, binding = 0) writeonly buffer Positions { vec2 position[]; };
+layout (std430, binding = 0) buffer Positions { vec2 position[]; };
 layout (std430, binding = 1) writeonly buffer Velocities { vec2 velocity[]; };
 layout (std430, binding = 3) buffer Chases { Chase chase[]; };
 layout (std430, binding = 4) buffer Healths { Health health[]; };
@@ -64,6 +64,13 @@ void main()
 #endif
 	if (catches_fire)
 		chase[id].hit = (chase[id].hit & ~BURN_MASK) | uint(burn_ticks) << BURN_BITS;
+#ifdef USE_EVENTS
+	/* the bullets look for it where it was sorted. A pile takes some of them far */
+	const vec2	pushed = abs(me.pos - position[id]);
+	const float	far = max(pushed.x, pushed.y);
+	if (far > DRIFT)
+		atomicMax(drift, uint(ceil(far * DRIFT_UNIT)));
+#endif
 	position[id] = me.pos;
 	velocity[id] = v;
 }

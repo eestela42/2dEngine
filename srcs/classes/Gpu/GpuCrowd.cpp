@@ -150,7 +150,7 @@ static void	load_shaders(t_gpu_crowd *crowd)
 		{&crowd->scatter, "grid_scatter.glsl", ""},
 		{&crowd->push, "push.glsl", tiles},
 		{&crowd->push_fire, "push.glsl", tiles + "#define SPREAD_FIRE\n"},
-		{&crowd->leave, "leave_grid.glsl", ""},
+		{&crowd->leave, "leave_grid.glsl", events},
 		{&crowd->leave_sort, "leave_grid.glsl", "#define NO_BLAST\n"},
 		{&crowd->bullet, "bullet.glsl", tiles + events + in_order},
 		{&crowd->finish, "finish.glsl", events},
@@ -274,7 +274,7 @@ static void	clear(void *ctx)
 {
 	t_gpu_crowd *crowd = (t_gpu_crowd *)ctx;
 
-	crowd->tick.clear = 1;
+	crowd->clearing = true;
 	crowd->left = crowd->spawned;
 	crowd->blasts.clear();
 	crowd->batches.clear();
@@ -477,6 +477,8 @@ static void	send_tick(t_gpu_crowd *crowd, const t_ecs *ecs)
 
 	tick->player = ecs->player;
 	tick->attacks = ecs->settings.walker_damage > 0;
+	tick->squeeze_end = ecs->chase_changes != crowd->chases_seen;
+	crowd->chases_seen = ecs->chase_changes;
 	tick->burn_ticks = burn_ticks(&ecs->settings);
 	tick->burn_damage = (int)glm::min(ecs->settings.burn_damage * ECS_DT * HP_UNIT + 0.5f, (float)HP_MOST);
 	tick->burn_chance = burn_chance(&ecs->settings);
@@ -681,7 +683,7 @@ static void	tick(void *ctx, t_ecs *ecs)
 	crowd->send_us = now_us() - start;
 	send_tick(crowd, ecs);
 	swap_buffers(crowd, BUF_POSE, BUF_POSE_LAST);
-	if (crowd->tick.clear)
+	if (crowd->clearing)
 		clear_all(crowd);
 	send_bullets(crowd);
 	bind_buffers(crowd);
@@ -690,6 +692,8 @@ static void	tick(void *ctx, t_ecs *ecs)
 	/* death_count goes to deaths_before */
 	glCopyNamedBufferSubData(crowd->buffers[BUF_EVENTS], crowd->buffers[BUF_EVENTS], offsetof(t_gpu_events, death_count),
 		offsetof(t_gpu_events, deaths_before), sizeof(uint32_t));
+	glCopyNamedBufferSubData(crowd->buffers[BUF_EVENTS], crowd->buffers[BUF_EVENTS], offsetof(t_gpu_events, zero),
+		offsetof(t_gpu_events, drift), sizeof(uint32_t));
 	start_pass(crowd, timers, PASS_SPAWN);
 	if (crowd->tick.spawn_count > 0)
 		run(crowd->spawn, crowd->tick.spawn_count, 64);
@@ -725,5 +729,5 @@ static void	tick(void *ctx, t_ecs *ecs)
 	start_pass(crowd, timers, PASS_COUNT);
 	crowd->queried[timers] = crowd->settings.timers;
 	crowd->tick.tick++;
-	crowd->tick.clear = 0;
+	crowd->clearing = false;
 }

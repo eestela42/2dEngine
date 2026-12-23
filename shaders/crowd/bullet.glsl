@@ -12,7 +12,6 @@ layout (local_size_x = 16) in;
 #define BULLET_RADIUS	0.1
 #define BULLET_HEIGHT	0.85
 #define BULLET_HITS		32
-#define DRIFT			0.3			// how far the pushes can take a walker out of its cell
 #define FREE			(-1.0)		// range of a free slot
 
 struct Bullet
@@ -61,7 +60,7 @@ At after itself, only the ids bigger than after_id: so each one comes once.
 */
 int		first_target(uint b, vec2 from, vec2 dir, float after, int after_id, inout float dist)
 {
-	const float	around = 0.5 * float(reach) + BULLET_RADIUS + DRIFT;
+	const float	around = 0.5 * float(reach) + BULLET_RADIUS + max(DRIFT, float(drift) / DRIFT_UNIT);
 	const vec2	end = from + dir * dist;
 	const ivec2	low = clamp(ivec2(floor(min(from, end) - around)) - land_corner, ivec2(0), ivec2(cells_side - 1));
 	const ivec2	high = clamp(ivec2(floor(max(from, end) + around)) - land_corner, ivec2(0), ivec2(cells_side - 1));

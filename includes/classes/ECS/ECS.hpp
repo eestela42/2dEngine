@@ -413,6 +413,7 @@ typedef struct s_ecs
 	t_flow		flow;
 	t_far_flow	far_flow;
 	t_crowd		crowd;
+	int			chase_changes;		// CMD_CHASE received
 	t_workers	workers;
 	uint32_t	unstick_stamp;					// of the tiles, when sys_unstick looked at everybody
 	uint32_t	tick;							// how many were done

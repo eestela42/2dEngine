@@ -117,6 +117,9 @@ A million walkers, `make bench-gpu ARGS="1000000"`, RTX 4070 SUPER. 100 ticks pe
 | **spitters** (`walkers.spitters`, `spit_damage`, `spit_range`, `spit_every`) | 2.4 to 3.3 ms, 307 to 416 ticks/s (busy machine), 28,000 to 61,000 spits in the air. Its own pass: 0.05 ms | the walkers create entities on the GPU, `ARGS="--spit 1000000"` |
 | **giants** (`walkers.giants`, in %) | 3.3 ms, 302 ticks/s with 1% (376 without, the same minute) | bodies wider than a cell of the grid, `ARGS="--kinds --giants 1000000"` |
 
+All of them again, one after the other on a quiet machine: nothing 368 ticks/s, kinds 373, kinds and giants 320, fire 362,
+spitters 404, far flow field 379. One run each: less than 5% between two lines means nothing.
+
 The giants: 0.9 block of radius, 40 times the health of a walker, 6.6 times its weight and its blows.
 - The grid only looked one block around. As soon as there was a giant, everybody looks 2 blocks around (`reach`): 25 cells and not 9.
   The pushes go from 1.1 to 1.7 ms for a million, and nothing changes without giants. Another grid only for them would

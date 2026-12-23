@@ -292,6 +292,7 @@ static void	run_command(t_ecs *ecs, const t_command *command)
 	case CMD_CHASE:
 		ecs->settings.chase = command->count;
 		ecs->settings.flow_radius = (int)command->radius;
+		ecs->chase_changes++;
 		for (int id = 0; id < ecs->end; id++)
 			ecs->collider[id].squeeze = 0;
 		break;

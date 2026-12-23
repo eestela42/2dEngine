@@ -454,6 +454,34 @@ TEST(gpu_poses_follow_the_walkers)
 	CHECK_EQ(wrong, 0);
 }
 
+static float	most_squeezed(const t_scene *scene)
+{
+	float most = 0;
+
+	for (const t_walker &walker : gpu_walkers(scene->crowd))
+		most = std::max(most, walker.squeeze);
+	return most;
+}
+
+/* As the CPU: the squeeze starts again from 0 */
+TEST(gpu_no_squeeze_after_a_new_chase)
+{
+	t_scene scene;
+
+	scene_make(&scene, glm::vec2(0), 60);
+	for (int y = -40; y <= 40; y++)			// a wall and a door of one block
+		if (y != 0)
+			land_set(&scene.land, 5, y, true);
+	ecs_spawn_walkers(scene.ecs, 400, glm::vec2(16, 0), 9);
+	scene_start(&scene);
+	for (int tick = 0; tick < 400 && most_squeezed(&scene) < 0.15f; tick++)
+		tick_at(scene.ecs, glm::vec2(-5.5f, 0.5f));
+	REQUIRE(most_squeezed(&scene) >= 0.15f);
+	ecs_send_chase(scene.ecs, CHASE_FLOW, scene.ecs->settings.flow_radius);
+	tick_at(scene.ecs, glm::vec2(-5.5f, 0.5f));
+	CHECK(most_squeezed(&scene) < 0.03f);	// one tick of it
+}
+
 /*** The same run twice ***/
 
 typedef struct s_run

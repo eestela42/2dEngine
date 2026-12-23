@@ -237,7 +237,7 @@ TEST(gpu_bullets_in_a_crowd)
 }
 
 /* 200 walkers at the same place: in one tick the pushes take them blocks away from their cell of the grid */
-KNOWN_BUG(gpu_bullets_after_a_big_push, "a bullet misses who was pushed more than 0.35 block out of its cell in this tick (DRIFT of bullet.glsl)")
+TEST(gpu_bullets_after_a_big_push)
 {
 	t_scene	scene;
 	int		wrong = 0, hits = 0;

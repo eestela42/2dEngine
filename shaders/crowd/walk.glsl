@@ -158,6 +158,8 @@ void main()
 	Chase	c = chase[id];
 	const uint	others = c.hit & ~HIT_MASK;		// its attack and its fire
 	c.hit &= HIT_MASK;
+	if (squeeze_end != 0)
+		c.squeeze = 0.0;
 
 	if ((tiles_under_box(pos, wall_radius(c.radius)) & SOLID) != 0u)
 	{
