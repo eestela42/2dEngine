@@ -491,7 +491,7 @@ TEST(stress_snapshots_read_during_the_ticks)
 	check_snapshot_reader(800, 200);
 }
 
-/* the legs follow the speed: full in the open, still against a wall */
+/* the legs follow the speed: full in the open, and only as fast as it can really go in a box */
 TEST(stress_animation_follows_the_speed)
 {
 	t_land land;
@@ -535,11 +535,12 @@ TEST(stress_animation_follows_the_speed)
 			CHECK_NEAR(step, std::min(speed, 5.0f) * 4.2f * ECS_DT, 0.01);
 			CHECK_NEAR(ecs->render[id].swing, std::min(1.0f, speed / 2.5f), 0.02);
 		}
-		CHECK_LT(std::fabs(std::remainder(ecs->render[closed].phase - phase_closed, turn)), 0.2);
+		CHECK_NEAR(std::remainder(ecs->render[closed].phase - phase_closed, turn),
+			std::min(glm::length(ecs->velocity[closed].v), 5.0f) * 4.2f * ECS_DT, 0.01);
 		CHECK_EQ(ecs->render[still].phase, phase_still);
 	}
 	CHECK_EQ(ecs->render[still].swing, 0);
-	CHECK_LT(ecs->render[closed].swing, 0.4);
+	CHECK_LT(ecs->render[closed].swing, 0.9);			// it looks for a way out
 	test_log("closed: swing %.3f", ecs->render[closed].swing);
 	ecs_free(ecs);
 }

@@ -58,8 +58,20 @@ With a million: push 23,002, snapshot 4,752, chase 3,214, move 2,665, the rest 4
 
 ### Can the CPU do it ?
 
-Not with these ideas: 10 ms is still 4 times less than now, and no part of the tick is slow alone any more.
-The push is 60% of it. Without the push, all the rest still takes 15 ms.
+No: about 33 ms now, and no part of the tick is slow alone any more. Without the push, all the rest still takes 14 ms.
+
+### The GPU can
+
+The same war in compute shaders (`ai/24-gpu-probe`, `docs/gpu.md` there), with a million walkers, on an RTX 4070 SUPER:
+**2.2 ms per tick, 454 ticks per second**. Nobody in a wall, and the overlaps are like the CPU's.
+So the simulation goes to the GPU. The ECS of the CPU stays: it is what the GPU is compared with in the tests,
+and it is for the computers without a good GPU (on the integrated GPU of the Ryzen, the GPU version only does 16 ticks/s).
+
+### A bug that made the measures wrong
+
+Further than the flow field, a walker that touched a stone stayed there for ever. With a million, nearly all of them are
+that far, so they made a crowd that did not walk. It is fixed: the measures above are from before,
+33,152 us per tick for a million is from after.
 
 ## The branches
 

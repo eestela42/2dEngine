@@ -455,3 +455,36 @@ TEST(stress_many_far_apart_never_touch)
 	ecs_free(ecs);
 }
 
+/* walkers that are not as close as they should be after 20 seconds, out of 200 that start 120 blocks away */
+static int	count_late(int chase)
+{
+	t_land	land;
+	land_make(&land, glm::vec2(0), 160, true);
+	land_stones(&land, 8, glm::vec2(0), 3);
+	t_ecs	*ecs = land_ecs(&land, glm::vec2(0.5f));
+	t_dice	random(5);
+	int		late = 0;
+
+	ecs->settings.chase = chase;
+	ecs->settings.flow_radius = 16;
+	for (int i = 0; i < 200; i++)
+	{
+		const float angle = dice(&random, 0, 6.28f);
+		ecs_spawn_walker(ecs, 120.0f * glm::vec2(std::cos(angle), std::sin(angle)));
+	}
+	run_ticks(ecs, 20 * ECS_TICK_RATE);
+	ECS_EACH(ecs, id, COMP_CHASE)
+		late += glm::length(ecs->position[id]) > 120 - 0.6f * 20 * ecs->chase[id].speed;
+	ecs_free(ecs);
+	return late;
+}
+
+/* Further than the flow field, they do as well as without it. They stayed against the first stone: 197 were late */
+TEST(stress_far_outside_of_the_flow_field)
+{
+	const int line = count_late(CHASE_LINE), flow = count_late(CHASE_FLOW);
+
+	test_log("late: %d straight, %d with the flow field", line, flow);
+	CHECK_LE(flow, line + 10);
+	CHECK_LE(line, 50);
+}

@@ -113,15 +113,16 @@ static void	squeeze(t_ecs *ecs, int id)
 static glm::vec2	chase_flow(t_ecs *ecs, int id, glm::vec2 to_player)
 {
 	t_chase		*chase = &ecs->chase[id];
+	const bool	blocked = ecs->collider[id].hit.x || ecs->collider[id].hit.y;
 	glm::vec2	dir;
 
-	if (ecs->collider[id].hit.x || ecs->collider[id].hit.y)
-		chase->detour_time = STRICT_TIME;
-	if (!flow_direction(&ecs->flow, ecs->position[id], ecs->player, chase->detour_time > 0, &dir))
+	if (!flow_direction(&ecs->flow, ecs->position[id], ecs->player, blocked || chase->detour_time > 0, &dir))
 	{
 		squeeze(ecs, id);
-		return chase_line(ecs, id, to_player);
+		return chase_line(ecs, id, to_player);		// detour_time is not touched: this one starts its own detour
 	}
+	if (blocked)
+		chase->detour_time = STRICT_TIME;
 	if (chase->detour_time > 0)
 		chase->detour_time -= ECS_DT;
 	squeeze(ecs, id);
