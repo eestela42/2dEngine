@@ -328,6 +328,7 @@ TEST(gpu_crowd_as_squeezed_as_the_cpu)
 	const std::vector<t_walker>	a = cpu_walkers(cpu.ecs), b = gpu_walkers(gpu.crowd);
 	float						far[2] = {0, 0}, inside = 0;
 
+	REQUIRE(a.size() == 1500 && b.size() == 1500);
 	for (int i = 0; i < 1500; i++)
 	{
 		far[0] += glm::distance(a[i].pos, glm::vec2(0.5f)) / 1500;

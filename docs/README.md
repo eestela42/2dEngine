@@ -14,6 +14,7 @@
 | [gas.md](gas.md) | smoke, fire, dust, clouds |
 | [gpu.md](gpu.md) | the crowd in compute shaders: a prototype, its times, what it needs |
 | [../tests/README.md](../tests/README.md) | how to write a test |
+| [gpu-tests.md](gpu-tests.md) | the tests of the crowd on the GPU, and its known bugs |
 | [stress-tests.md](stress-tests.md) | what must stay true when the ECS is optimized, and the measured limits |
 
 What changed in the big updates, with their commits: [../update-saves](../update-saves/README.md).
@@ -28,6 +29,7 @@ make headless-run TIME=5               the same world without a window, logs in 
 make test                              every test, without a window
 make test T=guns                       only the tests with "guns" in their name
 make test SAN=address                  with the memory checker
+make test-gpu                          the crowd on the GPU, needs a card
 ```
 
 ## Parameters
