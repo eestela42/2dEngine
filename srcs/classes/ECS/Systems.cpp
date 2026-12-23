@@ -71,29 +71,90 @@ static void	start_detour(t_ecs *ecs, int id, glm::vec2 dir)
 	chase->detour_time = 0.4f;
 }
 
+/* to_player has a length of 1, or 0 on the player */
+static glm::vec2	chase_line(t_ecs *ecs, int id, glm::vec2 to_player)
+{
+	t_chase *chase = &ecs->chase[id];
+
+	if (ecs->collider[id].hit.x || ecs->collider[id].hit.y)
+		start_detour(ecs, id, to_player);
+	if (chase->detour_time <= 0)
+		return to_player;
+	chase->detour_time -= ECS_DT;
+	return chase->detour_dir;
+}
+
+/* Against a wall, it follows the arrows exactly for a moment: they never touch a corner */
+#define STRICT_TIME	0.5f
+
+/*
+A crowd can lock a door of one block: two walkers side by side in front of it, the others pushing them from each side.
+So who is stuck against a wall gets thinner for the others, until it moves again.
+*/
+#define STUCK_TIME		0.5f		// seconds before it gets thinner
+#define SQUEEZE_SPEED	0.5f		// blocks per second
+#define SQUEEZE_MAX		0.2f		// blocks
+
+static void	squeeze(t_ecs *ecs, int id)
+{
+	t_chase		*chase = &ecs->chase[id];
+	t_collider	*collider = &ecs->collider[id];
+	const bool	slow = glm::length(ecs->velocity[id].v) < 0.3f * chase->speed;
+
+	chase->stuck_time = slow && chase->detour_time > 0 ? chase->stuck_time + ECS_DT : 0;
+	collider->squeeze += (chase->stuck_time > STUCK_TIME ? SQUEEZE_SPEED : -SQUEEZE_SPEED) * ECS_DT;
+	collider->squeeze = glm::clamp(collider->squeeze, 0.0f, SQUEEZE_MAX);
+}
+
+static glm::vec2	chase_flow(t_ecs *ecs, int id, glm::vec2 to_player)
+{
+	t_chase		*chase = &ecs->chase[id];
+	glm::vec2	dir;
+
+	if (ecs->collider[id].hit.x || ecs->collider[id].hit.y)
+		chase->detour_time = STRICT_TIME;
+	if (!flow_direction(&ecs->flow, ecs->position[id], ecs->player, chase->detour_time > 0, &dir))
+	{
+		squeeze(ecs, id);
+		return chase_line(ecs, id, to_player);
+	}
+	if (chase->detour_time > 0)
+		chase->detour_time -= ECS_DT;
+	squeeze(ecs, id);
+	chase->detour_dir = dir;
+	return dir;
+}
+
+/* To add a way to chase: a name in e_chase, a function like these two, its line here */
+static glm::vec2	(*const g_chases[CHASE_COUNT])(t_ecs *ecs, int id, glm::vec2 to_player) = {
+	chase_line,
+	chase_flow,
+};
+
+/* The arrows, if somebody needs them */
+static void	sys_flow(t_ecs *ecs)
+{
+	if (ecs->settings.chase != CHASE_FLOW)
+		return;
+	ECS_EACH(ecs, id, COMP_CHASE)
+	{
+		flow_update(&ecs->flow, &ecs->tiles, ecs->player, ecs->settings.flow_radius);
+		return;
+	}
+}
+
 static void	sys_chase(t_ecs *ecs)
 {
 	ECS_EACH(ecs, id, COMP_POSITION | COMP_VELOCITY | COMP_ROTATION | COMP_CHASE)
 	{
-		t_chase			*chase = &ecs->chase[id];
 		const glm::vec2	to_player = ecs->player - ecs->position[id];
 		const float		dist = glm::length(to_player);
-		glm::vec2		dir(0);
-
-		if (dist > 0.001f)
-			dir = to_player / dist;
-
-		if (ecs->collider[id].hit.x || ecs->collider[id].hit.y)
-			start_detour(ecs, id, dir);
-		if (chase->detour_time > 0)
-		{
-			chase->detour_time -= ECS_DT;
-			dir = chase->detour_dir;
-		}
+		const glm::vec2	dir = g_chases[ecs->settings.chase](ecs, id,
+			dist > 0.001f ? to_player / dist : glm::vec2(0));
 
 		/* blend, so the push of an explosion is not erased at once */
 		glm::vec2 *v = &ecs->velocity[id].v;
-		*v += (dir * chase->speed - *v) * glm::min(1.0f, 6 * ECS_DT);
+		*v += (dir * ecs->chase[id].speed - *v) * glm::min(1.0f, 6 * ECS_DT);
 		if (dist > 0.001f)
 			ecs->rotation[id].target = atan2f(dir.x, dir.y);
 	}
@@ -174,8 +235,9 @@ static void	push_out(t_ecs *ecs, int id, glm::vec2 push)
 /* The push functions return true when somebody was pushed */
 static bool	push_pair(t_ecs *ecs, int a, int b)
 {
-	const glm::vec2 push = overlap(ecs->position[a], ecs->position[b],
-		ecs->collider[a].radius + ecs->collider[b].radius, a + b);
+	const t_collider	*body_a = &ecs->collider[a], *body_b = &ecs->collider[b];
+	const glm::vec2		push = overlap(ecs->position[a], ecs->position[b],
+		body_a->radius + body_b->radius - body_a->squeeze - body_b->squeeze, a + b);
 
 	if (push == glm::vec2(0))
 		return false;
@@ -442,6 +504,7 @@ static void	sys_animate(t_ecs *ecs)
 
 const t_system	g_systems[] = {
 	{"unstick",		sys_unstick},
+	{"flow",		sys_flow},
 	{"chase",		sys_chase},
 	{"move",		sys_move},
 	{"push",		sys_push},

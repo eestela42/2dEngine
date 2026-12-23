@@ -46,6 +46,13 @@ static const t_tile_chunk	*get_chunk(t_tiles *tiles, int x, int y)
 	return chunk;
 }
 
+const t_tile_rows	*tiles_of_chunk(t_tiles *tiles, int chunk_x, int chunk_y)
+{
+	const t_tile_chunk *chunk = get_chunk(tiles, chunk_x, chunk_y);
+
+	return chunk->loaded ? &chunk->solid : NULL;
+}
+
 /*** Boxes ***/
 
 /* The part of one chunk between two tiles, both included */

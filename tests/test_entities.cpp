@@ -142,21 +142,26 @@ TEST(entities_walk_around_a_stone)
 }
 
 /*
-What the walkers do today: the detours are short (0.4 s) and turn back towards
-the player, so a wall of 3 blocks or more stops them. Change this test when they
-learn to go around.
+walkers.chase = 0: the detours are short (0.4 s) and turn back towards the player,
+so a wall of 3 blocks or more stops them. The flow field knows the way around.
 */
-TEST(entities_are_stopped_by_a_long_wall)
+TEST(entities_and_a_long_wall)
 {
-	Simulation sim(test_params("open_field.conf", "entity = 10 0"));
-	REQUIRE(sim.waitForChunks());
-	for (int z = -3; z <= 3; z++)
-		REQUIRE(sim.setBlock(5, z, STONE));
+	for (int chase : {CHASE_LINE, CHASE_FLOW})
+	{
+		Simulation sim(test_params("open_field.conf", "entity = 10 0\nwalkers.chase = " + std::to_string(chase)));
+		REQUIRE(sim.waitForChunks());
+		for (int z = -3; z <= 3; z++)
+			REQUIRE(sim.setBlock(5, z, STONE));
 
-	CHECK_EQ(frames_inside_wall(sim, 3, 100), 0);
-	const glm::vec2 entity = sim.entityPositions()[0];
-	CHECK(std::isfinite(entity.x) && std::isfinite(entity.y));
-	CHECK_NEAR(entity.x, 6.35, 0.1);
+		CHECK_EQ(frames_inside_wall(sim, 3, 100), 0);
+		const glm::vec2 entity = sim.entityPositions()[0];
+		CHECK(std::isfinite(entity.x) && std::isfinite(entity.y));
+		if (chase == CHASE_LINE)
+			CHECK_NEAR(entity.x, 6.35, 0.1);
+		else
+			CHECK_LT(distance(entity, sim.playerPosition()), 1);
+	}
 }
 
 TEST(entities_far_from_the_chunks_do_not_move)
@@ -171,7 +176,7 @@ TEST(entities_far_from_the_chunks_do_not_move)
 
 TEST(entities_stop_when_the_chunks_are_unloaded)
 {
-	Simulation sim(test_params("open_field.conf", "entity = 20 0"));
+	Simulation sim(test_params("open_field.conf", "entity = 20 0\nwalkers.chase = 0"));
 	REQUIRE(sim.waitForChunks());
 	sim.frames(30);
 	const float before = sim.entityPositions()[0].x;

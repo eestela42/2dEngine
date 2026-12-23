@@ -7,6 +7,7 @@
 #include <mutex>
 #include <glm/glm.hpp>
 #include <classes/ECS/Blast.hpp>
+#include <classes/ECS/Flow.hpp>
 #include <classes/ECS/Pierce.hpp>
 #include <classes/ECS/Tiles.hpp>
 
@@ -31,7 +32,9 @@ The simulation is a top view : position.x is the world X, position.y is the worl
 The ground is read through ecs->tiles (Tiles.hpp), never from the chunks directly.
 */
 
-#define ECS_MAX_ENTITIES	4096
+#ifndef ECS_MAX_ENTITIES				// bench/chase_bench.cpp needs more
+# define ECS_MAX_ENTITIES	4096
+#endif
 #define ECS_MAX_COMMANDS	64
 #define ECS_TICK_RATE		20
 #define ECS_DT				(1.0f / ECS_TICK_RATE)
@@ -78,6 +81,7 @@ typedef struct s_collider
 {
 	float		radius;		// half size of the box, 0.5 max
 	glm::bvec2	hit;		// axis blocked by the terrain during the last move
+	float		squeeze;	// it takes less room for the other entities, not for the walls. 0: normal
 }	t_collider;
 
 typedef struct s_chase
@@ -85,6 +89,7 @@ typedef struct s_chase
 	float		speed;
 	float		detour_time;	// > 0 : walking around an obstacle
 	glm::vec2	detour_dir;
+	float		stuck_time;		// how long it has been against a wall without moving (CHASE_FLOW)
 }	t_chase;
 
 typedef struct s_health
@@ -124,12 +129,22 @@ typedef struct s_render
 	float	swing;			// limb amplitude, 0..1
 }	t_render;
 
+/* How the walkers find the player, see docs/pathfinding.md */
+enum e_chase
+{
+	CHASE_LINE,			// straight, and around what blocks them for a moment
+	CHASE_FLOW,			// follow the flow field (Flow.hpp), straight where it does not know
+	CHASE_COUNT
+};
+
 /*** What can be changed, before the ECS starts (see Params.hpp) ***/
 
 typedef struct s_ecs_settings
 {
 	float		walker_health = 1;					// less than the damage of any gun: one hit kills
 	glm::vec2	walker_speed = glm::vec2(2.5f, 4);	// slowest, fastest. Blocks per second
+	int			chase = CHASE_FLOW;					// e_chase
+	int			flow_radius = 128;					// blocks around the player, FLOW_MAX_RADIUS at most
 	float		bomb_fuse = 2;						// seconds
 	t_blast		bomb_blast = {3.5f, 8, 3};			// disc, length and width of the cross
 	float		bomb_damage = 200;					// at its center, less further
@@ -205,6 +220,7 @@ enum e_command
 	CMD_WALKERS,
 	CMD_BOMB,
 	CMD_SHOT,
+	CMD_CHASE,
 	CMD_CLEAR
 };
 
@@ -266,6 +282,7 @@ typedef struct s_ecs
 	glm::vec2	player;
 	uint32_t	random;
 	t_tiles		tiles;
+	t_flow		flow;
 	t_grid		grid;
 	int			explosion_count;
 	t_explosion	explosions[ECS_MAX_EXPLOSIONS];
@@ -332,6 +349,7 @@ void	ecs_set_player(t_ecs *ecs, glm::vec2 pos);
 bool	ecs_send_walkers(t_ecs *ecs, int count, glm::vec2 pos, float radius);
 bool	ecs_send_bomb(t_ecs *ecs, glm::vec2 pos);
 bool	ecs_send_shot(t_ecs *ecs, const t_shot *shot);
+bool	ecs_send_chase(t_ecs *ecs, int chase, int flow_radius);		// e_chase
 bool	ecs_send_clear(t_ecs *ecs);
 
 /*

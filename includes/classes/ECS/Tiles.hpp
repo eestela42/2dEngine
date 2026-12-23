@@ -63,6 +63,9 @@ typedef struct s_tiles
 void	tiles_init(t_tiles *tiles, t_terrain terrain);
 void	tiles_refresh(t_tiles *tiles);			// once per tick : forgets the chunks if the world changed
 
+/* The solid tiles of a chunk, NULL when it is not loaded. Valid until the next call. */
+const t_tile_rows	*tiles_of_chunk(t_tiles *tiles, int chunk_x, int chunk_y);
+
 /* Boxes : radius is half of the side, 0.5 max */
 int		tiles_under_box(t_tiles *tiles, glm::vec2 pos, float radius);
 /* Moves axis by axis, so a blocked box slides along the wall. hit says which axis is blocked. */

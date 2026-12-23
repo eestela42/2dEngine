@@ -196,6 +196,12 @@ static void	run_command(t_ecs *ecs, const t_command *command)
 	case CMD_SHOT:
 		ecs_spawn_bullets(ecs, &command->shot);
 		break;
+	case CMD_CHASE:
+		ecs->settings.chase = command->count;
+		ecs->settings.flow_radius = (int)command->radius;
+		for (int id = 0; id < ecs->end; id++)
+			ecs->collider[id].squeeze = 0;
+		break;
 	case CMD_CLEAR:
 		for (int id = 0; id < ecs->end; id++)
 			ecs_kill(ecs, id);
@@ -331,6 +337,11 @@ bool	ecs_send_bomb(t_ecs *ecs, glm::vec2 pos)
 bool	ecs_send_shot(t_ecs *ecs, const t_shot *shot)
 {
 	return send_command(ecs, {CMD_SHOT, 1, shot->pos, 0, *shot});
+}
+
+bool	ecs_send_chase(t_ecs *ecs, int chase, int flow_radius)
+{
+	return send_command(ecs, {CMD_CHASE, chase, glm::vec2(0), (float)flow_radius, {}});
 }
 
 bool	ecs_send_clear(t_ecs *ecs)

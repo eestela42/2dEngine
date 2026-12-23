@@ -71,6 +71,10 @@ std::vector<Params::Field>	Params::fields()
 			"of the enemies",													0.001, NO_LIMIT},
 		{"walkers.speed",			VEC2,		&ecs.walker_speed,
 			"the slowest and the fastest enemy, blocks per second",				0, 100},
+		{"walkers.chase",			INT,		&ecs.chase,
+			"how they find the player. 0: straight, 1: the shortest way, with a flow field", 0, CHASE_COUNT - 1},
+		{"walkers.flow_radius",		INT,		&ecs.flow_radius,
+			"of the flow field, blocks. Further, they go straight",				16, FLOW_MAX_RADIUS},
 
 		{"bomb.fuse",				FLOAT,		&ecs.bomb_fuse,
 			"seconds before it explodes",										0, 3600},

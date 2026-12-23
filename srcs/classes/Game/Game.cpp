@@ -902,6 +902,11 @@ void Game::manageUI()
 		ImGui::SameLine();
 		if (ImGui::Button("Remove all"))
 			ecs_send_clear(ecs);
+
+		bool changed = ImGui::Combo("Chase", &params.ecs.chase, "straight\0flow field\0");
+		changed |= ImGui::SliderInt("Flow radius", &params.ecs.flow_radius, 16, FLOW_MAX_RADIUS);
+		if (changed)
+			ecs_send_chase(ecs, params.ecs.chase, params.ecs.flow_radius);
 	}
 
 	player->DrawUI();
