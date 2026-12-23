@@ -59,3 +59,5 @@ and one by a crash: when the driver stays in the ECS after `gpu_crowd_free`, the
 
 5 of the first known bugs were also fixed for a moment (the bullets after a big push, the ones straight to +y, the squeeze, the counts of
 deaths and impacts, the bombs after a clear): each time only the test of this bug said it is gone, and nothing else changed.
+
+`gpu_shaders_of_the_display` loads the shaders of the display as the game does: one that is broken stops the tests, and the log says why.

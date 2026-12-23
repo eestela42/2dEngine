@@ -11,7 +11,7 @@ const int BONES = 10;						// WALKER_BONES in EntityModels.hpp
 struct Body
 {
 	mat4 bones[BONES];
-	vec4 effect;							// w: 0 visible, 1 gone
+	vec4 effect;							// x: the camp. w: 0 visible, 1 gone
 };
 
 layout (std430, binding = 0) readonly buffer Bodies

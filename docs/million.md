@@ -169,6 +169,15 @@ The exploders (`walkers.exploders`, `--burst`: 20%): who dies hurts everybody 2 
 - The smoke is only for 40 of them per snapshot, and the bodies for the 512 last ones: a chain kills more than that in a tick.
 - `bench-gpu check` has no exploders in its walk (nobody dies there): the comparison is the GPU test.
 
+The rivals (`walkers.rivals`, % in a second camp, and `walkers.rival_damage`; `--rivals`: 50%): both camps want the player, and fight
+when they meet. The second one has clothes of another color.
+- The first pass of the pushes already looks at everybody who is close, so the fights are there too (`FIRST_PASS` in `push.glsl`),
+  as the fire. Each walker adds what its enemies do to it, and only writes on itself: no lock, and a sum of integers has no order.
+- The camp is not stored: it comes from the number of the walker (`camp_of`). For the display it is the last bit of the phase of the walk.
+- A million, half in each camp: 376 ticks/s, 10.7 million deaths in the benchmark (each one comes back). With everything on: 370 ticks/s.
+  This is not slower than one camp, because the dead leave holes in the crowd.
+- They do not look for each other: they fight who is on their way to the player.
+
 The bodies (`walkers.bodies_time`, seconds, `--bodies`; only with the walkers on the GPU): the ragdolls of the CPU are 512 at most, and a chain
 kills thousands of walkers in a tick. The others disappeared.
 - Closer than 24 blocks from the player it is still a ragdoll. Further, or when the list of the deaths is full, the GPU keeps a body

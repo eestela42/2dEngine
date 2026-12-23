@@ -157,7 +157,7 @@ static void	load_shaders(t_gpu_crowd *crowd)
 		{&crowd->giants_clear, "grid_giants.glsl", giants + "#define CLEAR\n"},
 		{&crowd->giants_list, "grid_giants.glsl", giants},
 		{&crowd->push, "push.glsl", tiles + giants},
-		{&crowd->push_fire, "push.glsl", tiles + giants + "#define SPREAD_FIRE\n"},
+		{&crowd->push_first, "push.glsl", tiles + giants + "#define FIRST_PASS\n"},
 		{&crowd->leave, "leave_grid.glsl", bursts + blasts},
 		{&crowd->leave_sort, "leave_grid.glsl", "#define NO_BLAST\n"},
 		{&crowd->burst_clear, "burst_clear.glsl", bursts},
@@ -257,7 +257,7 @@ static void	make_buffers(t_gpu_crowd *crowd, const t_ecs *ecs)
 static void	free_buffers(t_gpu_crowd *crowd)
 {
 	const GLuint programs[] = {crowd->walk, crowd->clear, crowd->count, crowd->sum_up, crowd->sum_top, crowd->sum_down,
-		crowd->scatter, crowd->push, crowd->push_fire, crowd->giants_clear, crowd->giants_list, crowd->burst_clear, crowd->spit_fly, crowd->spit_start, crowd->leave, crowd->leave_sort, crowd->bullet, crowd->bullet_find, crowd->finish, crowd->free_count, crowd->free_sum, crowd->free_list, crowd->body, crowd->spawn, crowd->empty};
+		crowd->scatter, crowd->push, crowd->push_first, crowd->giants_clear, crowd->giants_list, crowd->burst_clear, crowd->spit_fly, crowd->spit_start, crowd->leave, crowd->leave_sort, crowd->bullet, crowd->bullet_find, crowd->finish, crowd->free_count, crowd->free_sum, crowd->free_list, crowd->body, crowd->spawn, crowd->empty};
 
 	glFinish();
 	for (GLuint program : programs)
@@ -587,6 +587,8 @@ static void	send_tick(t_gpu_crowd *crowd, const t_ecs *ecs)
 	tick->exploders = ecs->settings.exploders;
 	tick->burst_damage = ecs->settings.burst_damage;
 	tick->bursts_on |= tick->exploders > 0;
+	tick->rivals = ecs->settings.rivals;
+	tick->rival_damage = (int)glm::min(ecs->settings.rival_damage * ECS_DT * HP_UNIT + 0.5f, (float)HP_MOST);
 	tick->body_ticks = (int)(ecs->settings.bodies_time * ECS_TICK_RATE + 0.5f);
 	tick->walker_speed = ecs->settings.walker_speed;
 	tick->walker_hp = hp_units(ecs->settings.walker_health);
@@ -645,7 +647,7 @@ static void	give_events(t_gpu_crowd *crowd, t_ecs *ecs)
 	for (const t_gpu_death &from : deaths)
 		ecs->deaths[ecs->death_count++ % ECS_MAX_DEATHS] = {from.pos, from.yaw, from.phase, from.swing, from.scale,
 			from.velocity, from.hit, from.raise, explodes(&ecs->settings, from.id & ~HAS_BODY),
-			(from.id & HAS_BODY) != 0};
+			(from.id & HAS_BODY) != 0, camp_of(&ecs->settings, from.id & ~HAS_BODY) != 0};
 	crowd->deaths_seen = events->death_count;
 
 	const uint32_t	hits = events->impact_count - crowd->impacts_seen;
@@ -791,7 +793,7 @@ static void	push_all(t_gpu_crowd *crowd)
 			sort_in_cells(crowd);
 			list_giants(crowd);
 		}
-		run(i == 0 && crowd->tick.burn_ticks > 0 ? crowd->push_fire : crowd->push, count, 128);
+		run(i == 0 && (crowd->tick.burn_ticks > 0 || crowd->tick.rivals > 0) ? crowd->push_first : crowd->push, count, 128);
 		swap_buffers(crowd, BUF_BODIES, BUF_BODIES_OUT);
 	}
 	glBindBufferBase(GL_SHADER_STORAGE_BUFFER, BUF_BULLETS, crowd->buffers[BUF_BULLETS]);

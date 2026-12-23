@@ -92,6 +92,11 @@ layout (std140, binding = 0) uniform Tick
 	int		first_body;				// of their poses
 	int		first_bullet;
 
+	int		rivals;					// % in the second camp
+	int		rival_damage;			// in a tick, HP_UNIT
+	int		unused_1;
+	int		unused_2;
+
 	Blast	blasts[MAX_BLASTS];
 	Batch	batches[MAX_BATCHES];
 };
@@ -279,6 +284,7 @@ struct Chase
 #define HIT_MASK		3u
 #define ATTACK_BITS		2
 #define ATTACK_MASK		(31u << ATTACK_BITS)
+#define FIGHTS			(1u << 7)	// it touches somebody of the other camp
 #define BURN_BITS		8			// all that is above
 #define BURN_MASK		(~0u << BURN_BITS)
 
@@ -321,9 +327,21 @@ struct Pose
 	uint	looks;					// swing, flash, scale / 4, height / 4 (of a walker: how high its arms are)
 };
 
-Pose	make_pose(vec2 pos, vec4 anim, float flash, float scale, float raise)
+/* 1: in the second camp. As in ECS.hpp */
+uint	camp_of(uint id)
 {
-	return Pose(pos, packSnorm2x16(anim.xz / PI), packUnorm4x8(vec4(anim.w, flash, scale / 4.0, raise)));
+	return int(id * 73u % 100u) < rivals ? 1u : 0u;
+}
+
+/* The camp takes the last bit of the phase */
+uint	pack_angles(vec4 anim, uint id)
+{
+	return (packSnorm2x16(anim.xz / PI) & ~(1u << 16)) | camp_of(id) << 16;
+}
+
+Pose	make_pose(uint id, vec2 pos, vec4 anim, float flash, float scale, float raise)
+{
+	return Pose(pos, pack_angles(anim, id), packUnorm4x8(vec4(anim.w, flash, scale / 4.0, raise)));
 }
 
 /*

@@ -124,6 +124,9 @@ typedef struct s_gpu_tick
 	int			max_bodies;
 	int			first_body;
 	int			first_bullet;
+	int			rivals;
+	int			rival_damage;
+	int			unused[2];
 	t_gpu_blast	blasts[GPU_CROWD_MAX_BLASTS];
 	t_gpu_batch	batches[GPU_CROWD_MAX_BATCHES];
 }	t_gpu_tick;
@@ -265,7 +268,7 @@ typedef struct s_gpu_crowd
 	GLuint				uniforms;
 	int					tops;				// size of the last level of grid_sum.glsl
 	GLuint				sums[2];			// the levels above the cells
-	GLuint				walk, clear, count, sum_up, sum_top, sum_down, scatter, push, push_fire, giants_clear, giants_list, burst_clear, spit_fly, spit_start, leave, leave_sort, bullet, bullet_find, finish, free_count, free_sum, free_list, body, spawn, empty;
+	GLuint				walk, clear, count, sum_up, sum_top, sum_down, scatter, push, push_first, giants_clear, giants_list, burst_clear, spit_fly, spit_start, leave, leave_sort, bullet, bullet_find, finish, free_count, free_sum, free_list, body, spawn, empty;
 	/* the bullets that fly, from tick.first_bullet: groups of them that end in the same tick */
 	std::deque<t_bullet_group>	flying;
 	bool				clearing;			// everybody leaves in the next tick

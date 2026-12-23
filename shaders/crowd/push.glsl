@@ -5,7 +5,7 @@ So a push in the middle of a crowd is too strong if the pushes are only added: s
 
 The pushes are added as integers: a sum of floats depends on the order, and the order in a cell is never the same.
 */
-/* SPREAD_FIRE: the first pass of a tick, it already looks at who touches who */
+/* FIRST_PASS of a tick: it already looks at who touches who, so the fire and the fights between the camps are there */
 layout (local_size_x = 128) in;
 
 #define UNIT			1048576.0
@@ -14,6 +14,12 @@ layout (std430, binding = 9) readonly buffer Cells { uint cells[]; };
 layout (std430, binding = 10) readonly buffer Bodies { Body bodies[]; };
 layout (std430, binding = 11) writeonly buffer BodiesOut { Body bodies_out[]; };
 layout (std430, binding = 12) buffer BodyVelocities { vec2 body_velocity[]; };
+#ifdef FIRST_PASS
+layout (std430, binding = 3) buffer Chases { Chase chase[]; };			// only its own ones: nobody looks at them during the pushes
+layout (std430, binding = 4) buffer Healths { Health health[]; };
+
+#define FIGHT_REACH		0.08
+#endif
 
 vec2	away_from_player(inout vec2 pos, Body me)
 {
@@ -36,6 +42,33 @@ vec2	stop_low = vec2(0), stop_high = vec2(0);
 int		touched = 0;
 uint	who;
 bool	can_burn = false;
+int		enemies = 0;
+int		wounds = 0;						// what they do to it
+
+#ifdef FIRST_PASS
+/* crowd_fight in Crowd.cpp. A sum of integers: the order does not matter */
+void	fight(Body me, Body other, float room, float dist2)
+{
+	const float	reach_of_arms = room + FIGHT_REACH, size = other.radius / WALKER_RADIUS;
+
+	if (dist2 >= reach_of_arms * reach_of_arms || camp_of(body_id(me)) == camp_of(body_id(other)))
+		return;
+	enemies++;
+	wounds += hp_units(float(rival_damage) * size * size);
+}
+
+void	take_wounds(uint id)
+{
+	const uint state = chase[id].hit;
+
+	chase[id].hit = enemies > 0 ? state | FIGHTS : state & ~FIGHTS;
+	if (enemies == 0)
+		return;
+	if (health[id].hp > 0 && health[id].hp <= wounds)
+		health[id].fall = 0u;
+	health[id].hp = max(health[id].hp, -int(HP_MOST)) - wounds;
+}
+#endif
 
 void	meet(uint i, Body me, float my_room, uint j)
 {
@@ -44,6 +77,10 @@ void	meet(uint i, Body me, float my_room, uint j)
 	const float	room = my_room + body_room(other);
 	const float	dist2 = dot(diff, diff);
 
+#ifdef FIRST_PASS
+	if (rivals > 0 && j != i)
+		fight(me, other, room, dist2);
+#endif
 	if (dist2 >= room * room || j == i)
 		return;
 	if (can_burn && (other.who & BURNS) != 0u)
@@ -97,8 +134,8 @@ void main()
 
 	v = body_velocity[i];
 	who = me.who;
-#ifdef SPREAD_FIRE
-	can_burn = (who & BURNS) == 0u && random(body_id(me), 9u, 0.0, 1.0) < burn_chance;
+#ifdef FIRST_PASS
+	can_burn = burn_ticks > 0 && (who & BURNS) == 0u && random(body_id(me), 9u, 0.0, 1.0) < burn_chance;
 #endif
 	for (int x = max(cell.x - around, 0); x <= min(cell.x + around, cells_side - 1); x++)
 	{
@@ -111,6 +148,10 @@ void main()
 	if (reach > 1 && !is_giant)
 		meet_giants(i, me, my_room, cell);
 
+#ifdef FIRST_PASS
+	if (rivals > 0)
+		take_wounds(body_id(me));
+#endif
 	vec2 pos = me.pos;
 	if (touched > 0)
 	{

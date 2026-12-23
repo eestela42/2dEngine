@@ -428,18 +428,62 @@ static void	spread_fire(t_ecs *ecs, int stripe)
 	}
 }
 
-/* Before the pushes: they do not touch any more after. By even then odd stripes, as push_stripes */
-void	crowd_spread_fire(t_ecs *ecs)
+/* a hurts b. By its weight, as a blow to the player */
+static void	hurt_rival(t_ecs *ecs, int a, int b, float damage)
+{
+	const float	size = ecs->crowd.body[a].radius / WALKER_RADIUS;
+	const int	id = ecs->crowd.body[b].id;
+	t_health	*health = &ecs->health[id];
+
+	damage *= size * size;
+	if (health->hp > 0 && health->hp <= damage)		// it falls where it is
+		health->up = health->hit = 0;
+	health->hp -= damage;
+	ecs->chase[id].fights = true;
+}
+
+static void	fight(t_ecs *ecs, int stripe)
+{
+	const t_crowd	*crowd = &ecs->crowd;
+	const t_pair	*pairs = crowd->pairs[stripe].data();
+	const float		damage = ecs->settings.rival_damage * ECS_DT;
+
+	for (int i = 0; i < crowd->pair_count[stripe]; i++)
+	{
+		const int		a = pairs[i].a, b = pairs[i].b, id_a = crowd->body[a].id, id_b = crowd->body[b].id;
+		const glm::vec2	diff = crowd->pos[b] - crowd->pos[a];
+		const float		radius = crowd->room[a] + crowd->room[b] + FIGHT_REACH;
+
+		if (camp_of(&ecs->settings, id_a) == camp_of(&ecs->settings, id_b) || diff.x * diff.x + diff.y * diff.y >= radius * radius
+			|| !ecs_has(ecs, id_a, COMP_CHASE | COMP_HEALTH) || !ecs_has(ecs, id_b, COMP_CHASE | COMP_HEALTH))
+			continue;
+		hurt_rival(ecs, a, b, damage);
+		hurt_rival(ecs, b, a, damage);
+	}
+}
+
+/* Before the pushes: they do not touch any more after. The even then the odd stripes, as push_stripes */
+static void	each_stripe(t_ecs *ecs, void (*work)(t_ecs *ecs, int stripe))
 {
 	const int stripes = ecs->crowd.side / CROWD_ROWS;
 
-	if (burn_ticks(&ecs->settings) <= 0)
-		return;
 	for (int parity = 0; parity < 2; parity++)
 		workers_for(&ecs->workers, stripes / 2, 1 + STRIPE_BODIES * stripes / (ecs->crowd.count + 1), [=](int begin, int end) {
 			for (int i = begin; i < end; i++)
-				spread_fire(ecs, 2 * i + parity);
+				work(ecs, 2 * i + parity);
 		});
+}
+
+void	crowd_spread_fire(t_ecs *ecs)
+{
+	if (burn_ticks(&ecs->settings) > 0)
+		each_stripe(ecs, spread_fire);
+}
+
+void	crowd_fight(t_ecs *ecs)
+{
+	if (ecs->settings.rivals > 0)
+		each_stripe(ecs, fight);
 }
 
 void	crowd_push(t_ecs *ecs)

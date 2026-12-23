@@ -12,6 +12,7 @@ docs/crowd.md explains it, with pictures.
 	crowd_sort(ecs);			copies the bodies here, sorted
 	crowd_find_pairs(ecs);		who can touch who
 	crowd_spread_fire(ecs);		from who burns to who touches it
+	crowd_fight(ecs);			the two camps hurt each other
 	crowd_push(ecs);			pushes them out of each other, and writes the entities back
 	crowd_first_on_line(...)	who a bullet meets
 
@@ -75,6 +76,7 @@ typedef struct s_crowd
 void	crowd_sort(struct s_ecs *ecs);
 void	crowd_find_pairs(struct s_ecs *ecs);
 void	crowd_spread_fire(struct s_ecs *ecs);
+void	crowd_fight(struct s_ecs *ecs);
 void	crowd_push(struct s_ecs *ecs);
 
 /*

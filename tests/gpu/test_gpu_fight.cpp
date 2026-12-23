@@ -18,15 +18,15 @@ typedef struct s_twins
 	t_scene	gpu;
 }	t_twins;
 
-static void	twins_make(t_twins *twins, int side, float gap, float health, int delay = 1)
+static void	twins_make(t_twins *twins, int side, float gap, float health, int delay = 1, int runners = 25, int brutes = 25)
 {
 	for (t_scene *scene : {&twins->cpu, &twins->gpu})
 	{
 		scene_make(scene, glm::vec2(0), 100);
 		scene->ecs->settings.walker_speed = glm::vec2(0);
 		scene->ecs->settings.walker_health = health;
-		scene->ecs->settings.walker_runners = 25;
-		scene->ecs->settings.walker_brutes = 25;
+		scene->ecs->settings.walker_runners = runners;
+		scene->ecs->settings.walker_brutes = brutes;
 		scene->ecs->settings.bomb_fuse = 0;
 		for (int i = 0; i < side * side; i++)
 			ecs_spawn_walker(scene->ecs, (glm::vec2(i / side, i % side) - (side - 1) * 0.5f) * gap);
@@ -807,4 +807,91 @@ TEST(gpu_bursts_forgotten_at_a_clear)
 	for (int tick = 0; tick < 3; tick++)
 		tick_at(scene.ecs, FAR_PLAYER);
 	CHECK_EQ(gpu_count(scene.crowd), 1);
+}
+
+/*** Two camps ***/
+
+static int	fight_of(t_twins *twins, int rivals, int *died)
+{
+	int wrong = 0;
+
+	*died = 0;
+	for (t_scene *scene : {&twins->cpu, &twins->gpu})
+	{
+		scene->ecs->settings.rivals = rivals;
+		scene->ecs->settings.rival_damage = 10;
+	}
+	for (int tick = 0; tick < 60; tick++)
+	{
+		twins_tick(twins);
+		wrong += twins->gpu.ecs->death_count != *died;		// it is one tick late
+		*died = twins->cpu.ecs->death_count;
+		if (tick % 10 == 9)
+			wrong += twins_differences(twins, 0.05f);
+	}
+	return wrong;
+}
+
+/*
+3,600 walkers of one size that stand in reach of each other. The bodies do not touch, so nobody moves: the pushes are not the
+same on both sides, see docs/gpu.md
+*/
+TEST(gpu_rivals_fight_as_the_cpu)
+{
+	const struct { int rivals, brutes; float gap, health; }	crowds[] = {{50, 0, 0.72f, 20}, {10, 0, 0.72f, 20}, {50, 100, 0.92f, 4}};
+
+	for (const auto &crowd : crowds)
+	{
+		t_twins	twins;
+		int		died;
+
+		twins_make(&twins, 60, crowd.gap, crowd.health, 1, 0, crowd.brutes);
+		CHECK_EQ(fight_of(&twins, crowd.rivals, &died), 0);
+		test_log("%d%% of rivals, %d%% of brutes: %d died", crowd.rivals, crowd.brutes, died);
+		CHECK_GT(died, 100);
+	}
+}
+
+/* A brute next to a walker, many times: it hurts more than it is hurt */
+TEST(gpu_rivals_of_two_sizes_as_the_cpu)
+{
+	t_twins	twins;
+	int		died;
+
+	for (t_scene *scene : {&twins.cpu, &twins.gpu})
+	{
+		scene_make(scene, glm::vec2(0), 100);
+		scene->ecs->settings.walker_speed = glm::vec2(0);
+		scene->ecs->settings.walker_health = 20;
+		for (int i = 0; i < 400; i++)
+		{
+			scene->ecs->settings.walker_brutes = i % 2 * 100;
+			ecs_spawn_walker(scene->ecs, glm::vec2(i / 40 * 3 - 15 + i % 2 * 0.82f, i % 40 / 2 * 3 - 30));
+		}
+	}
+	scene_start(&twins.gpu);
+	CHECK_EQ(fight_of(&twins, 50, &died), 0);
+	test_log("%d walkers died", died);
+	CHECK_GT(died, 50);
+}
+
+/* The camp goes to the display in the last bit of the phase */
+TEST(gpu_rivals_are_seen)
+{
+	t_twins	twins;
+	int		second = 0;
+
+	twins_make(&twins, 10, 2, 100);
+	twins.gpu.ecs->settings.rivals = 50;
+	twins_tick(&twins);
+	twins_tick(&twins);
+	const auto poses = gpu_crowd_read<t_gpu_pose>(twins.gpu.crowd, BUF_POSE, 100);
+	for (int id = 0; id < 100; id++)
+	{
+		const int camp = poses[id].angles >> 16 & 1;
+
+		CHECK_EQ(camp, camp_of(&twins.gpu.ecs->settings, id));
+		second += camp;
+	}
+	CHECK_EQ(second, 50);
 }

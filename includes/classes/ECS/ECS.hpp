@@ -100,6 +100,7 @@ typedef struct s_chase
 	glm::vec2	detour_dir;
 	float		stuck_time;		// how long it has been against a wall without moving (CHASE_FLOW)
 	int			attack;			// ticks since it started one, 0: it does not attack
+	bool		fights;			// it touches somebody of the other camp
 }	t_chase;
 
 /*
@@ -229,6 +230,9 @@ typedef struct s_ecs_settings
 	/* some of them explode when they die, and kill others that explode too */
 	int			exploders = 0;						// %
 	float		burst_damage = 50;					// at its center, less further. To the player too
+	/* two camps: they all want the player, and hurt each other when they meet */
+	int			rivals = 0;							// % in the second camp
+	float		rival_damage = 10;					// per second, to each enemy that it touches. More for the brutes
 	/* the GPU only: the dead that are too far, or too many, for a ragdoll also stay on the ground */
 	float		bodies_time = 0;					// seconds, 0: they disappear at once
 	int			threads = 0;						// that share a tick. 0: as many as the CPU has. Changes nothing else
@@ -302,6 +306,14 @@ inline float	burst_power(float dist)
 	return glm::max(0.0f, 1 - dist / BURST_RADIUS);
 }
 
+#define FIGHT_REACH		0.08f		// blocks between two bodies: less than PAIR_MARGIN in Crowd.cpp
+
+/* 1: in the second camp */
+inline int		camp_of(const t_ecs_settings *settings, uint32_t id)
+{
+	return (int)(id * 73 % 100) < settings->rivals;
+}
+
 /* It swells and shrinks: this is how the player knows */
 inline float	exploder_swell(int tick, int id)
 {
@@ -337,6 +349,7 @@ typedef struct s_pose
 	float		scale;
 	float		flash;		// 0..1
 	float		raise;		// of the arms of a walker that attacks, 0..1
+	int			camp;		// 1: another color
 }	t_pose;
 
 /* A bomb that blew up, for the smoke and the sounds */
@@ -364,6 +377,7 @@ typedef struct s_death
 	float		raise;			// of its arms, see t_pose
 	bool		burst;			// it exploded
 	bool		has_body;		// the GPU draws it: no ragdoll
+	bool		camp;			// see camp_of
 }	t_death;
 
 /* A bullet that touched something, for the dust and the sounds */

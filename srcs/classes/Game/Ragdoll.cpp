@@ -207,6 +207,7 @@ void	ragdoll_add(t_ragdolls *ragdolls, const t_death *death)
 		return;
 	*body = t_ragdoll();
 	body->scale = death->scale;
+	body->camp = death->camp;
 	const glm::vec3	thrown = glm::vec3(glm::rotate(glm::mat4(1), chance.turn, glm::vec3(0, 1, 0))
 		* glm::vec4(death->velocity * (1 + chance.force), 0)) + glm::vec3(0, chance.up, 0);
 	for (int i = 0; i < JOINT_COUNT; i++)
@@ -485,7 +486,7 @@ int	ragdolls_collect(const t_ragdolls *ragdolls, const t_frustum *frustum, t_rag
 		if (!frustum_sees_sphere(frustum, body->now[JOINT_RIGHT_HIP], BODY_SIZE * body->scale))
 			continue;
 		pose_ragdoll(body, blend, &looks[count]);
-		looks[count++].effect = glm::vec4(0, 0, 0,
+		looks[count++].effect = glm::vec4(body->camp, 0, 0,
 			glm::clamp((body->age - ragdolls->settings.seconds) / FADE_SECONDS, 0.0f, 1.0f));
 	}
 	return count;

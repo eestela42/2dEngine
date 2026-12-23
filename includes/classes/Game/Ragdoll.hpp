@@ -52,6 +52,7 @@ typedef struct s_ragdoll
 	glm::vec3	now[JOINT_COUNT];
 	glm::vec3	before[JOINT_COUNT];	// one step ago: the speed is the difference
 	float		scale;
+	bool		camp;
 	float		age;
 	float		quiet;					// seconds without moving
 	bool		asleep;					// it lies there, nothing to compute
@@ -73,7 +74,7 @@ typedef struct s_ragdolls
 typedef struct s_ragdoll_look
 {
 	glm::mat4	bones[WALKER_BONES];
-	glm::vec4	effect;					// w: 0 visible, 1 gone
+	glm::vec4	effect;					// x: the camp. w: 0 visible, 1 gone
 }	t_ragdoll_look;
 
 t_ragdolls	*ragdolls_create(t_terrain terrain, const t_ragdoll_settings *settings);

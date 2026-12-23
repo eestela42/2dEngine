@@ -223,7 +223,7 @@ GPU_TEST_NAME		:= run_tests_gpu
 GPU_TEST_DIR		:= $(OBJS_DIR)/test-gpu
 GPU_TEST_SRCS		:= $(wildcard tests/gpu/*.cpp tests/framework/*.cpp $(SRCS_DIR)/classes/Gpu/*.cpp) bench/gpu/Context.cpp \
 						$(filter-out %/Terrain.cpp,$(shell find $(SRCS_DIR)/classes/ECS -name '*.cpp')) \
-						$(addprefix $(SRCS_DIR)/classes/, Params.cpp Game/GunList.cpp Game/Parts.cpp)
+						$(addprefix $(SRCS_DIR)/classes/, Params.cpp Shader.cpp ShaderHandler.cpp Game/GunList.cpp Game/Parts.cpp)
 GPU_TEST_OBJS		:= $(patsubst %.cpp,$(GPU_TEST_DIR)/%.o,$(GPU_TEST_SRCS)) $(GPU_TEST_DIR)/glad.o
 GPU = NVIDIA
 

@@ -10,7 +10,7 @@ Only what exists in glm too: the tests also compile this file in C++.
 struct Pose
 {
 	vec2 pos;
-	uint angles;		// yaw, phase of the walk
+	uint angles;		// yaw, phase of the walk (its last bit: the camp)
 	uint looks;			// swing, flash, scale, height (raise of the arms for a walker, see split_raise)
 };
 

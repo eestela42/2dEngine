@@ -20,7 +20,9 @@ float	attack_player(uint id)
 	int			attack = int((state & ATTACK_MASK) >> ATTACK_BITS);
 	const bool	near = attacks != 0 && distance(position[id], player) < PLAYER_RADIUS + radius + ATTACK_REACH;
 
-	if (attacks == 0 || (attack == 0 && !near))
+	const bool	fights = rivals > 0 && (state & FIGHTS) != 0u;		// push.glsl has hurt the other one
+
+	if ((attacks == 0 && rivals == 0) || (attack == 0 && !near && !fights))
 		return 0.0;
 	attack = (attack + 1) % ATTACK_END;
 	chase[id].hit = (state & ~ATTACK_MASK) | uint(attack) << ATTACK_BITS;
@@ -77,7 +79,7 @@ void	leave_body(uint id, vec2 v, vec4 a, float scale, float up)
 	const Pose	last = pose_last[id];
 	const float	way = dot(v, facing) + float(id % 7u) * 0.2 - 0.6 > 0.0 ? 1.0 : -1.0;
 
-	dead[place] = Dead(position[id], v, 0.0, up, way, scale, packSnorm2x16(a.xz / PI), a.w, 1, 0);
+	dead[place] = Dead(position[id], v, 0.0, up, way, scale, pack_angles(a, id), a.w, 1, 0);
 	pose_last[first_body + place] = body_pose(last.pos, last.angles, unpackUnorm4x8(last.looks).x, scale, 0.0, 0.0);
 }
 
@@ -135,6 +137,6 @@ void main()
 	a.w += (min(1.0, speed / 2.5) - a.w) * min(1.0, 8.0 * DT);
 	a.z = wrap_angle(a.z + min(speed, 5.0) * 4.2 / scale * DT);
 	anim[id] = a;
-	pose[id] = make_pose(position[id], a, hurt > DT ? 1.0 : burns ? burn_light(id) : 0.0,
+	pose[id] = make_pose(id, position[id], a, hurt > DT ? 1.0 : burns ? burn_light(id) : 0.0,
 		explodes(id) ? scale * exploder_swell(id) : scale, attack_player(id));
 }
