@@ -1,4 +1,5 @@
 #include <classes/Game/Simulation.hpp>
+#include <classes/Game/Spawn.hpp>
 
 #include <chrono>
 #include <cmath>
@@ -17,7 +18,7 @@ Simulation::Simulation(const Params &params)
 	_ecs = ecs_create(terrain_from_chunks(&_chunkMap));
 	_player.SetupECS(_ecs);
 	ecs_set_player(_ecs, playerPosition());
-	spawnEntities(_ecs, params, _chunks->getCurrentSeed());
+	spawn_entities(_ecs, params, _chunks->getCurrentSeed());
 
 	_lastPlayerChunk = playerChunk();
 	_chunkThread = std::thread(&ChunkInstanciator::update, _chunks);
@@ -37,18 +38,6 @@ Simulation::~Simulation()
 	ecs_free(_ecs);
 	delete _chunks;
 	dropMeshes();
-}
-
-void	Simulation::spawnEntities(t_ecs *ecs, const Params &params, long seed)
-{
-	ecs->settings = params.ecs;
-	/* the random of the ECS (xorshift) must not be 0 */
-	ecs->random = (uint32_t)seed * 2654435761u + 1;
-	if (ecs->random == 0)
-		ecs->random = 2463534242u;
-	ecs_spawn_walkers(ecs, params.entities_count, params.player.start, params.entities_radius);
-	for (const glm::vec2 &at : params.entities_at)
-		ecs_spawn_walker(ecs, at);
 }
 
 /* ---------------------------------------------------------------- acting */

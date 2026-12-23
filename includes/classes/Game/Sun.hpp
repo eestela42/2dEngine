@@ -2,7 +2,7 @@
 #define SUN_HPP
 
 #include <glm/glm.hpp>
-#include <classes/Game/Frustum.hpp>
+#include <classes/Frustum.hpp>
 
 /*
 The sun: a light so far away that it comes from the same direction everywhere.

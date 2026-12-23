@@ -1,4 +1,5 @@
 #include <classes/World/AChunk.hpp>
+#include <classes/Profiler.hpp>
 
 std::atomic<uint32_t> AChunk::worldVersion(0);
 

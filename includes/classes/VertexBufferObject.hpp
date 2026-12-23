@@ -2,11 +2,11 @@
 
 #include <vector>
 #include <glad/glad.h>
-#include <classes/vertexData.hpp>
+#include <classes/types.hpp>
 
 class VertexBufferObject {
 public:
-    VertexBufferObject(t_vertexData& vertexData);
+    VertexBufferObject(t_vbo_data& vertexData);
 
 	void Bind();
 	void DeleteBuffers();

@@ -1,6 +1,7 @@
 #ifndef ECS_HPP
 #define ECS_HPP
 
+#include <algorithm>
 #include <atomic>
 #include <chrono>
 #include <cstdint>
@@ -357,5 +358,17 @@ The last snapshot, valid until the next call. Only one thread may read them.
 blend is where we are between prev (0) and curr (1).
 */
 const t_snapshot	*ecs_read_snapshot(t_ecs *ecs, float *blend);
+
+/*
+For each explosion, impact or death that was not seen yet. Some snapshots are never read,
+so they are numbered: none is missed, and each one is seen once.
+
+	ECS_EACH_NEW(snapshot, explosion, ECS_MAX_EXPLOSIONS, seen, i)
+		do_something(&snapshot->explosions[i]);
+	seen = snapshot->explosion_count;
+*/
+#define ECS_EACH_NEW(snapshot, event, room, seen, i) \
+	for (int n_ = std::max((seen), (snapshot)->event##_count - (room)), i = n_ % (room); \
+		n_ < (snapshot)->event##_count; n_++, i = n_ % (room))
 
 #endif

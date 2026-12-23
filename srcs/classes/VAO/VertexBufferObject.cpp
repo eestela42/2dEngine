@@ -1,7 +1,7 @@
 #include <classes/VertexBufferObject.hpp>
 #include <iostream>
 
-VertexBufferObject::VertexBufferObject(t_vertexData& vertexData){
+VertexBufferObject::VertexBufferObject(t_vbo_data& vertexData){
 	verticesSize = vertexData.size;
     glGenBuffers(1, &index);
     glBindBuffer(GL_ARRAY_BUFFER, index);

@@ -21,7 +21,7 @@
 #include <glm/gtc/type_ptr.hpp>
 #include <glm/gtc/quaternion.hpp>
 #include <glm/gtx/quaternion.hpp>
-#include <classes/vertexData.hpp>
+#include <classes/types.hpp>
 
 
 
@@ -55,7 +55,7 @@ public:
 	std::vector<std::vector<t_triangle>> base_triangles;
 	std::vector<std::vector<unsigned int>> vertByFace;
 
-	t_vertexData dataStruct = {nullptr, 0};
+	t_vbo_data dataStruct = {nullptr, 0};
 	std::vector<u_int> shapeAssemblyData;
 	std::vector<float> texturedVertexData;
 	std::string texturePath;

@@ -1,4 +1,5 @@
 #include <classes/Game/EntityModels.hpp>
+#include <classes/ECS/ECS.hpp>
 
 #define OBJECT_PIXEL	(1.0f / 16)
 

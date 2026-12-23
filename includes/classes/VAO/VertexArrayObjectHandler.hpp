@@ -1,7 +1,7 @@
 #pragma once
 
 #include <classes/VAO/VertexArrayObject.hpp>
-#include <classes/Game/Frustum.hpp>
+#include <classes/Frustum.hpp>
 #include <unordered_map>
 
 #include <glm/gtc/matrix_transform.hpp>

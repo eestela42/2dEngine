@@ -1,7 +1,6 @@
 #ifndef ENTITY_MODELS_HPP
 #define ENTITY_MODELS_HPP
 
-#include <classes/ECS/ECS.hpp>
 #include <classes/Game/Parts.hpp>
 
 #define WALKER_PIXEL		(0.75f / 16)	// size of a pixel in blocks

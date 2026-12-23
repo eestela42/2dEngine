@@ -4,7 +4,7 @@ The sun and its shadow map.
 #include "framework/test.hpp"
 
 #include <classes/Bounds.hpp>
-#include <classes/Game/Frustum.hpp>
+#include <classes/Frustum.hpp>
 #include <classes/Game/Sun.hpp>
 
 #include <glm/gtc/matrix_transform.hpp>

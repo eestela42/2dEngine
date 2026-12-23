@@ -30,7 +30,7 @@
 #include <classes/ECS/ECS.hpp>
 #include <classes/ECS/Terrain.hpp>
 #include <classes/Game/EntityRenderer.hpp>
-#include <classes/Game/Frustum.hpp>
+#include <classes/Frustum.hpp>
 #include <classes/Game/ShadowMap.hpp>
 #include <classes/Game/GasRenderer.hpp>
 #include <classes/Game/LookRenderer.hpp>

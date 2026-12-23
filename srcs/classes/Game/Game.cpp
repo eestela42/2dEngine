@@ -1,6 +1,6 @@
 #include <classes/Game/Game.hpp>
 #include <classes/Game/mesh.hpp>
-#include <classes/Game/Simulation.hpp>
+#include <classes/Game/Spawn.hpp>
 #include <algorithm>
 #include <chrono>
 #include <cmath>
@@ -563,7 +563,7 @@ void Game::setupECS()
 	player->SetupECS(ecs);
 	/* the ECS thread is not running yet: the entities can be placed directly */
 	spawnCount = std::max(1, params.entities_count);
-	Simulation::spawnEntities(ecs, params, chunkInstanciator->getCurrentSeed());
+	spawn_entities(ecs, params, chunkInstanciator->getCurrentSeed());
 }
 
 void Game::spawnWalkers(int count, float radius)
@@ -710,7 +710,7 @@ void Game::manageVAO()
 				continue;
 		}
 
-		t_vertexData dataStruct = {
+		t_vbo_data dataStruct = {
 			info->vertices.empty() ? nullptr : info->vertices.data(),
 			info->vertices.size()
 		};

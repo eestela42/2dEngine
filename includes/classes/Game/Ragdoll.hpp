@@ -4,7 +4,7 @@
 #include <glm/glm.hpp>
 #include <classes/ECS/ECS.hpp>
 #include <classes/Game/EntityModels.hpp>
-#include <classes/Game/Frustum.hpp>
+#include <classes/Frustum.hpp>
 
 /*
 The bodies of the dead walkers: they fall, tumble, lie on the ground and on the blocks, and the bombs throw them.

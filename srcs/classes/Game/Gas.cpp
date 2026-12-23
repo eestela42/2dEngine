@@ -190,22 +190,16 @@ void	gas_follow_ecs(t_gas *gas, const t_snapshot *snapshot, float dt)
 			gas_source(gas, GAS_SMOKE, glm::vec3(pos.x, 0.65f, pos.y), 0.18f, 30, dt);
 		}
 
-	/* some snapshots are never read: the explosions are numbered to not miss any, and see them once */
-	int first = std::max(gas->explosions_seen, snapshot->explosion_count - ECS_MAX_EXPLOSIONS);
-	for (; first < snapshot->explosion_count; first++)
-	{
-		const t_explosion *explosion = &snapshot->explosions[first % ECS_MAX_EXPLOSIONS];
-		gas_explosion(gas, explosion->pos, &explosion->blast);
-	}
+	ECS_EACH_NEW(snapshot, explosion, ECS_MAX_EXPLOSIONS, gas->explosions_seen, i)
+		gas_explosion(gas, snapshot->explosions[i].pos, &snapshot->explosions[i].blast);
 	gas->explosions_seen = snapshot->explosion_count;
 
-	first = std::max(gas->impacts_seen, snapshot->impact_count - ECS_MAX_IMPACTS);
-	for (; first < snapshot->impact_count; first++)
+	ECS_EACH_NEW(snapshot, impact, ECS_MAX_IMPACTS, gas->impacts_seen, i)
 	{
-		const t_impact *impact = &snapshot->impacts[first % ECS_MAX_IMPACTS];
+		const t_impact *impact = &snapshot->impacts[i];
 		if (!impact->wall)
 			continue;				// the walker turns red
-		for (int i = 0; i < 3; i++)
+		for (int puff = 0; puff < 3; puff++)
 			gas_puff(gas, GAS_DUST, glm::vec3(impact->pos.x, GUN_HEIGHT, impact->pos.y), 0.3f)->life = 0.5f;
 	}
 	gas->impacts_seen = snapshot->impact_count;

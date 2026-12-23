@@ -6,7 +6,7 @@
 #include <vector>
 
 #include <classes/ECS/ECS.hpp>
-#include <classes/Game/Frustum.hpp>
+#include <classes/Frustum.hpp>
 
 /*
 Smoke, fire, dust, clouds: everything made of gas.

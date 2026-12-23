@@ -49,8 +49,6 @@ CFLAGS = -std=c++17 -g3 -Iincludes -I$(IMGUI_DIR) -I$(IMGUI_BACKENDS) -MMD -MP
 OPENGL = -lglfw -lGL -lX11 -llmdb
 RM			=	rm -rf
 
-sanitize = -fsanitize=address -fno-omit-frame-pointer
-
 ################################################################################
 #                                 Defining colors                              #
 ################################################################################
@@ -167,26 +165,12 @@ HEADLESS_OBJS_DIR	:= $(OBJS_DIR)/headless-$(SAN)
 HEADLESS_FLAGS		+= -O1 -fsanitize=$(SAN) -fno-omit-frame-pointer
 endif
 
-HEADLESS_SRCS		:= $(shell find $(SRCS_DIR)/classes/World $(SRCS_DIR)/classes/ECS -name '*.cpp') \
-						$(SRCS_DIR)/classes/Game/Player.cpp \
-						$(SRCS_DIR)/classes/Game/Camera.cpp \
-						$(SRCS_DIR)/classes/Game/Frustum.cpp \
-						$(SRCS_DIR)/classes/Game/Sun.cpp \
-						$(SRCS_DIR)/classes/Game/Gas.cpp \
-						$(SRCS_DIR)/classes/Game/PlayerAnimation.cpp \
-						$(SRCS_DIR)/classes/Game/Guns.cpp \
-						$(SRCS_DIR)/classes/Game/Surface.cpp \
-						$(SRCS_DIR)/classes/Game/EntityModels.cpp \
-						$(SRCS_DIR)/classes/Game/Ragdoll.cpp \
-						$(SRCS_DIR)/classes/Game/Parts.cpp \
-						$(SRCS_DIR)/classes/Game/Skeleton.cpp \
-						$(SRCS_DIR)/classes/Game/PlayerModel.cpp \
-						$(SRCS_DIR)/classes/Game/GunList.cpp \
-						$(SRCS_DIR)/classes/Game/Headless.cpp \
-						$(SRCS_DIR)/classes/Game/Simulation.cpp \
-						$(SRCS_DIR)/classes/Params.cpp \
-						$(SRCS_DIR)/classes/Profiler.cpp \
-						$(SRCS_DIR)/main.cpp
+# Everything except what draws or opens the window. A new file that uses OpenGL, GLFW or ImGui goes in this list
+GRAPHICS_SRCS		:= $(addprefix $(SRCS_DIR)/, stb_image.cpp $(addprefix classes/, Shader.cpp ShaderHandler.cpp Window.cpp \
+						$(addprefix Game/, Game.cpp InputHandler.cpp SkyBox.cpp mesh.cpp \
+						EntityRenderer.cpp GasRenderer.cpp LookRenderer.cpp ShadowMap.cpp))) \
+						$(shell find $(SRCS_DIR)/classes/Texture $(SRCS_DIR)/classes/VAO -name '*.cpp')
+HEADLESS_SRCS		:= $(filter-out $(GRAPHICS_SRCS), $(shell find $(SRCS_DIR) -name '*.cpp'))
 HEADLESS_OBJS		:= $(patsubst $(SRCS_DIR)/%.cpp,$(HEADLESS_OBJS_DIR)/%.o,$(HEADLESS_SRCS))
 
 $(HEADLESS_OBJS_DIR)/%.o: $(SRCS_DIR)/%.cpp
@@ -251,8 +235,8 @@ $(CHASE_BENCH_NAME): $(CHASE_BENCH_SRCS) $(wildcard includes/classes/ECS/*.hpp)
 bench-chase: $(CHASE_BENCH_NAME)
 	@./$(CHASE_BENCH_NAME)
 
+# no command is printed
 .SILENT:
-		all
 
 .PHONY: all clean fclean re headless headless-run params-example test bench bench-chase
 

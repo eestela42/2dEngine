@@ -1,4 +1,4 @@
-#include <classes/Game/Frustum.hpp>
+#include <classes/Frustum.hpp>
 
 /*
 A point is on the screen when -w <= x, y, z <= w once multiplied by the matrix.

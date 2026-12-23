@@ -4,7 +4,7 @@ What the camera does not see is not drawn: nothing visible may be missing.
 #include "framework/test.hpp"
 
 #include <classes/Game/Camera.hpp>
-#include <classes/Game/Frustum.hpp>
+#include <classes/Frustum.hpp>
 
 #include <classes/World/ChunkClassic.hpp>
 #include <classes/World/ChunkRLE.hpp>

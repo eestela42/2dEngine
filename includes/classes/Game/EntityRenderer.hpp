@@ -4,7 +4,7 @@
 #include <glad/glad.h>
 #include <glm/glm.hpp>
 #include <classes/ECS/ECS.hpp>
-#include <classes/Game/Frustum.hpp>
+#include <classes/Frustum.hpp>
 #include <classes/Game/PlayerAnimation.hpp>
 #include <classes/Game/Ragdoll.hpp>
 #include <classes/Shader.hpp>

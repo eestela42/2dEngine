@@ -10,8 +10,6 @@
 #include <mutex>
 #include <memory>
 
-#include <classes/Profiler.hpp>
-
 #include <classes/types.hpp>
 
 # define NEIGHB_NORTH 0

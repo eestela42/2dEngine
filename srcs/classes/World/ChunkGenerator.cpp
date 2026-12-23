@@ -1,4 +1,5 @@
 #include <classes/World/ChunkGenerator.hpp>
+#include <classes/Profiler.hpp>
 
 
 std::vector<PerlinNoise*> 		ChunkGenerator::noiseList;

@@ -242,19 +242,16 @@ void	ragdolls_blast(t_ragdolls *ragdolls, const t_explosion *explosion)
 }
 
 /*
-Some snapshots are never read: what happens once is numbered, to not miss any and see it once.
 The explosions first: the ones it just killed already have its speed.
 */
 void	ragdolls_follow_ecs(t_ragdolls *ragdolls, const t_snapshot *snapshot)
 {
-	int first = std::max(ragdolls->explosions_seen, snapshot->explosion_count - ECS_MAX_EXPLOSIONS);
-	for (; first < snapshot->explosion_count; first++)
-		ragdolls_blast(ragdolls, &snapshot->explosions[first % ECS_MAX_EXPLOSIONS]);
+	ECS_EACH_NEW(snapshot, explosion, ECS_MAX_EXPLOSIONS, ragdolls->explosions_seen, i)
+		ragdolls_blast(ragdolls, &snapshot->explosions[i]);
 	ragdolls->explosions_seen = snapshot->explosion_count;
 
-	first = std::max(ragdolls->deaths_seen, snapshot->death_count - ECS_MAX_DEATHS);
-	for (; first < snapshot->death_count; first++)
-		ragdoll_add(ragdolls, &snapshot->deaths[first % ECS_MAX_DEATHS]);
+	ECS_EACH_NEW(snapshot, death, ECS_MAX_DEATHS, ragdolls->deaths_seen, i)
+		ragdoll_add(ragdolls, &snapshot->deaths[i]);
 	ragdolls->deaths_seen = snapshot->death_count;
 }
 
