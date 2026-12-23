@@ -12,6 +12,7 @@ layout (std430, binding = 2) readonly buffer PosesNow { Pose now[]; };
 uniform float blend;
 uniform float attacks;		// see split_raise
 uniform float lying;		// see split_lean
+uniform float staggering;	// 1: the hits stop this model, see stagger_lean
 uniform vec4 flashColor;	// more than 1: brighter than what the sun lights
 
 const float FLASH_FIRE = 0.7f;		// ECS.hpp: a walker with less than this burns, with more it was hit
@@ -30,11 +31,16 @@ void load_instance()
 
 	iRaise = split_raise(placed.place, attacks);
 	iLean = split_lean(placed.place, placed.anim, iRaise, lying);
+	float stagger = stagger_lean(placed.anim.w) * staggering;
+	iLean += stagger;
 	split_rise(placed.place, iRaise, placed.anim.z);
 	iClothes = float((now[iEntity].angles >> 16 & 1u) | (now[iEntity].angles & 1u) << 1) * attacks;
 	iPlace = placed.place;
 	iAnim = placed.anim;
 	iFlash = (attacks > 0.0f && placed.anim.w < FLASH_FIRE ? FIRE_COLOR : flashColor.rgb) * placed.anim.w;
+	// the red goes away much faster than the lean
+	if (staggering > 0.0f && placed.anim.w >= FLASH_FIRE)
+		iFlash *= pow(-stagger / STAGGER_ANGLE, 4.0f);
 }
 
 /* A spit on the ground: its swing is 1, and it is wide and flat. The walkers use their swing for their legs */

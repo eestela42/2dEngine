@@ -98,9 +98,9 @@ layout (std140, binding = 0) uniform Tick
 	int		heal_power;				// of each one in a tick, HP_UNIT
 
 	float	rise_time;				// seconds
+	float	stagger_time;
 	int		unused_1;
 	int		unused_2;
-	int		unused_3;
 
 	Blast	blasts[MAX_BLASTS];
 	Batch	batches[MAX_BATCHES];
@@ -347,6 +347,24 @@ bool	heals(uint id)
 uint	pack_angles(vec4 anim, uint id)
 {
 	return (packSnorm2x16(anim.xz / PI) & ~(1u << 16 | 1u)) | camp_of(id) << 16 | uint(heals(id));
+}
+
+/* These three as in ECS.hpp */
+float	hurt_for(float flash)
+{
+	return max(flash, stagger_time);
+}
+
+bool	staggers(float hurt_time)
+{
+	return stagger_time > 0.0 && hurt_time > 0.0;
+}
+
+#define FLASH_STAGGER	0.72
+
+float	hurt_light(float hurt_time)
+{
+	return stagger_time <= 0.0 ? 1.0 : mix(FLASH_STAGGER, 1.0, min(1.0, hurt_time / stagger_time));
 }
 
 #define RISE_ARMS		0.3

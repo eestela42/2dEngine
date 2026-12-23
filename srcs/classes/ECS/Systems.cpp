@@ -155,9 +155,12 @@ static void	sys_flow(t_ecs *ecs)
 static void	sys_chase(t_ecs *ecs)
 {
 	ecs_each_parallel(ecs, COMP_POSITION | COMP_VELOCITY | COMP_ROTATION | COMP_CHASE, [=](int id) {
-		if (ecs->chase[id].stuck_time < 0)			// it climbs: only the others can move it
+		const bool climbs = ecs->chase[id].stuck_time < 0;
+
+		if (climbs || staggers(&ecs->settings, ecs->health[id].hurt_time))		// only the others can move it
 		{
-			ecs->chase[id].stuck_time = glm::min(0.0f, ecs->chase[id].stuck_time + ECS_DT);
+			if (climbs)
+				ecs->chase[id].stuck_time = glm::min(0.0f, ecs->chase[id].stuck_time + ECS_DT);
 			ecs->velocity[id].v -= ecs->velocity[id].v * glm::min(1.0f, 6 * ECS_DT);
 			return;
 		}
@@ -243,7 +246,7 @@ static void	explode(t_ecs *ecs, int bomb)
 		if (!ecs_has(ecs, id, COMP_HEALTH))
 			continue;
 		ecs->health[id].hp -= ecs->settings.bomb_damage * power;
-		ecs->health[id].hurt_time = 0.3f;
+		ecs->health[id].hurt_time = hurt_for(&ecs->settings, 0.3f);
 		if (ecs_has(ecs, id, COMP_CHASE) && ecs->settings.burn_time > 0)
 			ecs->health[id].burn = burn_ticks(&ecs->settings);
 		ecs->health[id].up = push * (0.2f + 0.4f * power);
@@ -303,7 +306,7 @@ static void	hurt_by_bursts(t_ecs *ecs, int id)
 	if (glm::length(*v) > BURST_FASTEST)
 		*v *= BURST_FASTEST / glm::length(*v);
 	health->hp -= ecs->settings.burst_damage * total;
-	health->hurt_time = 0.3f;
+	health->hurt_time = hurt_for(&ecs->settings, 0.3f);
 	health->up = BURST_PUSH * (0.2f + 0.4f * most);
 	health->hit = 0;
 }
@@ -350,7 +353,7 @@ static void	hit_target(t_ecs *ecs, t_bullet *bullet, int target, glm::vec2 pos, 
 	bullet->hits[bullet->hit_count++ % BULLET_HITS] = ecs->birth[target];
 	ecs->impacts[ecs->impact_count++ % ECS_MAX_IMPACTS] = {pos, false};
 	ecs->health[target].hp -= bullet->damage;
-	ecs->health[target].hurt_time = 0.15f;
+	ecs->health[target].hurt_time = hurt_for(&ecs->settings, 0.15f);
 	ecs->health[target].up = 1.5f;
 	ecs->health[target].hit = BULLET_HEIGHT;
 	if (!ecs_has(ecs, target, COMP_VELOCITY))
@@ -493,6 +496,11 @@ static void	sys_attack(t_ecs *ecs)
 		const bool	fights = ecs->chase[id].fights;		// its arms move, crowd_fight has hurt the other one
 
 		ecs->chase[id].fights = false;
+		if (staggers(&ecs->settings, ecs->health[id].hurt_time))
+		{
+			*attack = 0;
+			return;
+		}
 		if (ecs->chase[id].stuck_time < 0 || (*attack == 0 && !close && !fights))
 			return;
 		*attack = (*attack + 1) % ATTACK_END;
@@ -544,7 +552,7 @@ static void	sys_spit(t_ecs *ecs)
 	for (int id = 0, end = ecs->end; id < end; id++)		// not the ones that are added here
 	{
 		if (!spits_now(&ecs->settings, ecs->tick, id) || !ecs_has(ecs, id, COMP_POSITION | COMP_CHASE)
-			|| ecs->chase[id].stuck_time < 0)
+			|| ecs->chase[id].stuck_time < 0 || staggers(&ecs->settings, ecs->health[id].hurt_time))
 			continue;
 		const glm::vec2	to_player = ecs->player - ecs->position[id];
 		const float		dist = glm::length(to_player);

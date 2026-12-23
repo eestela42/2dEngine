@@ -374,6 +374,7 @@ static void	draw_details(const t_crowd_renderer *crowd, Shader *shader, int view
 	bind_poses(&crowd->sources[model]);
 	shader->SetFloat("attacks", is_walker(model));
 	shader->SetFloat("lying", model == MODEL_BODY);
+	shader->SetFloat("staggering", crowd->staggering && model == MODEL_WALKER);
 	shader->SetFloat4("flashColor", flash.r, flash.g, flash.b, 0);
 	glMultiDrawElementsIndirect(GL_TRIANGLES, GL_UNSIGNED_INT, (void *)(first * sizeof(t_draw_command)), count, 0);
 }

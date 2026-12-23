@@ -194,7 +194,7 @@ bool	hit_target(uint b, uint target, vec2 pos, vec2 dir)
 		return false;
 	bullets[b].hits[bullets[b].hit_count++ % BULLET_HITS] = health[target].birth;
 	add_impact(pos, 0u);
-	health[target].hurt_time = 0.15;
+	health[target].hurt_time = hurt_for(0.15);
 	health[target].fall = packHalf2x16(vec2(1.5, BULLET_HEIGHT));
 	if (before - lost > 0)
 		velocity[target] += dir * damage * 0.08;

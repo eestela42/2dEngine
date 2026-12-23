@@ -178,9 +178,12 @@ void main()
 		pose_last[id].pos = pos;				// a jump, not a move
 	}
 
-	if (c.stuck_time < 0.0)			// it climbs: only the others can move it
+	const bool climbs = c.stuck_time < 0.0;
+
+	if (climbs || staggers(health[id].hurt_time))			// only the others can move it
 	{
-		c.stuck_time = min(0.0, c.stuck_time + DT);
+		if (climbs)
+			c.stuck_time = min(0.0, c.stuck_time + DT);
 		v -= v * min(1.0, 6.0 * DT);
 	}
 	else

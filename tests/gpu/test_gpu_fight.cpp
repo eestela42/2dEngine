@@ -899,3 +899,46 @@ TEST(gpu_rivals_are_seen)
 	}
 	CHECK_EQ(second, 50);
 }
+
+/*** A hit stops them ***/
+
+/* They walk to the player under the bullets and the bombs. Nobody touches another one: both sides stay the same */
+TEST(gpu_stagger_as_the_cpu)
+{
+	t_twins	twins;
+	int		wrong = 0;
+
+	for (t_scene *scene : {&twins.cpu, &twins.gpu})
+	{
+		scene_make(scene, glm::vec2(0), 100);
+		scene->ecs->settings.stagger_time = 0.4f;
+		scene->ecs->settings.walker_damage = 1;
+		scene->ecs->settings.walker_health = 10000;
+		scene->ecs->settings.bomb_fuse = 0;
+		scene->ecs->settings.walker_speed = glm::vec2(2);
+		for (int i = 0; i < 40; i++)			// a line to the player
+			ecs_spawn_walker(scene->ecs, glm::vec2(2.5f + i, 0.5f));
+	}
+	scene_start(&twins.gpu);
+	t_shot shot = make_shot(glm::vec2(0.5f), glm::vec2(1, 0), 1);
+	shot.pierce = {10000, 10000, 100};
+	for (int tick = 0; tick < 40; tick++)
+	{
+		for (t_scene *scene : {&twins.cpu, &twins.gpu})
+			if (tick % 13 == 0)
+				ecs_send_shot(scene->ecs, &shot);
+		twins_tick(&twins, glm::vec2(0.5f));
+		wrong += twins_differences(&twins, 0.02f);
+	}
+	CHECK_EQ(wrong, 0);
+	/* the light of the poses too */
+	const auto			poses = gpu_crowd_read<t_gpu_pose>(twins.gpu.crowd, BUF_POSE, 40);
+	const t_snapshot	*snapshot = snapshot_of(twins.cpu.ecs);
+	int					lit = 0;
+	for (int i = 0; i < 40; i++)
+	{
+		CHECK_NEAR(poses[i].looks >> 8 & 255, snapshot->curr[i].flash * 255, 1.01);
+		lit += snapshot->curr[i].flash > 0;
+	}
+	CHECK_GT(lit, 20);
+}

@@ -494,6 +494,7 @@ void Game::updateCrowd(const glm::vec3 &playerPosition, const glm::mat4 &view, c
 	for (int i = 0; i < SUN_MAPS; i++)
 		views[1 + i] = entity_view_sun(shadows.maps[i].matrix, &shadows.maps[i].frustum, &fog,
 			sun_direction(&sun), shadows.maps[i].pixel);
+	entityRenderer->crowd.staggering = params.ecs.stagger_time > 0;
 	crowd_renderer_update(&entityRenderer->crowd, snapshot, blend, views, sun.shadows ? 1 + SUN_MAPS : 1);
 }
 
@@ -1044,6 +1045,7 @@ void Game::manageUI()
 		changed |= ImGui::SliderInt("Spitters, %", &params.ecs.spitters, 0, 100, "%d");
 		changed |= ImGui::SliderFloat("Puddles, seconds", &params.ecs.puddle_time, 0, 20);
 		changed |= ImGui::SliderFloat("Climb out, seconds", &params.ecs.rise_time, 0, 10);
+		changed |= ImGui::SliderFloat("Stagger, seconds", &params.ecs.stagger_time, 0, 2);
 		changed |= ImGui::SliderInt("Rivals, %", &params.ecs.rivals, 0, 100, "%d");
 		changed |= ImGui::SliderInt("Healers, %", &params.ecs.healers, 0, 100, "%d");
 		changed |= ImGui::SliderInt("Exploders, %", &params.ecs.exploders, 0, 100, "%d");

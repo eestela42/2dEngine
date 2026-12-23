@@ -592,6 +592,7 @@ static void	send_tick(t_gpu_crowd *crowd, const t_ecs *ecs)
 	tick->healers = ecs->settings.healers;
 	tick->heal_power = (int)glm::min(ecs->settings.heal_power * ECS_DT * HP_UNIT + 0.5f, (float)HP_MOST / 256);
 	tick->rise_time = ecs->settings.rise_time;
+	tick->stagger_time = ecs->settings.stagger_time;
 	tick->body_ticks = (int)(ecs->settings.bodies_time * ECS_TICK_RATE + 0.5f);
 	tick->walker_speed = ecs->settings.walker_speed;
 	tick->walker_hp = hp_units(ecs->settings.walker_health);

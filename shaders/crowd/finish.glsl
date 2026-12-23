@@ -24,6 +24,11 @@ float	attack_player(uint id)
 
 	if (chase[id].stuck_time < 0.0)
 		return rise_raise(-chase[id].stuck_time);
+	if (staggers(health[id].hurt_time))
+	{
+		chase[id].hit = state & ~ATTACK_MASK;
+		return 0.0;
+	}
 	if ((attacks == 0 && rivals == 0) || (attack == 0 && !near && !fights))
 		return 0.0;
 	attack = (attack + 1) % ATTACK_END;
@@ -139,6 +144,6 @@ void main()
 	a.w += (min(1.0, speed / 2.5) - a.w) * min(1.0, 8.0 * DT);
 	a.z = wrap_angle(a.z + min(speed, 5.0) * 4.2 / scale * DT);
 	anim[id] = a;
-	pose[id] = make_pose(id, position[id], a, hurt > DT ? 1.0 : burns ? burn_light(id) : 0.0,
+	pose[id] = make_pose(id, position[id], a, hurt > DT ? hurt_light(hurt - DT) : burns ? burn_light(id) : 0.0,
 		explodes(id) ? scale * exploder_swell(id) : scale, attack_player(id));
 }

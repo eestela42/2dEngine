@@ -232,6 +232,7 @@ typedef struct s_ecs_settings
 	int			exploders = 0;						// %
 	float		burst_damage = 50;					// at its center, less further. To the player too
 	float		rise_time = 0;						// seconds to climb out of the ground when they appear, 0: they are just there
+	float		stagger_time = 0;					// seconds that a hit stops a walker, 0: it only flashes
 	/* two camps: they all want the player, and hurt each other when they meet */
 	int			rivals = 0;							// % in the second camp
 	float		rival_damage = 10;					// per second, to each enemy that it touches. More for the brutes
@@ -311,6 +312,28 @@ inline float	burst_power(float dist)
 }
 
 #define FIGHT_REACH		0.08f		// blocks between two bodies: less than PAIR_MARGIN in Crowd.cpp
+
+/* t_health.hurt_time after a bullet or an explosion. flash: how long it is red anyway */
+inline float	hurt_for(const t_ecs_settings *settings, float flash)
+{
+	return glm::max(flash, settings->stagger_time);
+}
+
+/* A hit stopped it: it does not walk, attack or spit */
+inline bool		staggers(const t_ecs_settings *settings, float hurt_time)
+{
+	return settings->stagger_time > 0 && hurt_time > 0;
+}
+
+/* t_pose.flash of who was hit. It goes down to FLASH_STAGGER while it stands up again: the display knows how much it leans */
+#define FLASH_STAGGER	0.72f		// more than FLASH_FIRE
+
+inline float	hurt_light(const t_ecs_settings *settings, float hurt_time)
+{
+	if (settings->stagger_time <= 0)
+		return 1;
+	return glm::mix(FLASH_STAGGER, 1.0f, glm::min(1.0f, hurt_time / settings->stagger_time));
+}
 
 #define RISE_ARMS		0.3f		// seconds, at the end: it is out, and its arms go down
 

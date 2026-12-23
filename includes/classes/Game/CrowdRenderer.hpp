@@ -91,6 +91,7 @@ typedef struct s_crowd_renderer
 	/* this frame */
 	t_entity_view		seen[CROWD_MAX_VIEWS];
 	float				blend;
+	bool				staggering;		// a hit stops the walkers: they lean
 
 	GLuint				read_back[CROWD_READ_BACK];
 	GLsync				read_ready[CROWD_READ_BACK];

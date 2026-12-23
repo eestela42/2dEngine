@@ -390,6 +390,14 @@ TEST(draw_crowd_bodies)
 	CHECK_NEAR(placed.anim.w, 0.625, 0.01);
 }
 
+/* As FLASH_STAGGER on both sides: it leans until the last tick, and who burns does not */
+TEST(draw_crowd_stagger)
+{
+	CHECK_NEAR(glsl::stagger_lean(1), -glsl::STAGGER_ANGLE, 0.0001);
+	CHECK_EQ(glsl::stagger_lean(FLASH_STAGGER), 0.0f);
+	CHECK_EQ(glsl::stagger_lean(FLASH_FIRE), 0.0f);
+}
+
 /* From the arms of an attack to a walker that is in the ground: one number says all of it */
 TEST(draw_crowd_rise)
 {

@@ -269,7 +269,7 @@ static t_pose	get_pose(const t_ecs *ecs, int id)
 
 	if (render->model == MODEL_WALKER)
 	{
-		pose.flash = ecs->health[id].hurt_time > 0 ? 1 : ecs->health[id].burn > 0 ? burn_light(ecs->tick, id) : 0;
+		pose.flash = ecs->health[id].hurt_time > 0 ? hurt_light(&ecs->settings, ecs->health[id].hurt_time) : ecs->health[id].burn > 0 ? burn_light(ecs->tick, id) : 0;
 		pose.raise = ecs->chase[id].stuck_time < 0 ? rise_raise(&ecs->settings, -ecs->chase[id].stuck_time)
 			: attack_raise(ecs->chase[id].attack);
 		pose.clothes = clothes_of(&ecs->settings, id);

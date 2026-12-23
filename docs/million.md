@@ -196,6 +196,14 @@ waits up to the same time before it starts, so they do not all come together.
 - A million that climb at the start: 368 ticks/s, 358 without. With everything on: 380 ticks/s, because who climbs has no way to look for.
 - The healers were all spitters too: the same number chose both. It is another one now, so the places with `--all` are not the same as before.
 
+The stagger (`walkers.stagger_time`, seconds, `--stagger`: 0.4): a bullet or an explosion stops a walker, that leans back then stands up
+again. It loses its attack, and does not spit. The fights between the camps and the fire do not stop anybody.
+- What stops it is the time of its red flash (`hurt_time`), only longer. The push of an explosion still moves it.
+- Nothing more in a pose: the flash goes from 1 down to 0.72 (`hurt_light`), and the display makes an angle from it (`stagger_lean`).
+  Far away the pictures lean as the ones of the dead bodies do.
+- Whoever is hit again before the end starts again: a gun that shoots fast enough holds a walker for ever.
+- A million and 1,000 bullets per tick: 216 ticks/s, 215 without the stagger. With everything on: 378 ticks/s.
+
 The bodies (`walkers.bodies_time`, seconds, `--bodies`; only with the walkers on the GPU): the ragdolls of the CPU are 512 at most, and a chain
 kills thousands of walkers in a tick. The others disappeared.
 - Closer than 24 blocks from the player it is still a ragdoll. Further, or when the list of the deaths is full, the GPU keeps a body

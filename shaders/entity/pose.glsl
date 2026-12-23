@@ -78,3 +78,12 @@ void split_rise(INOUT_VEC4 place, INOUT_FLOAT raise, float scale)
 	place.y -= max(raise - 1.0f, 0.0f) * WALKER_HEIGHT * scale;
 	raise = min(raise, 1.0f);
 }
+
+// The angle of a walker that was just hit: on its back, less and less. flash: hurt_light in ECS.hpp
+const float LIGHT_STANDS = 0.72f;	// FLASH_STAGGER in ECS.hpp
+const float STAGGER_ANGLE = 0.6f;
+
+float stagger_lean(float flash)
+{
+	return -STAGGER_ANGLE * clamp((flash - LIGHT_STANDS) / (1.0f - LIGHT_STANDS), 0.0f, 1.0f);
+}

@@ -43,7 +43,7 @@ void	hurt_by_bursts(uint id, vec2 pos, inout vec2 v)
 	if (length(v) > BURST_FASTEST)
 		v *= BURST_FASTEST / length(v);
 	health[id].hp = hp;
-	health[id].hurt_time = 0.3;
+	health[id].hurt_time = hurt_for(0.3);
 	health[id].fall = packHalf2x16(vec2(BURST_PUSH * (0.2 + 0.4 * most), 0.0));
 }
 #endif
@@ -69,7 +69,7 @@ void main()
 			continue;
 		v += way * (blast.push * (0.33 + power));
 		health[id].hp = max(health[id].hp, -int(HP_MOST)) - hp_units(blast.damage * power * HP_UNIT);
-		health[id].hurt_time = 0.3;
+		health[id].hurt_time = hurt_for(0.3);
 		catches_fire = catches_fire || burn_ticks > 0;
 		health[id].fall = packHalf2x16(vec2(blast.push * (0.2 + 0.4 * power), 0.0));
 	}

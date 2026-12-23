@@ -97,7 +97,7 @@ void main()
 	const vec2	to_player = player - position[id];
 	const float	dist = length(to_player);
 
-	if (dist < SPIT_CLOSE || dist > spit_range || health[id].hp == NOBODY || chase[id].stuck_time < 0.0
+	if (dist < SPIT_CLOSE || dist > spit_range || health[id].hp == NOBODY || chase[id].stuck_time < 0.0 || staggers(health[id].hurt_time)
 		|| tiles_ray(position[id], to_player / dist, dist) < dist)
 		return;
 	const Spit	spit = Spit(position[id], to_player / dist, dist, dist);
