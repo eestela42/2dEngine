@@ -1,0 +1,260 @@
+/*
+What every pass knows: the numbers of the tick, and the ground.
+The C++ side of these structs is in Crowd.cpp, in the same order.
+*/
+#define PI			3.14159265358979
+#define DT			0.05			// ECS_DT
+#define NOBODY		(-2147483647)	// hp of a free slot
+#define HP_UNIT		1024.0			// hp is an integer, so two bullets can hurt the same walker at once
+
+#define MAX_BLASTS	8
+
+struct Blast
+{
+	vec2	pos;
+	float	radius;
+	float	reach;					// of the arms of the cross, 0: no cross
+	float	half_width;
+	float	push;
+	float	damage;
+	float	unused;
+};
+
+layout (std140, binding = 0) uniform Tick
+{
+	vec2	player;
+	int		tick;
+	int		count;					// slots, with the free ones
+
+	int		land_chunks;			// on the side
+	int		land_corner;			// first tile, on both axes
+	int		cells_side;
+	int		flow_side;
+
+	ivec2	flow_corner;
+	int		blast_count;
+	int		spawn_count;
+
+	int		spawn_first;			// place in the queue of the free slots
+	float	spawn_radius;
+	float	relax;					// how much of a push is done in one pass
+	float	average;				// 0: the pushes are added, 1: their mean
+
+	vec2	walker_speed;
+	int		walker_hp;
+	int		bullet_slots;
+
+	Blast	blasts[MAX_BLASTS];
+};
+
+/*** Random: there is no order between the invocations, so it only depends on who asks, when and why ***/
+
+uint	mix_bits(uint h)
+{
+	h = (h ^ (h >> 16)) * 0x7feb352du;
+	h = (h ^ (h >> 15)) * 0x846ca68bu;
+	return h ^ (h >> 16);
+}
+
+float	random(uint id, uint why, float low, float high)
+{
+	const uint h = mix_bits(id + mix_bits(uint(tick) * 8u + why));
+
+	return low + (high - low) * float(h >> 8) / 16777216.0;
+}
+
+/* To [-PI, PI] */
+float	wrap_angle(float angle)
+{
+	return angle - roundEven(angle / (2.0 * PI)) * 2.0 * PI;
+}
+
+int		cell_of(vec2 pos)
+{
+	const ivec2 cell = clamp(ivec2(floor(pos)) - land_corner, ivec2(0), ivec2(cells_side - 1));
+
+	return cell.x * cells_side + cell.y;
+}
+
+#ifdef USE_TILES
+
+/*** The ground, as in Tiles.cpp. A chunk is 16 rows of 16 bits: the bytes of t_tile_rows ***/
+
+#define EPS			0.002
+#define MAX_STEP	0.4
+#define SOLID		1u
+#define UNLOADED	2u
+
+layout (std430, binding = 7) readonly buffer Tiles { uint tile_rows[]; };
+
+/* 16 tiles of a line. Out of the land it is not loaded: a wall */
+uint	tile_row(int x, int chunk_y, inout uint found)
+{
+	const int chunk_x = x >> 4;
+
+	if (chunk_x < 0 || chunk_y < 0 || chunk_x >= land_chunks || chunk_y >= land_chunks)
+	{
+		found |= UNLOADED;
+		return 0u;
+	}
+	return tile_rows[(chunk_x * land_chunks + chunk_y) * 8 + ((x & 15) >> 1)] >> ((x & 1) * 16) & 0xffffu;
+}
+
+/*
+precise: without it the compiler does pos + (EPS - radius) in one operation. Far from the middle of the world the last bit
+is not the same any more, and the CPU finds the walkers that touch a wall inside of it.
+*/
+uint	tiles_in_area(vec2 low, vec2 high)
+{
+	precise const vec2	low_in = low + EPS;
+	precise const vec2	high_in = high - EPS;
+	const ivec2	first = ivec2(floor(low_in)) - land_corner;
+	const ivec2	last = ivec2(floor(high_in)) - land_corner;
+	const int	shift = first.y & 15;
+	const uint	column = (2u << (last.y - first.y)) - 1u;
+	uint		found = 0u;
+
+	if (last.x < first.x || last.y < first.y)
+		return 0u;
+	for (int x = first.x; x <= last.x; x++)
+	{
+		uint row = tile_row(x, first.y >> 4, found);
+		if ((last.y >> 4) != (first.y >> 4))
+			row |= tile_row(x, last.y >> 4, found) << 16;
+		if ((row >> shift & column) != 0u)
+			found |= SOLID;
+	}
+	return found;
+}
+
+uint	tiles_under_box(vec2 pos, float radius)
+{
+	precise const vec2 low = pos - radius;
+	precise const vec2 high = pos + radius;
+
+	return tiles_in_area(low, high);
+}
+
+bool	move_axis(inout vec2 pos, int axis, float delta, float radius)
+{
+	vec2 next = pos;
+
+	if (delta == 0.0)
+		return false;
+	next[axis] += delta;
+	if (tiles_under_box(next, radius) == 0u)
+	{
+		pos = next;
+		return false;
+	}
+	if (delta > 0.0)
+		pos[axis] = floor(next[axis] + radius - EPS) - radius;
+	else
+		pos[axis] = floor(next[axis] - radius + EPS) + 1.0 + radius;
+	return true;
+}
+
+/* Returns the blocked axes */
+bvec2	move_box(inout vec2 pos, vec2 delta, float radius)
+{
+	const vec2	end = pos + delta;
+	const float	longest = max(abs(delta.x), abs(delta.y));
+	bvec2		hit = bvec2(false);
+
+	if (longest <= MAX_STEP && tiles_in_area(min(pos, end) - radius, max(pos, end) + radius) == 0u)
+	{
+		pos = end;
+		return hit;
+	}
+	if (tiles_under_box(pos, radius) != 0u)
+		return bvec2(true);
+	const int	steps = max(1, int(ceil(longest / MAX_STEP)));
+	const vec2	delta_step = delta / float(steps);
+	for (int i = 0; i < steps; i++)
+	{
+		if (!hit.x)
+			hit.x = move_axis(pos, 0, delta_step.x, radius);
+		if (!hit.y)
+			hit.y = move_axis(pos, 1, delta_step.y, radius);
+	}
+	return hit;
+}
+#endif
+
+/*** The walkers ***/
+
+struct Chase
+{
+	float	speed;
+	float	detour_time;
+	vec2	detour_dir;
+	float	stuck_time;
+	float	squeeze;
+	float	radius;
+	uint	hit;					// blocked axes in the last move: 1 x, 2 y
+};
+
+struct Health
+{
+	int		hp;						// in HP_UNIT, NOBODY for a free slot
+	float	hurt_time;
+	float	up;
+	float	hit;
+};
+
+/* What the display needs, in 16 bytes. See read_pose in docs/gpu.md */
+struct Pose
+{
+	vec2	pos;
+	uint	angles;					// yaw, phase: divided by PI
+	uint	looks;					// swing, flash, scale / 4, height / 4
+};
+
+Pose	make_pose(vec2 pos, vec4 anim, float flash)
+{
+	return Pose(pos, packSnorm2x16(anim.xz / PI), packUnorm4x8(vec4(anim.w, flash, 0.25, 0.0)));
+}
+
+/* A walker in the grid: sorted by cell, so the neighbours are next to each other in memory */
+struct Body
+{
+	vec2	pos;
+	float	radius;					// already squeezed
+	uint	id;
+};
+
+#ifdef USE_EVENTS
+
+/* What the CPU must know, sent back some ticks later. Numbered from the start, as in t_snapshot */
+#define MAX_DEATHS		512
+#define MAX_IMPACTS		128
+
+struct Death
+{
+	vec2	pos;
+	float	yaw;
+	float	phase;
+	vec3	velocity;
+	float	swing;
+	float	hit;
+	float	scale;
+	uint	id;
+	uint	tick;
+};
+
+struct Impact
+{
+	vec2	pos;
+	uint	wall;
+	uint	tick;
+};
+
+layout (std430, binding = 14) buffer Events
+{
+	uint	death_count;
+	uint	impact_count;
+	uint	unused[2];
+	Death	deaths[MAX_DEATHS];
+	Impact	impacts[MAX_IMPACTS];
+};
+#endif

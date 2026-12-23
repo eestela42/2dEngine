@@ -1,0 +1,56 @@
+/* For each walker, alone: sys_rotate, sys_health, sys_animate, and its pose for the display */
+layout (local_size_x = 128) in;
+
+#define TURN_SPEED	8.0
+#define THROW_MAX	9.0
+
+layout (std430, binding = 0) readonly buffer Positions { vec2 position[]; };
+layout (std430, binding = 1) readonly buffer Velocities { vec2 velocity[]; };
+layout (std430, binding = 2) buffer Anims { vec4 anim[]; };			// yaw, target, phase, swing
+layout (std430, binding = 4) buffer Healths { Health health[]; };
+layout (std430, binding = 5) writeonly buffer Poses { Pose pose[]; };
+layout (std430, binding = 15) writeonly buffer FreeSlots { uint free_slots[]; };	// a queue: spawn.glsl takes them
+
+void	die(uint id, vec2 v, vec4 a)
+{
+	const uint n = atomicAdd(death_count, 1u);
+
+	if (length(v) > THROW_MAX)
+		v *= THROW_MAX / length(v);
+	deaths[n % MAX_DEATHS] = Death(position[id], a.x, a.z, vec3(v.x, health[id].up, v.y), a.w, health[id].hit, 1.0,
+		id, uint(tick));
+	free_slots[n % count] = id;
+	health[id].hp = NOBODY;
+	pose[id] = Pose(vec2(0), 0u, 0u);
+}
+
+void main()
+{
+	const uint id = gl_GlobalInvocationID.x;
+
+	if (id >= count)
+		return;
+	if (health[id].hp == NOBODY)
+	{
+		pose[id] = Pose(vec2(0), 0u, 0u);	// a scale of 0: nothing to see. Both buffers of poses need it
+		return;
+	}
+	const vec2	v = velocity[id];
+	const float	speed = length(v);
+	vec4		a = anim[id];
+
+	a.x = wrap_angle(a.x + clamp(wrap_angle(a.y - a.x), -TURN_SPEED * DT, TURN_SPEED * DT));
+	if (health[id].hp <= 0)
+	{
+		die(id, v, a);
+		return;
+	}
+	const float hurt = health[id].hurt_time;
+	if (hurt > 0.0)
+		health[id].hurt_time = hurt - DT;
+	/* the legs follow the real speed */
+	a.w += (min(1.0, speed / 2.5) - a.w) * min(1.0, 8.0 * DT);
+	a.z = wrap_angle(a.z + min(speed, 5.0) * 4.2 * DT);
+	anim[id] = a;
+	pose[id] = make_pose(position[id], a, hurt > DT ? 1.0 : 0.0);
+}
