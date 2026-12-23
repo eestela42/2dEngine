@@ -515,3 +515,4 @@ const t_system	g_systems[] = {
 	{"animate",		sys_animate},
 };
 const int		g_system_count = sizeof(g_systems) / sizeof(g_systems[0]);
+static_assert(sizeof(g_systems) / sizeof(g_systems[0]) <= ECS_MAX_SYSTEMS, "ECS_MAX_SYSTEMS");

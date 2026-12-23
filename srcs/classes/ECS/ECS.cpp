@@ -265,6 +265,11 @@ static void	write_snapshot(t_ecs *ecs)
 	ecs->ready_is_new = true;
 }
 
+static float	us_since(std::chrono::steady_clock::time_point start)
+{
+	return std::chrono::duration<float, std::micro>(std::chrono::steady_clock::now() - start).count();
+}
+
 void	ecs_tick(t_ecs *ecs)
 {
 	read_input(ecs);
@@ -274,13 +279,17 @@ void	ecs_tick(t_ecs *ecs)
 #if PROFILER_ON
 		Profiler::StartTracking(g_systems[i].name);
 #endif
+		const auto start = std::chrono::steady_clock::now();
 		g_systems[i].run(ecs);
+		ecs->system_us[i] = us_since(start);
 #if PROFILER_ON
 		Profiler::StopTracking(g_systems[i].name);
 #endif
 	}
+	const auto start = std::chrono::steady_clock::now();
 	remove_dead(ecs);
 	write_snapshot(ecs);
+	ecs->system_us[g_system_count] = us_since(start);
 }
 
 void	ecs_run(t_ecs *ecs)

@@ -37,6 +37,7 @@ The ground is read through ecs->tiles (Tiles.hpp), never from the chunks directl
 # define ECS_MAX_ENTITIES	4096
 #endif
 #define ECS_MAX_COMMANDS	64
+#define ECS_MAX_SYSTEMS	32
 #define ECS_TICK_RATE		20
 #define ECS_DT				(1.0f / ECS_TICK_RATE)
 
@@ -291,6 +292,7 @@ typedef struct s_ecs
 	t_impact	impacts[ECS_MAX_IMPACTS];
 	int			death_count;
 	t_death		deaths[ECS_MAX_DEATHS];
+	float		system_us[ECS_MAX_SYSTEMS + 1];		// how long each one took in the last tick, then the snapshot
 
 	/*** shared with the main thread, behind the mutex ***/
 

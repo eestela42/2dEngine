@@ -120,7 +120,7 @@ clean:
 
 fclean: clean
 	@ echo "$(_RED)[cleaning up .out, objects & library files]$(_NC)"
-	@$(RM) $(NAME) $(HEADLESS_BASE) $(HEADLESS_BASE)-* $(TEST_BASE) $(TEST_BASE)-* $(BENCH_NAME) $(CHASE_BENCH_NAME)
+	@$(RM) $(NAME) $(HEADLESS_BASE) $(HEADLESS_BASE)-* $(TEST_BASE) $(TEST_BASE)-* $(BENCH_NAME) $(CHASE_BENCH_NAME) $(STRESS_BENCH_NAME)
 
 re: fclean all
 
@@ -235,10 +235,22 @@ $(CHASE_BENCH_NAME): $(CHASE_BENCH_SRCS) $(wildcard includes/classes/ECS/*.hpp)
 bench-chase: $(CHASE_BENCH_NAME)
 	@./$(CHASE_BENCH_NAME)
 
+# Everything at once, up to a million walkers: does it stay above 100 ticks per second ?
+#	make bench-stress N="100000 1000000"		only these numbers
+STRESS_BENCH_NAME	:= run_bench_stress
+STRESS_BENCH_SRCS	:= bench/stress_bench.cpp $(filter-out %/Terrain.cpp,$(shell find $(SRCS_DIR)/classes/ECS -name '*.cpp'))
+N =
+
+$(STRESS_BENCH_NAME): $(STRESS_BENCH_SRCS) $(wildcard includes/classes/ECS/*.hpp)
+	@$(CC) -std=c++17 -g3 $(OPT) -Iincludes -DHEADLESS -DECS_MAX_ENTITIES=1048576 $(STRESS_BENCH_SRCS) -lpthread -o $(STRESS_BENCH_NAME)
+
+bench-stress: $(STRESS_BENCH_NAME)
+	@./$(STRESS_BENCH_NAME) $(N)
+
 # no command is printed
 .SILENT:
 
-.PHONY: all clean fclean re headless headless-run params-example test bench bench-chase
+.PHONY: all clean fclean re headless headless-run params-example test bench bench-chase bench-stress
 
 -include $(DEP_FILES)
 -include $(HEADLESS_OBJS:.o=.d)
