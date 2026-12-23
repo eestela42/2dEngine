@@ -626,6 +626,11 @@ void Game::fight()
 	const float		turn = tick * 0.37f, bomb_turn = tick * 1.11f;
 	t_shot			shot = {};
 
+	/* a disc of walkers has a hole of a tenth of its surface around the player: they would need minutes to arrive */
+	const float hole = std::sqrt(0.1f);
+	if (tick == 0)
+		for (int i = 1; i <= 2; i++)
+			ecs_send_walkers(ecs, params.entities_count * std::pow(0.1f, i), center, params.entities_radius * std::pow(hole, i));
 	shot.pos = center;
 	shot.dir = glm::vec2(std::cos(turn), std::sin(turn));
 	shot.muzzle = glm::vec3(shot.dir.x, GUN_HEIGHT, shot.dir.y);

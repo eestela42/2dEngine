@@ -89,10 +89,11 @@ A fight around the player (`run.fight`, 20 shotgun shots per second, 2: and 4 bo
 |---|---|---|---|
 | 6,000 | guns | 6.6 ms, 95% 8.0, worst 15.1 | 2,659 in 9 s |
 | 30,000 | guns and bombs | 8.7 ms, 95% 10.5, worst 13.3 | 18,152 in 20 s |
+| **a million** (999,000), all around the player | guns | 7.1 ms, 95% 9.4, worst 15.4 | 7,096 in 25 s |
+| **a million** | guns and bombs | 9.5 ms, 95% 11.7, worst 18.0 | 12,352 in 25 s |
 
-The frames take the same time with the walkers on the CPU (`entities.gpu = 0`), and the images show the same fight:
-bullets, blood, bodies, shadows. Not measured yet: a fight in the middle of a million. They start further than 210 blocks
-from the player, and need more than a minute to arrive.
+The two small fights take the same time with the walkers on the CPU (`entities.gpu = 0`), and the images show the same
+fight: bullets, blood, bodies, shadows.
 
 To do it again, in a parameters file: `entities.count = 1000000`, `entities.radius = 675`, `world.render_distance = 43`,
 `run.vsync = 0`, `run.seconds = 20`, `run.picture = image.ppm`.
