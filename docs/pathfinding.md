@@ -36,8 +36,9 @@ Two problems found on the way, and their solutions:
 
 - **Only 8 directions.** Far monsters would walk in lines like a star. So a monster goes straight to the player each time
   the next block on this line is also closer to them. On an open field, it is exactly a straight line (tested).
-- **Locked doors.** In front of a door of one block, two monsters side by side, pushed by the others, locked it for ever:
-  in 6 random maps of 12, 1 to 15 monsters of 150 never arrived. Now a monster stuck against a wall gets thinner for the
+- **Locked doors.** In front of a door of one block, two monsters side by side, pushed by the others, locked it:
+  on 3 random maps of 12, 10 to 15 monsters of 150 were still there after 3 minutes, even when the stuck ones stepped
+  back from time to time. Now a monster stuck against a wall gets thinner for the
   others (never for the walls) until it moves again. All of them arrive, on the 12 maps.
 
 ## The method
