@@ -2,7 +2,7 @@
 
 #include <cmath>
 
-#define PLAYER_RADIUS	0.3f
+#define PLAYER_RADIUS	0.3f		// for the entities. Against the blocks it is player.collision_radius, smaller
 #define UNSTICK_RANGE	8
 #define PUSH_PASSES		4
 

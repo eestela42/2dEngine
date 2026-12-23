@@ -9,7 +9,7 @@
 #define MAX_STEPS		4				// per frame: after a freeze, the bodies are late instead of the game
 #define CORRECTIONS		8				// more: stiffer, and slower
 #define GRAVITY			14.0f			// blocks per second, each second
-#define AIR				0.995f			// speed kept at each step
+#define AIR_DRAG		0.995f			// speed kept at each step
 #define SLIDE			0.55f			// speed kept at each step while it touches something
 #define QUIET_MOVE		0.003f			// blocks per step: less is not moving
 #define QUIET_SECONDS	0.4f
@@ -365,7 +365,7 @@ static void	step(t_tiles *tiles, t_ragdoll *body)
 	for (int i = 0; i < JOINT_COUNT; i++)
 	{
 		start[i] = body->now[i];
-		body->now[i] += (body->now[i] - body->before[i]) * AIR - glm::vec3(0, GRAVITY * STEP * STEP, 0);
+		body->now[i] += (body->now[i] - body->before[i]) * AIR_DRAG - glm::vec3(0, GRAVITY * STEP * STEP, 0);
 	}
 	for (int pass = 0; pass < CORRECTIONS; pass++)
 	{

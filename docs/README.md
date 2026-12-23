@@ -11,6 +11,8 @@
 | [gas.md](gas.md) | smoke, fire, dust, clouds |
 | [../tests/README.md](../tests/README.md) | how to write a test |
 
+What changed in the big updates, with their commits: [../update-saves](../update-saves/README.md).
+
 The details of a module are at the top of its `.hpp`. These pages say how the modules work together.
 
 ## Commands
@@ -34,7 +36,8 @@ walkers.speed = 1 6
 look.fog_color = 0.2 0.1 0.1
 ```
 
-**Add a parameter:** a member in `Params.hpp`, a line in `Params::fields()`, then `make params-example`.
+**Add a parameter:** a member in the settings struct of its part (`t_player_settings`, `t_sun`...), a line in `Params::fields()`, then `make params-example`.
+The default is written there and nowhere else. The parts do not know `Params`: they receive their struct.
 
 ## Controls
 
