@@ -30,6 +30,7 @@
 #include <classes/ECS/ECS.hpp>
 #include <classes/ECS/Terrain.hpp>
 #include <classes/Game/EntityRenderer.hpp>
+#include <classes/Gpu/GpuCrowd.hpp>
 #include <classes/Frustum.hpp>
 #include <classes/Game/ShadowMap.hpp>
 #include <classes/Game/GasRenderer.hpp>
@@ -62,9 +63,15 @@ private :
 	ChunkInstanciator *chunkInstanciator;
 	VertexArrayObjectHandler *vertexArrayObjectHandler;
 
-	/* the entities, on their own thread: only use ecs_send_... and ecs_read_snapshot on it */
+	/*
+	The entities: only use ecs_send_... and readEntities on them.
+	The walkers are on the GPU (gpuCrowd) and tickEntities runs the ECS between two frames, as OpenGL has one thread.
+	NULL: this GPU can not, or entities.gpu = 0. Then the ECS does everything, on its own thread.
+	*/
 	t_chunk_map chunkMap;
 	t_ecs *ecs;
+	t_gpu_crowd *gpuCrowd = nullptr;
+	float tickAge = 0;			// seconds since the last tick, when they are on the GPU
 	t_entity_renderer *entityRenderer;
 	t_ragdolls *ragdolls;		// the bodies of the dead walkers
 	int spawnCount;				// in the menu
@@ -123,10 +130,21 @@ private :
 	void loadPlayerObject();
 	void drawPlayerObject(const glm::vec3 &playerPosition, const glm::mat4 &view, const glm::mat4 &proj);
 	/* the shadow maps. Something new needs to be drawn there too to have a shadow */
-	void drawShadows(const glm::vec3 &playerPosition, const glm::mat4 &proj);
+	void placeShadows(const glm::vec3 &playerPosition, const glm::mat4 &proj);
+	void updateCrowd(const glm::vec3 &playerPosition, const glm::mat4 &view, const glm::mat4 &proj);
+	void drawShadows(const glm::vec3 &playerPosition);
 	glm::mat4 playerModelMatrix(const glm::vec3 &playerPosition);
 
 	void setupECS();
+	void createGpuCrowd();
+	void tickEntities();
+	const t_snapshot *readEntities(float *blend);
+	/* run.seconds: how long each frame and each tick took */
+	std::vector<float> frameTimes, tickTimes, gpuTickTimes;
+	std::chrono::steady_clock::time_point runStart;
+	bool runIsOver(float early = 0);
+	void printTimes();
+	void savePicture();
 	void spawnWalkers(int count, float radius);
 
 	/* manageUI: what is in the menu. drawUI: draws it over the image */

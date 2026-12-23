@@ -150,7 +150,11 @@ std::vector<Params::Field>	Params::fields()
 			"blocks per second: x z",											-1000, 1000},
 
 		{"entities.count",			INT,		&entities_count,
-			"walkers placed at random around player.start",						0, ECS_MAX_ENTITIES},
+			"walkers placed at random around player.start",						0, ENTITIES_LIMIT},
+		{"entities.gpu",			BOOL,		&entities_gpu,
+			"the GPU moves them, when it can. Not in the headless program",		0, 1},
+		{"entities.max",			INT,		&entities_max,
+			"walkers at once on the GPU (170 bytes each)",						1, ENTITIES_LIMIT},
 		{"entities.radius",			FLOAT,		&entities_radius,
 			"they are placed in a disc of this radius (blocks) around player.start", 0, NO_LIMIT},
 		{"entity",					VEC2_LIST,	&entities_at,
@@ -158,6 +162,12 @@ std::vector<Params::Field>	Params::fields()
 
 		{"run.fps",					INT,		&run_fps,
 			"frames per second of the headless program and of the tests (the ECS runs at 20)", 1, 1000},
+		{"run.vsync",				BOOL,		&run_vsync,
+			"the window waits for the screen: no more frames than it can show",	0, 1},
+		{"run.seconds",				FLOAT,		&run_seconds,
+			"the window closes after this time and prints how long its frames took, 0: never", 0, NO_LIMIT},
+		{"run.picture",				STRING,		&run_picture,
+			"a .ppm file: the last image goes there when run.seconds is over",	0, 0},
 
 		{"objects.player_model",	STRING,		&objects_player_model,
 			"what the player looks like: character (animated), or a 3D object like object3d/42.obj", 0, 0},

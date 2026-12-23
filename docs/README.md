@@ -6,6 +6,7 @@
 | [entities.md](entities.md) | the ECS: walkers, bombs, bullets, bodies of the dead |
 | [crowd.md](crowd.md) | many bodies that push each other: sorted by block, on several threads |
 | [million.md](million.md) | the goal of a million monsters: how it is measured, where we are |
+| [draw-crowd.md](draw-crowd.md) | drawing a million monsters: details, pictures, what is not drawn, times |
 | [pathfinding.md](pathfinding.md) | how the monsters find the player: the two ways, compared |
 | [player.md](player.md) | the character, its animations, the guns |
 | [light.md](light.md) | culling, the sun and its shadows |
@@ -79,7 +80,7 @@ The main thread never touches the entities: it sends orders (`ecs_send_...`) and
 3. the camera, and what it sees (the frustum)
 4. the body of the character, the bodies of the dead
 5. new chunk meshes go to the GPU
-6. the 4 shadow maps, seen from the sun
+6. the GPU finds which entities are seen, then the 4 shadow maps, seen from the sun
 7. the sky, the chunks, the entities, the bodies, the player
 8. the gas, last because we see through it
 9. the final image: exposure, contrast, grain... then the menu over it
@@ -99,8 +100,9 @@ The main thread never touches the entities: it sends orders (`ecs_send_...`) and
 | `Sun` | `ShadowMap` |
 | `Gas` | `GasRenderer` |
 | `PlayerAnimation`, `Skeleton`, `Ragdoll`, `Guns`, `GunList`, `Parts`, the models | `EntityRenderer` |
+| `CrowdPoses` | `CrowdRenderer`, `Impostors` |
 | `Surface`, `Look` | `LookRenderer` |
 
 A new file is in both builds. If it uses OpenGL, GLFW or ImGui, add it to `GRAPHICS_SRCS` in the `Makefile`.
-Some shader files (`gas/ball`, `entity/animation`, `player/bones`, `look`, `sun`, `block`, `post/grade`) are also compiled in C++ by the
+Some shader files (`gas/ball`, `entity/pose`, `entity_cull/view`, `player/bones`, `look`, `sun`, `block`, `post/grade`) are also compiled in C++ by the
 tests: they only use what exists in glm, and their numbers end with `f`.

@@ -34,10 +34,18 @@ float sun_visible(vec3 position, vec3 normal, float facing)
 		if (min(border.x, border.y) < 2.0f || map.z > 1.0f)
 			continue;
 
-		float lit = 0.0f;
-		for (int x = -1; x <= 1; x++)
-			for (int y = -1; y <= 1; y++)
-				lit += texture(shadowMaps, vec4(vec2(map) + vec2(x, y) / size, float(i), map.z));
+		// The mean of 3x3 reads around the point. Each one is already a mix of 4 pixels, so together they
+		// cover 4x4 pixels: 4 reads at the right places, with these weights, give the same.
+		vec2 pixel = vec2(map) * size - 0.5f;
+		vec2 part = fract(pixel);
+		vec2 low = (pixel - part - 0.5f + 1.0f / (2.0f - part)) / size;
+		vec2 high = (pixel - part + 1.5f + part / (1.0f + part)) / size;
+		vec2 weight = 2.0f - part;
+		vec2 other = 1.0f + part;
+		float lit = weight.x * weight.y * texture(shadowMaps, vec4(low.x, low.y, float(i), map.z))
+			+ other.x * weight.y * texture(shadowMaps, vec4(high.x, low.y, float(i), map.z))
+			+ weight.x * other.y * texture(shadowMaps, vec4(low.x, high.y, float(i), map.z))
+			+ other.x * other.y * texture(shadowMaps, vec4(high.x, high.y, float(i), map.z));
 		// with a limit, the shadows fade away before it
 		return mix(lit / 9.0f, 1.0f, smoothstep(0.85f, 1.0f, far));
 	}

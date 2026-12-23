@@ -5,6 +5,7 @@
 #include <chrono>
 #include <cmath>
 #include <cstddef>
+#include <fstream>
 #include <iostream>
 #include <memory>
 #include "../../../imgui/imgui.h"
@@ -51,6 +52,7 @@ Game::Game(const Params &params)
 	look = params.look;
 
 	window = new Window("Minecraft", DrawMode::FILL);
+	glfwSwapInterval(params.run_vsync ? 1 : 0);
 	inputHandler = new InputHandler(window->GetWindow());
 	camera = new Camera(window, params.camera);
 	player = new Player(window, *camera, params.player, params.guns);
@@ -149,6 +151,7 @@ Game::~Game() {
 	shadow_maps_free(&shadows);
 	gas_renderer_free(gasRenderer);
 	gas_free(gas);
+	gpu_crowd_free(gpuCrowd, ecs);
 	ecs_free(ecs);
 	delete player_model_VAO;
 	delete model_mesh;
@@ -165,11 +168,16 @@ Game::~Game() {
 
 void Game::StartLoop() {
 	std::thread chunkThread(&ChunkInstanciator::update, chunkInstanciator);
-	std::thread ecsThread(ecs_run, ecs);
+	std::thread ecsThread;
+
+	if (!gpuCrowd)
+		ecsThread = std::thread(ecs_run, ecs);
 
 	frameStart = std::chrono::steady_clock::now();
-	while (window->ShouldContinue())
+	runStart = frameStart;
+	while (window->ShouldContinue() && !runIsOver())
 		Loop();
+	printTimes();
 
 	/*
 	Signal the worker before joining so it has a chance to finish safely,
@@ -181,7 +189,8 @@ void Game::StartLoop() {
 	ecs_stop(ecs);
 	
 	std::cout << "Joining threads..." << std::endl;
-	ecsThread.join();
+	if (ecsThread.joinable())
+		ecsThread.join();
 	chunkThread.join();
 }
 
@@ -201,6 +210,8 @@ void Game::measureFrame()
 	frameStart = now;
 	if (seconds > 0)
 		fpsCounter = 1.0f / seconds;
+	if (params.run_seconds > 0)
+		frameTimes.push_back(seconds * 1000);
 	/* not more than 0.1 s at once, after a freeze */
 	frameTime = std::min(0.1f, seconds);
 }
@@ -237,6 +248,7 @@ void Game::Loop() {
 	inputHandler->HandleInput();
 	const glm::vec3 playerPosition = player->GetPosition();
 	ecs_set_player(ecs, glm::vec2(playerPosition.x, playerPosition.z));
+	tickEntities();
 
 	const glm::vec3 cameraPosition = camera->GetPosition(playerPosition);
 	const glm::mat4 view = camera->GetViewMatrix(playerPosition);
@@ -251,7 +263,9 @@ void Game::Loop() {
 	updateRagdolls();
 
 	manageVAO();
-	drawShadows(playerPosition, proj);
+	placeShadows(playerPosition, proj);
+	updateCrowd(playerPosition, view, proj);
+	drawShadows(playerPosition);
 
 	glBindFramebuffer(GL_FRAMEBUFFER, sceneFBO);
     glViewport(0, 0, DEFAULT_WINDOW_WIDTH, DEFAULT_WINDOW_HEIGHT);
@@ -282,8 +296,9 @@ void Game::Loop() {
 	blocks->Setmat4("matrix", matrix);
 	vao_drawn = vertexArrayObjectHandler->DrawAllElements(frustum);
 
-	sendLight(entityRenderer->shader, playerPosition);
-	entity_renderer_draw(entityRenderer, ecs, view, proj, &frustum);
+	sendLight(entityRenderer->crowd.shaders[0], playerPosition);
+	sendLight(entityRenderer->crowd.impostor_shaders[0], playerPosition);
+	crowd_renderer_draw(&entityRenderer->crowd, 0, false);
 	sendLight(entityRenderer->ragdoll_shader, playerPosition);
 	entity_renderer_draw_ragdolls(entityRenderer, ragdolls, matrix, &frustum);
 	if (model_mesh)
@@ -305,6 +320,8 @@ void Game::Loop() {
 	glDrawBuffer(GL_BACK);
 	look_finish(&lookRenderer, &look, shaderHandler->GetShader("post"), sceneColor);
 
+	if (!params.run_picture.empty() && params.run_seconds > 0 && runIsOver(0.5f))
+		savePicture();
 	drawUI();
 	window->SwapBuffersAndPollEvents();
 }
@@ -401,7 +418,7 @@ void Game::updateRagdolls()
 {
 	float blend;
 
-	ragdolls_follow_ecs(ragdolls, ecs_read_snapshot(ecs, &blend));
+	ragdolls_follow_ecs(ragdolls, readEntities(&blend));
 	ragdolls_update(ragdolls, frameTime);
 }
 
@@ -447,9 +464,42 @@ glm::mat4 Game::playerModelMatrix(const glm::vec3 &playerPosition)
 }
 
 /*
+Which part of the world each shadow map shows, from what the camera sees.
+*/
+void Game::placeShadows(const glm::vec3 &playerPosition, const glm::mat4 &proj)
+{
+	t_viewer viewer;
+	viewer.position = camera->GetPosition(playerPosition);
+	viewer.direction = glm::normalize(camera->GetDirection());
+	viewer.spread = viewer_spread(proj);
+	const glm::vec2 depths = vertexArrayObjectHandler->SeenDepths(frustum, viewer.position, viewer.direction);
+	/* the player and the entities can stand out of the box of their chunk */
+	viewer.near = std::max(0.0f, depths.x - 4);
+	viewer.far = depths.y + 4;
+	shadow_maps_update(&shadows, &sun, &viewer);
+}
+
+/*
+Give the entities to the GPU: it finds who the camera and each shadow map see.
+*/
+void Game::updateCrowd(const glm::vec3 &playerPosition, const glm::mat4 &view, const glm::mat4 &proj)
+{
+	const t_entity_fog	fog = {camera->GetPosition(playerPosition), playerPosition, look.fog_density};
+	t_entity_view		views[1 + SUN_MAPS];
+	float				blend;
+	const t_snapshot	*snapshot = readEntities(&blend);
+
+	views[0] = entity_view_camera(view, proj, &frustum, &fog, DEFAULT_WINDOW_HEIGHT);
+	for (int i = 0; i < SUN_MAPS; i++)
+		views[1 + i] = entity_view_sun(shadows.maps[i].matrix, &shadows.maps[i].frustum, &fog,
+			sun_direction(&sun), shadows.maps[i].pixel);
+	crowd_renderer_update(&entityRenderer->crowd, snapshot, blend, views, sun.shadows ? 1 + SUN_MAPS : 1);
+}
+
+/*
 Draw the depth of everything that can shade what the camera sees, from the sun.
 */
-void Game::drawShadows(const glm::vec3 &playerPosition, const glm::mat4 &proj)
+void Game::drawShadows(const glm::vec3 &playerPosition)
 {
 	/* the chunks store the height in z (see chunk_to_world) */
 	const glm::mat4 chunkToWorld(
@@ -460,16 +510,6 @@ void Game::drawShadows(const glm::vec3 &playerPosition, const glm::mat4 &proj)
 
 	if (!sun.shadows)
 		return;
-
-	t_viewer viewer;
-	viewer.position = camera->GetPosition(playerPosition);
-	viewer.direction = glm::normalize(camera->GetDirection());
-	viewer.spread = viewer_spread(proj);
-	const glm::vec2 depths = vertexArrayObjectHandler->SeenDepths(frustum, viewer.position, viewer.direction);
-	/* the player and the entities can stand out of the box of their chunk */
-	viewer.near = std::max(0.0f, depths.x - 4);
-	viewer.far = depths.y + 4;
-	shadow_maps_update(&shadows, &sun, &viewer);
 
 	Shader *shader = shaderHandler->GetShader("shadow");
 	for (int i = 0; i < SUN_MAPS; i++)
@@ -491,7 +531,7 @@ void Game::drawShadows(const glm::vec3 &playerPosition, const glm::mat4 &proj)
 		else
 			entity_renderer_draw_player_shadow(entityRenderer, &playerBody, map.matrix);
 
-		entity_renderer_draw_shadows(entityRenderer, ecs, map.matrix, &map.frustum);
+		crowd_renderer_draw(&entityRenderer->crowd, 1 + i, true);
 		entity_renderer_draw_ragdoll_shadows(entityRenderer, ragdolls, map.matrix, &map.frustum);
 	}
 	shadow_map_end();
@@ -504,7 +544,7 @@ void Game::updateGas()
 {
 	float blend;
 
-	gas_follow_ecs(gas, ecs_read_snapshot(ecs, &blend), frameTime);
+	gas_follow_ecs(gas, readEntities(&blend), frameTime);
 	/* the number of shots changed: there was one in this frame */
 	const t_guns &guns = player->GetGuns();
 	if (guns.shots != shotsSeen)
@@ -524,15 +564,114 @@ void Game::setupECS()
 	chunkMap.tab = &chunkInstanciator->getTabChunks();
 	chunkMap.mutex = &chunkInstanciator->getTabChunks_mutex();
 	ecs = ecs_create(terrain_from_chunks(&chunkMap));
-	entityRenderer = entity_renderer_create(shaderHandler->GetShader("entity"),
-		shaderHandler->GetShader("entity_shadow"),
-		shaderHandler->GetShader("player"), shaderHandler->GetShader("player_shadow"),
-		shaderHandler->GetShader("ragdoll"), shaderHandler->GetShader("ragdoll_shadow"));
+	entityRenderer = entity_renderer_create(shaderHandler);
 	ragdolls = ragdolls_create(terrain_from_chunks(&chunkMap), &params.ragdolls);
 	player->SetupECS(ecs);
+	createGpuCrowd();
 	/* the ECS thread is not running yet: the entities can be placed directly */
 	spawnCount = std::max(1, params.entities_count);
 	spawn_entities(ecs, params, chunkInstanciator->getCurrentSeed());
+}
+
+/*
+The walkers are moved where they are drawn: nothing goes through the CPU.
+*/
+void Game::createGpuCrowd()
+{
+	t_gpu_crowd_settings	settings;
+	const int				room = std::max(params.entities_max, params.entities_count + (int)params.entities_at.size());
+
+	settings.timers = params.run_seconds > 0;
+	if (params.entities_gpu)
+		gpuCrowd = gpu_crowd_create(ecs, room, params.world.render_distance + 1, settings);
+	std::cout << "Walkers: on the " << (gpuCrowd ? "GPU" : "CPU") << std::endl;
+}
+
+/*
+One tick when it is time. Never two in a frame: if the frames are too slow the walkers are too, as in ecs_run.
+*/
+void Game::tickEntities()
+{
+	if (!gpuCrowd)
+		return;
+	tickAge += frameTime;
+	if (tickAge < ECS_DT)
+		return;
+	tickAge = std::min(tickAge - ECS_DT, ECS_DT);
+
+	const auto start = std::chrono::steady_clock::now();
+	ecs_tick(ecs);
+	const GLuint	before = gpuCrowd->buffers[BUF_POSE_LAST], now = gpuCrowd->buffers[BUF_POSE];
+	const int		room = gpuCrowd->tick.capacity;
+	crowd_renderer_use(&entityRenderer->crowd, MODEL_WALKER, before, now, 0, gpuCrowd->tick.count);
+	crowd_renderer_use(&entityRenderer->crowd, MODEL_BULLET, before, now, room, GPU_CROWD_MAX_BULLETS);
+	if (params.run_seconds <= 0)
+		return;
+	float gpu = 0;
+	for (double pass : gpuCrowd->pass_us)
+		gpu += pass / 1000;
+	tickTimes.push_back(std::chrono::duration<float, std::milli>(std::chrono::steady_clock::now() - start).count());
+	gpuTickTimes.push_back(gpu);
+}
+
+/*
+The last tick, and how far we are after it: 0 where they were before it, 1 where they are now.
+*/
+const t_snapshot *Game::readEntities(float *blend)
+{
+	const t_snapshot *snapshot = ecs_read_snapshot(ecs, blend);
+
+	if (gpuCrowd)
+		*blend = std::min(1.0f, tickAge / ECS_DT);
+	return snapshot;
+}
+
+/* early: seconds before the end */
+bool Game::runIsOver(float early)
+{
+	const std::chrono::duration<float> age = std::chrono::steady_clock::now() - runStart;
+
+	return params.run_seconds > 0 && age.count() > params.run_seconds - early;
+}
+
+static void	print_times(const char *name, std::vector<float> times)
+{
+	/* only the second half: the world is loading at the start */
+	times.erase(times.begin(), times.begin() + times.size() / 2);
+	if (times.empty())
+		return;
+	float sum = 0;
+	for (float time : times)
+		sum += time;
+	std::sort(times.begin(), times.end());
+	printf("%-10s mean %.2f ms, 95%% %.2f, max %.2f (%zu)\n", name, sum / times.size(),
+		times[(times.size() - 1) * 95 / 100], times.back(), times.size());
+}
+
+/* Without the menu. OpenGL starts at the bottom, a .ppm at the top */
+void Game::savePicture()
+{
+	std::vector<unsigned char>	pixels(DEFAULT_WINDOW_WIDTH * DEFAULT_WINDOW_HEIGHT * 3);
+	std::ofstream				file(params.run_picture, std::ios::binary);
+
+	glPixelStorei(GL_PACK_ALIGNMENT, 1);
+	glReadPixels(0, 0, DEFAULT_WINDOW_WIDTH, DEFAULT_WINDOW_HEIGHT, GL_RGB, GL_UNSIGNED_BYTE, pixels.data());
+	file << "P6 " << DEFAULT_WINDOW_WIDTH << " " << DEFAULT_WINDOW_HEIGHT << " 255\n";
+	for (int y = DEFAULT_WINDOW_HEIGHT - 1; y >= 0; y--)
+		file.write((const char *)&pixels[y * DEFAULT_WINDOW_WIDTH * 3], DEFAULT_WINDOW_WIDTH * 3);
+	params.run_picture = "";		// only once
+}
+
+void Game::printTimes()
+{
+	if (params.run_seconds <= 0)
+		return;
+	print_times("frame", frameTimes);
+	print_times("tick, CPU", tickTimes);
+	print_times("tick, GPU", gpuTickTimes);
+	if (gpuCrowd)
+		printf("walkers    %d alive, %u dead\n", gpu_crowd_alive(gpuCrowd), gpuCrowd->events.death_count);
+	printf("drawn      %d entities, %d chunks of %d\n", entityRenderer->crowd.drawn, vao_drawn, vao_counter);
 }
 
 void Game::spawnWalkers(int count, float radius)
@@ -747,7 +886,7 @@ void Game::manageUI()
 	const glm::vec3 cameraPosition = camera->GetPosition(player->GetPosition());
 	ImGui::Text("Camera Position: (%.2f, %.2f, %.2f)", cameraPosition.x, cameraPosition.y, cameraPosition.z);
 	ImGui::Text("Seed: %ld", chunkInstanciator->getCurrentSeed());
-	ImGui::Text("Entities drawn: %d / %d", entityRenderer->drawn, entityRenderer->total);
+	ImGui::Text("Entities drawn: %d / %d", entityRenderer->crowd.drawn, entityRenderer->crowd.total);
 	ImGui::Text("Bodies on the ground: %d", ragdolls->count);
 	ImGui::Text("VAOs drawn: %d / %d", vao_drawn, vao_counter);
 	/* keep drawing what was seen at that moment: move the camera to look at what is culled */
@@ -845,7 +984,7 @@ void Game::manageUI()
 
 	if (ImGui::CollapsingHeader("Entities"))
 	{
-		ImGui::DragInt("Count", &spawnCount, 1, 1, 1000);
+		ImGui::DragInt("Count", &spawnCount, 10, 1, gpuCrowd ? gpuCrowd->tick.capacity : ECS_MAX_ENTITIES);
 		if (ImGui::Button("Spawn"))
 			spawnWalkers(spawnCount, 40);
 		ImGui::SameLine();

@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <cmath>
 
+#define ROUND_IS_THINNER	0.12f	// how much a round part looks thinner than its box, on average
 #define TEXEL_PER_PIXEL	8		// pixels of the atlas for a pixel of the model
 
 /*
@@ -72,20 +73,49 @@ static void	add_side(std::vector<t_entity_vertex> &out, const t_part *part, floa
 			}
 }
 
+/* The six sides of a part */
+static void	add_part(std::vector<t_entity_vertex> &out, const t_part *part, float pixel)
+{
+	const glm::vec3	x(1, 0, 0), y(0, 1, 0), z(0, 0, 1);
+
+	/* the sides turn around the box, so a cloth goes on from one to the next */
+	add_side(out, part, pixel, z, x, y, {part->d, 0});						// front
+	add_side(out, part, pixel, x, -z, y, {part->d + part->w, 0});			// left
+	add_side(out, part, pixel, -x, z, y, {0, 0});							// right
+	add_side(out, part, pixel, -z, -x, y, {part->d, part->h});				// back
+	add_side(out, part, pixel, y, x, -z, {0, part->h});						// top
+	add_side(out, part, pixel, -y, x, z, {part->w, part->h});				// bottom
+}
+
 std::vector<t_entity_vertex>	parts_mesh(const std::vector<t_part> &parts, float pixel)
 {
-	const glm::vec3					x(1, 0, 0), y(0, 1, 0), z(0, 0, 1);
+	std::vector<t_entity_vertex>	out;
+
+	for (const t_part &part : parts)
+		add_part(out, &part, pixel);
+	return out;
+}
+
+std::vector<t_entity_vertex>	parts_mesh_simple(const std::vector<t_part> &parts, float pixel)
+{
 	std::vector<t_entity_vertex>	out;
 
 	for (const t_part &part : parts)
 	{
-		/* the sides turn around the box, so a cloth goes on from one to the next */
-		add_side(out, &part, pixel, z, x, y, {part.d, 0});						// front
-		add_side(out, &part, pixel, x, -z, y, {part.d + part.w, 0});			// left
-		add_side(out, &part, pixel, -x, z, y, {0, 0});							// right
-		add_side(out, &part, pixel, -z, -x, y, {part.d, part.h});				// back
-		add_side(out, &part, pixel, y, x, -z, {0, part.h});						// top
-		add_side(out, &part, pixel, -y, x, z, {part.w, part.h});				// bottom
+		const size_t	start = out.size();
+		const float		width = 1 - ROUND_IS_THINNER * part.round;
+		const glm::vec3	center = (glm::vec3(part.x, part.y, part.z) + glm::vec3(part.w, part.h, part.d) * 0.5f) * pixel;
+		t_part			box = part;
+
+		box.round = 0;
+		add_part(out, &box, pixel);
+		for (size_t i = start; i < out.size(); i++)
+		{
+			const glm::vec3 side = out[i].pos - center;
+
+			out[i].pos = center + side * glm::vec3(width, 1, width);
+			out[i].normal = glm::normalize(out[i].normal + glm::sign(side) * 0.6f * part.round);
+		}
 	}
 	return out;
 }

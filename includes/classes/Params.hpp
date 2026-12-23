@@ -16,6 +16,7 @@
 #include <vector>
 
 #define PARAMS_DEFAULT_FILE	"params.conf"
+#define ENTITIES_LIMIT		2000000		// on the GPU. The CPU stops at ECS_MAX_ENTITIES
 
 /*
 The starting conditions of the game, of the headless program and of the tests.
@@ -53,11 +54,16 @@ struct Params
 
 	/* entities (walkers of the ECS) */
 	int						entities_count = 100;
+	bool					entities_gpu = true;	// the window only: headless has no GPU
+	int						entities_max = 65536;	// walkers at once on the GPU
 	float					entities_radius = 60.0f;
 	std::vector<glm::vec2>	entities_at;
 
 	/* frames (the ECS runs at ECS_TICK_RATE) */
 	int						run_fps = 60;
+	bool					run_vsync = true;
+	float					run_seconds = 0;	// then the window closes and prints its times, 0: never
+	std::string				run_picture = "";	// file (.ppm) of the last image, when run_seconds is over
 
 	/* 3D objects */
 	std::string				objects_player_model = "character";

@@ -70,13 +70,27 @@ static const std::vector<t_part>	g_bullet = {
 	{-0.2f, -0.2f, -4.0f,		0.4f, 0.4f, 16.0f,	MATERIAL_BRASS,			0,		1,		STILL},
 };
 
-std::vector<t_entity_vertex>	entity_model(int model)
+static const std::vector<t_part>	*entity_parts(int model)
 {
 	switch (model)
 	{
-	case MODEL_WALKER:	return parts_mesh(g_walker, WALKER_PIXEL);
-	case MODEL_BOMB:	return parts_mesh(g_bomb, OBJECT_PIXEL);
-	case MODEL_BULLET:	return parts_mesh(g_bullet, OBJECT_PIXEL);
+	case MODEL_WALKER:	return &g_walker;
+	case MODEL_BOMB:	return &g_bomb;
 	}
-	return {};
+	return &g_bullet;
+}
+
+static float	entity_pixel(int model)
+{
+	return model == MODEL_WALKER ? WALKER_PIXEL : OBJECT_PIXEL;
+}
+
+std::vector<t_entity_vertex>	entity_model(int model)
+{
+	return parts_mesh(*entity_parts(model), entity_pixel(model));
+}
+
+std::vector<t_entity_vertex>	entity_model_simple(int model)
+{
+	return parts_mesh_simple(*entity_parts(model), entity_pixel(model));
 }

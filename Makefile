@@ -120,7 +120,7 @@ clean:
 
 fclean: clean
 	@ echo "$(_RED)[cleaning up .out, objects & library files]$(_NC)"
-	@$(RM) $(NAME) $(HEADLESS_BASE) $(HEADLESS_BASE)-* $(TEST_BASE) $(TEST_BASE)-* $(BENCH_NAME) $(CHASE_BENCH_NAME) $(STRESS_BENCH_NAME) $(GPU_BENCH_NAME)
+	@$(RM) $(NAME) $(HEADLESS_BASE) $(HEADLESS_BASE)-* $(TEST_BASE) $(TEST_BASE)-* $(BENCH_NAME) $(CHASE_BENCH_NAME) $(STRESS_BENCH_NAME) $(GPU_BENCH_NAME) $(DRAW_BENCH_NAME)
 
 re: fclean all
 
@@ -168,7 +168,7 @@ endif
 # Everything except what draws or opens the window. A new file that uses OpenGL, GLFW or ImGui goes in this list
 GRAPHICS_SRCS		:= $(addprefix $(SRCS_DIR)/, stb_image.cpp $(addprefix classes/, Shader.cpp ShaderHandler.cpp Window.cpp \
 						$(addprefix Game/, Game.cpp InputHandler.cpp SkyBox.cpp mesh.cpp \
-						EntityRenderer.cpp GasRenderer.cpp LookRenderer.cpp ShadowMap.cpp))) \
+						EntityRenderer.cpp CrowdRenderer.cpp Impostors.cpp GasRenderer.cpp LookRenderer.cpp ShadowMap.cpp))) \
 						$(shell find $(SRCS_DIR)/classes/Texture $(SRCS_DIR)/classes/VAO $(SRCS_DIR)/classes/Gpu -name '*.cpp')
 HEADLESS_SRCS		:= $(filter-out $(GRAPHICS_SRCS), $(shell find $(SRCS_DIR) -name '*.cpp'))
 HEADLESS_OBJS		:= $(patsubst $(SRCS_DIR)/%.cpp,$(HEADLESS_OBJS_DIR)/%.o,$(HEADLESS_SRCS))
@@ -262,11 +262,39 @@ $(GPU_BENCH_NAME): $(GPU_BENCH_SRCS) $(wildcard bench/gpu/*.hpp includes/classes
 bench-gpu: $(GPU_BENCH_NAME)
 	@./$(GPU_BENCH_NAME) $(ARGS)
 
+# How long it takes to draw a crowd, in a texture: no window is opened. See docs/draw-crowd.md
+#	make bench-draw ARGS="--gpu AMD 100000"		on this card, only this number of walkers
+# It has its own objects, with room for a million entities
+DRAW_BENCH_NAME		:= run_bench_draw
+DRAW_BENCH_DIR		:= $(OBJS_DIR)/bench-draw
+DRAW_BENCH_SRCS		:= $(wildcard bench/draw/*.cpp) $(addprefix $(SRCS_DIR)/, stb_image.cpp classes/Shader.cpp \
+						classes/ShaderHandler.cpp classes/Frustum.cpp classes/ECS/Workers.cpp classes/ECS/Tiles.cpp \
+						classes/ECS/Blast.cpp \
+						$(addprefix classes/Game/, Camera.cpp EntityRenderer.cpp CrowdRenderer.cpp CrowdPoses.cpp Impostors.cpp LookRenderer.cpp ShadowMap.cpp Sun.cpp \
+						Surface.cpp Parts.cpp EntityModels.cpp PlayerModel.cpp GunList.cpp Ragdoll.cpp Skeleton.cpp \
+						PlayerAnimation.cpp Guns.cpp))
+DRAW_BENCH_OBJS		:= $(patsubst %.cpp,$(DRAW_BENCH_DIR)/%.o,$(DRAW_BENCH_SRCS)) $(DRAW_BENCH_DIR)/glad.o
+
+$(DRAW_BENCH_DIR)/%.o: %.cpp
+	@mkdir -p $(dir $@)
+	@$(CC) -std=c++17 -g3 $(OPT) -Iincludes -MMD -MP -DHEADLESS -DECS_MAX_ENTITIES=1048576 -c $< -o $@
+
+$(DRAW_BENCH_DIR)/glad.o: $(SRCS_DIR)/glad.c
+	@mkdir -p $(dir $@)
+	@$(CC) -g3 $(OPT) -Iincludes -c $< -o $@
+
+$(DRAW_BENCH_NAME): $(DRAW_BENCH_OBJS)
+	@$(CC) $(DRAW_BENCH_OBJS) -lEGL -ldl -lpthread -o $(DRAW_BENCH_NAME)
+
+bench-draw: $(DRAW_BENCH_NAME)
+	@./$(DRAW_BENCH_NAME) $(if $(ARGS),$(ARGS),--gpu NVIDIA)
+
 # no command is printed
 .SILENT:
 
-.PHONY: all clean fclean re headless headless-run params-example test bench bench-chase bench-stress bench-gpu
+.PHONY: all clean fclean re headless headless-run params-example test bench bench-chase bench-stress bench-gpu bench-draw
 
 -include $(DEP_FILES)
 -include $(HEADLESS_OBJS:.o=.d)
 -include $(TEST_OBJS:.o=.d)
+-include $(DRAW_BENCH_OBJS:.o=.d)
