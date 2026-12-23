@@ -120,7 +120,7 @@ clean:
 
 fclean: clean
 	@ echo "$(_RED)[cleaning up .out, objects & library files]$(_NC)"
-	@$(RM) $(NAME) $(HEADLESS_BASE) $(HEADLESS_BASE)-* $(TEST_BASE) $(TEST_BASE)-* $(BENCH_NAME) $(CHASE_BENCH_NAME) $(STRESS_BENCH_NAME)
+	@$(RM) $(NAME) $(HEADLESS_BASE) $(HEADLESS_BASE)-* $(TEST_BASE) $(TEST_BASE)-* $(BENCH_NAME) $(CHASE_BENCH_NAME) $(STRESS_BENCH_NAME) $(GPU_BENCH_NAME)
 
 re: fclean all
 
@@ -247,10 +247,25 @@ $(STRESS_BENCH_NAME): $(STRESS_BENCH_SRCS) $(wildcard includes/classes/ECS/*.hpp
 bench-stress: $(STRESS_BENCH_NAME)
 	@./$(STRESS_BENCH_NAME) $(N)
 
+# The same war in compute shaders, without a window (EGL). See docs/gpu.md
+#	make bench-gpu ARGS="--gpu AMD 65536"
+#	make bench-gpu ARGS=check					compare it with the ECS of the CPU
+GPU_BENCH_NAME		:= run_bench_gpu
+GPU_BENCH_SRCS		:= $(wildcard bench/gpu/*.cpp) $(filter-out %/Terrain.cpp,$(shell find $(SRCS_DIR)/classes/ECS -name '*.cpp'))
+ARGS =
+
+$(GPU_BENCH_NAME): $(GPU_BENCH_SRCS) $(wildcard bench/gpu/*.hpp) $(wildcard includes/classes/ECS/*.hpp)
+	@$(CC) -x c -g3 $(OPT) -Iincludes -c $(SRCS_DIR)/glad.c -o $(OBJS_DIR)/glad_gpu_bench.o
+	@$(CC) -std=c++17 -g3 $(OPT) -Iincludes -DHEADLESS -DECS_MAX_ENTITIES=1048576 $(GPU_BENCH_SRCS) \
+		$(OBJS_DIR)/glad_gpu_bench.o -lEGL -ldl -lpthread -o $(GPU_BENCH_NAME)
+
+bench-gpu: $(GPU_BENCH_NAME)
+	@./$(GPU_BENCH_NAME) $(ARGS)
+
 # no command is printed
 .SILENT:
 
-.PHONY: all clean fclean re headless headless-run params-example test bench bench-chase bench-stress
+.PHONY: all clean fclean re headless headless-run params-example test bench bench-chase bench-stress bench-gpu
 
 -include $(DEP_FILES)
 -include $(HEADLESS_OBJS:.o=.d)
