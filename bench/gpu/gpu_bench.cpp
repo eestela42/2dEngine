@@ -5,7 +5,7 @@ What can the GPU do for the crowd ? The scenario of bench/stress_bench.cpp, in c
 	make bench-gpu ARGS=check							compares it with the ECS of the CPU
 	make bench-gpu ARGS="sweep --ticks 600 16384"		the same, then other ways to push. 600 ticks: the crowd is around the player
 	make bench-gpu ARGS="driver --gpu AMD"				the problems of the driver, see Driver.hpp
-Options: --kinds (runners and brutes too), --ticks N, --passes N, --relax X, --average X, --resort, --parallel-bullets, --no-timers, --sync
+Options: --kinds (runners and brutes too), --giants (1%), --ticks N, --passes N, --relax X, --average X, --resort, --parallel-bullets, --no-timers, --sync
 What the numbers say: docs/gpu.md
 */
 #include "Context.hpp"
@@ -159,6 +159,7 @@ static void	tick_war(t_ecs *ecs, const t_war *war, int tick, int dead)
 }
 
 static bool	g_kinds = false;		// --kinds
+static int	g_giants = 0;			// --giants, %
 static bool	g_fire = false;			// --fire
 static int	g_far = 0;				// --far: radius of the big flow field
 
@@ -204,6 +205,7 @@ static t_ecs	*make_ecs(t_land *land, int count, float radius)
 	if (g_spit)
 		ecs->settings.spitters = 100, ecs->settings.spit_range = 60;
 	ecs->settings.burn_damage = 0.1f;			// they burn for a long time: more fires at once
+	ecs->settings.walker_giants = g_giants;
 	if (g_kinds)
 		ecs->settings.walker_runners = 25, ecs->settings.walker_brutes = 5;
 	const int close = g_spit ? count / 5 : 0;
@@ -279,12 +281,13 @@ static t_quality	measure(const std::vector<t_place> &places, t_land *land, glm::
 		}
 		distances.push_back(glm::length(player - pos));
 		quality.distance += distances.back();
-		if (tiles_under_box(tiles.get(), pos, places[i].radius))
+		if (tiles_under_box(tiles.get(), pos, wall_radius(places[i].radius)))
 			quality.in_block++;
-		if (cell.x < 1 || cell.y < 1 || cell.x > side - 2 || cell.y > side - 2)
+		const int reach = g_giants > 0 ? 2 : 1;
+		if (cell.x < reach || cell.y < reach || cell.x >= side - reach || cell.y >= side - reach)
 			continue;
-		for (int x = cell.x - 1; x <= cell.x + 1; x++)
-		for (int y = cell.y - 1; y <= cell.y + 1; y++)
+		for (int x = cell.x - reach; x <= cell.x + reach; x++)
+		for (int y = cell.y - reach; y <= cell.y + reach; y++)
 			for (int other : cells[x * side + y])
 			{
 				const double inside = places[i].radius + places[other].radius - glm::length(places[other].pos - pos);
@@ -748,6 +751,8 @@ static t_options	read_options(int argc, char **argv)
 			options.crowd.bullets_in_order = false;
 		else if (name == "--no-timers")
 			options.crowd.timers = false;
+		else if (name == "--giants")
+			g_giants = 1;
 		else if (name == "--kinds")
 			g_kinds = true;
 		else if (name == "--spit")

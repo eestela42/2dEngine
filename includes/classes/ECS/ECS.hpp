@@ -166,15 +166,18 @@ enum e_chase
 
 /*
 The kinds of enemies. Their size on the screen and the rhythm of their legs come from the radius, their weight too.
-radius: 0.45 at most. The grid only looks one block around: two of them must not touch from further (Crowd.cpp).
+radius: 0.45 at most, but for the giants. The grid looks one block around, and two as soon as there was a giant: two bodies
+must not touch from further (Crowd.cpp).
 */
 #define PLAYER_RADIUS	0.3f		// for the entities. Against the blocks it is player.collision_radius, smaller
 #define WALKER_RADIUS	0.35f		// the model has this size at a scale of 1
+#define WALL_RADIUS		0.45f		// the most against the blocks: a giant goes where the others go, its sides enter the walls
 
 enum e_walker_kind
 {
 	KIND_RUNNER,
 	KIND_BRUTE,
+	KIND_GIANT,
 	KIND_WALKER,		// the last one: all the others
 	KIND_COUNT
 };
@@ -188,12 +191,18 @@ typedef struct s_walker_kind
 
 extern const t_walker_kind	g_walker_kinds[KIND_COUNT];
 
+inline float	wall_radius(float radius)
+{
+	return glm::min(radius, WALL_RADIUS);
+}
+
 /*** What can be changed, before the ECS starts (see Params.hpp) ***/
 
 typedef struct s_ecs_settings
 {
 	int			walker_runners = 0;					// %, small and fast
 	int			walker_brutes = 0;					// %, big, slow and hard to kill
+	int			walker_giants = 0;					// %, wider than a block. They make the pushes of everybody slower
 	float		walker_health = 1;					// less than the damage of any gun: one hit kills
 	glm::vec2	walker_speed = glm::vec2(2.5f, 4);	// slowest, fastest. Blocks per second
 	float		walker_damage = 0;					// of a blow to the player, 0: they do not attack

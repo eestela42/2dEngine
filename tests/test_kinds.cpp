@@ -49,7 +49,7 @@ TEST(kinds_have_their_share)
 TEST(kinds_never_touch_further_than_the_grid_looks)
 {
 	for (const t_walker_kind &kind : g_walker_kinds)
-		CHECK(kind.radius > 0 && kind.radius <= 0.45f);
+		CHECK(kind.radius > 0 && kind.radius <= (&kind == &g_walker_kinds[KIND_GIANT] ? 0.95f : 0.45f));
 }
 
 /* Shots until it dies, each one with the health of a walker */

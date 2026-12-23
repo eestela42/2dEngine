@@ -24,7 +24,7 @@ vec2	away_from_player(inout vec2 pos, Body me)
 	if (dist >= room)
 		return vec2(0);
 	const vec2 dir = dist < 0.0001 ? vec2(cos(body_id(me) * 2.4), sin(body_id(me) * 2.4)) : diff / dist;
-	move_box(pos, dir * (room - dist), me.radius);
+	move_box(pos, dir * (room - dist), wall_radius(me.radius));
 	return dir;
 }
 
@@ -46,11 +46,11 @@ void main()
 	const bool	can_burn = (who & BURNS) == 0u && random(body_id(me), 9u, 0.0, 1.0) < burn_chance;
 #endif
 
-	for (int x = max(cell.x - 1, 0); x <= min(cell.x + 1, cells_side - 1); x++)
+	for (int x = max(cell.x - reach, 0); x <= min(cell.x + reach, cells_side - 1); x++)
 	{
-		/* 3 cells on the same line are one after the other in memory */
-		const uint first = cells[x * cells_side + max(cell.y - 1, 0)];
-		const uint last = cells[x * cells_side + min(cell.y + 1, cells_side - 1) + 1];
+		/* the cells of a line are one after the other in memory */
+		const uint first = cells[x * cells_side + max(cell.y - reach, 0)];
+		const uint last = cells[x * cells_side + min(cell.y + reach, cells_side - 1) + 1];
 		for (uint j = first; j < last; j++)
 		{
 			const Body	other = bodies[j];
@@ -82,7 +82,7 @@ void main()
 	vec2 pos = me.pos;
 	if (touched > 0)
 	{
-		move_box(pos, vec2(push) / UNIT * relax * mix(1.0, 1.0 / float(touched), average), me.radius);
+		move_box(pos, vec2(push) / UNIT * relax * mix(1.0, 1.0 / float(touched), average), wall_radius(me.radius));
 		v += stop_low + stop_high;
 	}
 	const vec2 dir = away_from_player(pos, me);

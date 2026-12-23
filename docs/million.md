@@ -115,6 +115,15 @@ A million walkers, `make bench-gpu ARGS="1000000"`, RTX 4070 SUPER. 100 ticks pe
 | **far flow field** (`walkers.flow_far`, 512 blocks) | 2.5 ms, 394 ticks/s | a big job on another thread, 4 MB sent to the GPU |
 | **fire** (`walkers.burn_time`, `burn_damage`, `burn_spread`) | 2.7 to 3.3 ms, 302 to 369 ticks/s, 622,000 burning (2.9 to 3.1 ms without fire, the same minute: the machine was busy) | a state that goes from one neighbour to another, `ARGS="--fire 1000000"` |
 | **spitters** (`walkers.spitters`, `spit_damage`, `spit_range`, `spit_every`) | 2.4 to 3.3 ms, 307 to 416 ticks/s (busy machine), 28,000 to 61,000 spits in the air. Its own pass: 0.05 ms | the walkers create entities on the GPU, `ARGS="--spit 1000000"` |
+| **giants** (`walkers.giants`, in %) | 3.3 ms, 302 ticks/s with 1% (376 without, the same minute) | bodies wider than a cell of the grid, `ARGS="--kinds --giants 1000000"` |
+
+The giants: 0.9 block of radius, 40 times the health of a walker, 6.6 times its weight and its blows.
+- The grid only looked one block around. As soon as there was a giant, everybody looks 2 blocks around (`reach`): 25 cells and not 9.
+  The pushes go from 1.1 to 1.7 ms for a million, and nothing changes without giants. Another grid only for them would
+  save a part of this, for a second sort and a second search.
+- Against the blocks they are not wider than a brute (`WALL_RADIUS`): the flow field goes through holes of one block, and a real
+  giant would stay in front of them for ever. So its sides enter the walls that it walks along.
+- `check` with 1% of giants: every walker at the same place on the CPU and on the GPU.
 
 The spitters: a part of the walkers spit where the player is. A block stops it, and the player can walk away.
 - Who spits in this tick only depends on the slot and on the tick: no state in the walker, nothing to remember.

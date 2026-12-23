@@ -61,7 +61,7 @@ At after itself, only the ids bigger than after_id: so each one comes once.
 */
 int		first_target(uint b, vec2 from, vec2 dir, float after, int after_id, inout float dist)
 {
-	const float	around = 0.5 + BULLET_RADIUS + DRIFT;
+	const float	around = 0.5 * float(reach) + BULLET_RADIUS + DRIFT;
 	const vec2	end = from + dir * dist;
 	const ivec2	low = clamp(ivec2(floor(min(from, end) - around)) - land_corner, ivec2(0), ivec2(cells_side - 1));
 	const ivec2	high = clamp(ivec2(floor(max(from, end) + around)) - land_corner, ivec2(0), ivec2(cells_side - 1));

@@ -159,9 +159,9 @@ void main()
 	const uint	others = c.hit & ~HIT_MASK;		// its attack and its fire
 	c.hit &= HIT_MASK;
 
-	if ((tiles_under_box(pos, c.radius) & SOLID) != 0u)
+	if ((tiles_under_box(pos, wall_radius(c.radius)) & SOLID) != 0u)
 	{
-		pos = nearest_hole(pos, c.radius);
+		pos = nearest_hole(pos, wall_radius(c.radius));
 		pose_last[id].pos = pos;				// a jump, not a move
 	}
 
@@ -172,7 +172,7 @@ void main()
 	if (dist > 0.001)			// in C atan2(0, 0) is 0, here it is anything
 		anim[id].y = dir == vec2(0) ? 0.0 : atan(dir.x, dir.y);
 
-	const bvec2 hit = move_box(pos, v * DT, c.radius);
+	const bvec2 hit = move_box(pos, v * DT, wall_radius(c.radius));
 	c.hit = others | uint(hit.x) | uint(hit.y) << 1;
 	position[id] = pos;
 	velocity[id] = mix(v, vec2(0), hit);

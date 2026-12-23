@@ -90,21 +90,27 @@ void	ecs_spawn_walkers(t_ecs *ecs, int count, glm::vec2 pos, float radius)
 const t_walker_kind	g_walker_kinds[KIND_COUNT] = {
 	{0.28f, 1.7f, 0.5f},
 	{0.45f, 0.6f, 5},
+	{0.9f, 0.45f, 40},
 	{WALKER_RADIUS, 1, 1}
 };
 
 float	walker_kind_dice(const t_ecs_settings *settings, int kind)
 {
-	if (kind == KIND_RUNNER)
-		return settings->walker_runners;
-	return kind == KIND_BRUTE ? settings->walker_runners + settings->walker_brutes : 100;
+	const int shares[] = {settings->walker_runners, settings->walker_brutes, settings->walker_giants};
+	int			sum = 0;
+
+	if (kind == KIND_WALKER)
+		return 100;
+	for (int i = 0; i <= kind; i++)
+		sum += shares[i];
+	return sum;
 }
 
 /* No random number is used when there is only one kind */
 static const t_walker_kind	*choose_kind(t_ecs *ecs)
 {
 	const t_ecs_settings	*settings = &ecs->settings;
-	const float				dice = settings->walker_runners + settings->walker_brutes > 0 ? ecs_random(ecs, 0, 100) : 100;
+	const float				dice = walker_kind_dice(settings, KIND_GIANT) > 0 ? ecs_random(ecs, 0, 100) : 100;
 	int						kind = 0;
 
 	while (kind < KIND_WALKER && dice >= walker_kind_dice(settings, kind))
@@ -125,6 +131,8 @@ int	ecs_spawn_walker(t_ecs *ecs, glm::vec2 pos)
 		return -1;
 
 	const t_walker_kind *kind = choose_kind(ecs);
+	if (kind == &g_walker_kinds[KIND_GIANT])
+		ecs->crowd.reach = 2;
 	ecs->rotation[id].yaw = ecs_random(ecs, -(float)M_PI, (float)M_PI);
 	ecs->rotation[id].target = ecs->rotation[id].yaw;
 	ecs->rotation[id].turn_speed = 8;

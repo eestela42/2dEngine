@@ -486,6 +486,8 @@ static void	send_tick(t_gpu_crowd *crowd, const t_ecs *ecs)
 	tick->ecs_tick = ecs->tick;
 	tick->first_spit = tick->capacity + GPU_CROWD_MAX_BULLETS;
 	tick->max_spits = GPU_CROWD_MAX_SPITS;
+	/* a giant stays after the parameter goes back to 0 */
+	tick->reach = std::max({tick->reach, ecs->crowd.reach, ecs->settings.walker_giants > 0 ? 2 : 1});
 	crowd->spits_on |= tick->spitters > 0;
 	tick->walker_speed = ecs->settings.walker_speed;
 	tick->walker_hp = hp_units(ecs->settings.walker_health);

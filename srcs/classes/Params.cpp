@@ -75,6 +75,8 @@ std::vector<Params::Field>	Params::fields()
 			"% of small and fast enemies",										0, 100},
 		{"walkers.brutes",			INT,		&ecs.walker_brutes,
 			"% of big, slow and strong enemies",								0, 100},
+		{"walkers.giants",			INT,		&ecs.walker_giants,
+			"% of enemies as wide as two blocks",								0, 100},
 		{"walkers.health",			FLOAT,		&ecs.walker_health,
 			"of the enemies",													0.001, NO_LIMIT},
 		{"walkers.damage",			FLOAT,		&ecs.walker_damage,

@@ -112,7 +112,7 @@ typedef struct s_gpu_tick
 	float		spit_range;
 	int			first_spit;
 	int			max_spits;
-	int			unused;
+	int			reach;
 	t_gpu_blast	blasts[GPU_CROWD_MAX_BLASTS];
 	t_gpu_batch	batches[GPU_CROWD_MAX_BATCHES];
 }	t_gpu_tick;

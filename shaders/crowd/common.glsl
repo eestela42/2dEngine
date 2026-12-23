@@ -10,8 +10,9 @@ The C++ side of these structs is in GpuCrowd.cpp, in the same order.
 #define MAX_BLASTS	8
 
 #define MAX_BATCHES	16
-#define KIND_COUNT	3
+#define KIND_COUNT	4
 #define WALKER_RADIUS	0.35		// at a scale of 1
+#define WALL_RADIUS		0.45		// the most against the blocks, see ECS.hpp
 
 struct Blast
 {
@@ -78,7 +79,7 @@ layout (std140, binding = 0) uniform Tick
 	float	spit_range;
 	int		first_spit;				// of their poses
 	int		max_spits;
-	int		unused;
+	int		reach;					// blocks around it where a body looks for others: 2 with giants
 
 	Blast	blasts[MAX_BLASTS];
 	Batch	batches[MAX_BATCHES];
@@ -323,6 +324,11 @@ All that a push asks about a neighbour is here: looking for it with its id costs
 #define SQUEEZE_MOST	511u
 #define BURNS			(1u << 30)	// in who: when it was sorted. Who catches fire gives it in the next tick only
 #define CATCHES_FIRE	(1u << 31)
+
+float	wall_radius(float radius)
+{
+	return min(radius, WALL_RADIUS);
+}
 
 struct Body
 {

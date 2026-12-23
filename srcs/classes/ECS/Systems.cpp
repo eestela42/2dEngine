@@ -28,7 +28,7 @@ static void	sys_unstick(t_ecs *ecs)
 
 	ecs->unstick_stamp = ecs->tiles.stamp;
 	ecs_each_parallel(ecs, COMP_POSITION | COMP_COLLIDER | (changed ? 0 : COMP_NEW), [=](int id) {
-		const float		radius = ecs->collider[id].radius;
+		const float		radius = wall_radius(ecs->collider[id].radius);
 		const glm::vec2	pos = ecs->position[id];
 		float			best = INFINITY;
 
@@ -175,7 +175,7 @@ static void	sys_move(t_ecs *ecs)
 		t_collider	*collider = &ecs->collider[id];
 
 		velocity->v *= glm::max(0.0f, 1 - velocity->drag * ECS_DT);
-		tiles_move_box(&ecs->tiles, &ecs->position[id], velocity->v * ECS_DT, collider->radius, &collider->hit);
+		tiles_move_box(&ecs->tiles, &ecs->position[id], velocity->v * ECS_DT, wall_radius(collider->radius), &collider->hit);
 		if (collider->hit.x)
 			velocity->v.x = 0;
 		if (collider->hit.y)

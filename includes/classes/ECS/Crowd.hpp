@@ -20,7 +20,7 @@ The neighbours of a body are next to it in memory: this is what makes it fast, m
 
 struct s_ecs;
 
-#define CROWD_ROWS		16			// rows of blocks in a stripe, 2 at least: a stripe also writes on the row after it
+#define CROWD_ROWS		16			// rows of blocks in a stripe, 4 at least: a stripe also writes on the 2 rows after it
 #define CROWD_MIN_SIDE	64			// 2 stripes at least, and an even number of them
 
 enum e_body
@@ -51,6 +51,7 @@ typedef struct s_crowd
 {
 	int						count;
 	int						side;		// blocks on the side of the grid, power of 2. It wraps around
+	int						reach = 1;	// blocks around it where a body looks for others, 2 once there was a giant
 	int						drift;		// how many blocks away from its slot a body can be, after the pushes
 	std::vector<int>		start;		// start[slot] to start[slot + 1]: who is on this block
 

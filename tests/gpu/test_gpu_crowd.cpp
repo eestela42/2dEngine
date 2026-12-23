@@ -584,3 +584,38 @@ TEST(gpu_big_war)
 	CHECK_GT(scene.ecs->death_count, 1000);
 	CHECK_EQ(count_wrong_places(walkers, &scene.land), 0);
 }
+
+/*** Giants ***/
+
+/* They are found from two blocks away, on the GPU too */
+TEST(gpu_giants_push_and_are_hit)
+{
+	t_scene	scene;
+	t_shot	shot = {};
+
+	scene_make(&scene, glm::vec2(0), 60);
+	scene.ecs->settings.walker_giants = 100;
+	scene.ecs->settings.walker_health = 100;
+	scene.ecs->settings.walker_speed = glm::vec2(0);
+	scene_start(&scene);
+	ecs_send_walkers(scene.ecs, 1, glm::vec2(4.9f, 4.5f), 0);
+	ecs_send_walkers(scene.ecs, 1, glm::vec2(6.1f, 4.5f), 0);
+	for (int tick = 0; tick < 5; tick++)
+		tick_at(scene.ecs, glm::vec2(-20));
+	std::vector<t_walker> walkers = gpu_walkers(scene.crowd);
+	REQUIRE(walkers.size() == 2);
+	CHECK_GT(glm::distance(walkers[0].pos, walkers[1].pos), 1.79f);
+	/* 0.8 block from the center of both */
+	shot.pos = glm::vec2(0.5f, 3.7f);
+	shot.dir = glm::vec2(1, 0);
+	shot.bullets = 1;
+	shot.speed = 200;
+	shot.range = 40;
+	shot.damage = 10;
+	shot.pierce = {100, 100, 100};
+	const float health = walkers[0].hp;
+	ecs_send_shot(scene.ecs, &shot);
+	tick_at(scene.ecs, glm::vec2(-20));
+	for (const t_walker &walker : gpu_walkers(scene.crowd))
+		CHECK_NEAR(walker.hp, health - 10, 0.01);
+}

@@ -180,7 +180,7 @@ static void	push_out(t_ecs *ecs, int i, glm::vec2 push)
 		&& fabsf(push.x) < 1 && fabsf(push.y) < 1)
 		crowd->pos[i] = to;
 	else
-		tiles_move_box(&ecs->tiles, &crowd->pos[i], push, body->radius, &hit);
+		tiles_move_box(&ecs->tiles, &crowd->pos[i], push, wall_radius(body->radius), &hit);
 }
 
 static void	push_pair(t_ecs *ecs, int a, int b, glm::vec2 diff, float dist2, float radius)
@@ -224,6 +224,29 @@ static t_pair	*add_pairs(const t_crowd *crowd, int a, int begin, int end, t_pair
 	return out;
 }
 
+/* The same as below with 2 blocks around, for the giants. Returns how many ranges */
+static int	far_ranges(const t_crowd *crowd, int a, int (*ranges)[2])
+{
+	const int	side = crowd->side, reach = crowd->reach;
+	const int	slot = crowd->body[a].slot;
+	const int	x = slot / side, y = slot & (side - 1);
+	int			count = 0;
+
+	ranges[count][0] = a + 1, ranges[count++][1] = crowd->start[slot + 1];
+	for (int far_x = 0; far_x <= reach; far_x++)
+	for (int far_y = far_x == 0 ? 1 : -reach; far_y <= reach; far_y++)
+	{
+		const uint32_t near = slot_of(side, x + far_x, y + far_y);
+
+		/* next to the last one in memory: the same range */
+		if (ranges[count - 1][1] == crowd->start[near])
+			ranges[count - 1][1] = crowd->start[near + 1];
+		else
+			ranges[count][0] = crowd->start[near], ranges[count++][1] = crowd->start[near + 1];
+	}
+	return count;
+}
+
 /*
 Each pair once: a block looks at itself, the next one on its row, and 3 on the next row.
 In memory it is only two ranges, except on the sides of the grid.
@@ -242,10 +265,12 @@ static void	find_pairs(t_crowd *crowd, int stripe)
 		const int	next_row = (row + side) & (side * side - 1);
 		const bool	middle = y > 0 && y < side - 1;
 		const int	left = (y - 1) & (side - 1), right = (y + 1) & (side - 1);
-		int			ranges[5][2];
+		int			ranges[13][2];
 		int			range_count = 0, most = count;
 
-		if (middle)
+		if (crowd->reach > 1)
+			range_count = far_ranges(crowd, a, ranges);
+		else if (middle)
 		{
 			ranges[range_count][0] = a + 1, ranges[range_count++][1] = start[slot + 2];
 			ranges[range_count][0] = start[next_row + left], ranges[range_count++][1] = start[next_row + right + 1];
@@ -296,9 +321,10 @@ static bool	push_from_player(t_ecs *ecs)
 	const int	player_x = floor_int(ecs->player.x), player_y = floor_int(ecs->player.y);
 	bool		pushed = false;
 
-	/* 2 blocks around: they can have been pushed out of their slot */
-	for (int x = player_x - 2; x <= player_x + 2; x++)
-	for (int y = player_y - 2; y <= player_y + 2; y++)
+	const int	around = 1 + crowd->reach;			// 1: they can have been pushed out of their slot
+
+	for (int x = player_x - around; x <= player_x + around; x++)
+	for (int y = player_y - around; y <= player_y + around; y++)
 	{
 		const uint32_t slot = slot_of(crowd->side, x, y);
 
@@ -320,7 +346,7 @@ static bool	push_from_player(t_ecs *ecs)
 }
 
 /*
-A stripe writes on its rows and on the first row of the next stripe. So all the even stripes
+A stripe writes on its rows and on the first row of the next stripe, two with giants. So all the even stripes
 can work at the same time, then all the odd ones: no lock, and always the same result.
 */
 static bool	push_stripes(t_ecs *ecs, int parity)
@@ -434,7 +460,7 @@ void	crowd_push(t_ecs *ecs)
 int	crowd_first_on_line(const t_crowd *crowd, glm::vec2 from, glm::vec2 dir, float radius, float after,
 		int after_id, float *distance, bool (*wanted)(const void *ctx, int id), const void *ctx)
 {
-	const float		reach = 0.5f + radius + crowd->drift;		// 0.5: the biggest body
+	const float		reach = 0.5f * crowd->reach + radius + crowd->drift;		// 0.5: the biggest body, 1 with giants
 	const glm::vec2	to = from + dir * *distance;
 	const glm::vec2	low = glm::min(from, to), high = glm::max(from, to);
 	int				target = -1;
