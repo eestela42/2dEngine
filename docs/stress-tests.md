@@ -51,7 +51,7 @@ If a better engine is out of a limit because it is better (a faster door), chang
 
 ## Do they fail when they should ?
 
-The engine was broken in 42 ways, one at a time: 41 are caught (half of the neighbours, a push pass less, walls ignored,
+The engine was broken in 41 ways, one at a time: 40 are caught (half of the neighbours, a push pass less, walls ignored,
 second target hit, slot not freed or freed twice, prev of two ticks ago, a random number from the clock...).
 The one that is not caught changes no result: without the check of the cell in `push_neighbours`, far walkers are compared
 for nothing, and the distance says no. It is only slower.
