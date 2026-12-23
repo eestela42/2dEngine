@@ -67,12 +67,7 @@ Game::Game(const Params &params)
 	shaderHandler = new ShaderHandler("shaders");
 	
 
-	/*
-	A VAO stores the informations of triangles to be drawn
-	(vertices (= points), indices to use per triangle, textures positions, etc).
-	in a VAO there is a Vertex Buffer Object (VBO) that stores the vertices and an Element Buffer Object (EBO) that stores the indices.
-	*/
-	vertexArrayObjectHandler = new VertexArrayObjectHandler();
+	chunk_meshes_create(&chunkMeshes, shaderHandler->GetShader("default_texture"));
 
 	/* the ground and the blocks are not images: Surface.cpp makes them */
 	look_create(&lookRenderer);
@@ -157,7 +152,7 @@ Game::~Game() {
 	delete model_mesh;
 	delete skyBox;
 	delete chunkInstanciator;
-	delete vertexArrayObjectHandler;
+	chunk_meshes_free(&chunkMeshes);
 	delete player;
 	delete camera;
 	delete inputHandler;
@@ -294,7 +289,7 @@ void Game::Loop() {
 	sendLight(blocks, playerPosition);
 	look_send_blocks(&lookRenderer, &look, blocks);
 	blocks->Setmat4("matrix", matrix);
-	vao_drawn = vertexArrayObjectHandler->DrawAllElements(frustum);
+	vao_drawn = chunk_meshes_draw(&chunkMeshes, &frustum);
 
 	sendLight(entityRenderer->crowd.shaders[0], playerPosition);
 	sendLight(entityRenderer->crowd.impostor_shaders[0], playerPosition);
@@ -472,7 +467,7 @@ void Game::placeShadows(const glm::vec3 &playerPosition, const glm::mat4 &proj)
 	viewer.position = camera->GetPosition(playerPosition);
 	viewer.direction = glm::normalize(camera->GetDirection());
 	viewer.spread = viewer_spread(proj);
-	const glm::vec2 depths = vertexArrayObjectHandler->SeenDepths(frustum, viewer.position, viewer.direction);
+	const glm::vec2 depths = chunk_meshes_depths(&chunkMeshes, &frustum, viewer.position, viewer.direction);
 	/* the player and the entities can stand out of the box of their chunk */
 	viewer.near = std::max(0.0f, depths.x - 4);
 	viewer.far = depths.y + 4;
@@ -519,7 +514,7 @@ void Game::drawShadows(const glm::vec3 &playerPosition)
 		shadow_map_begin(&shadows, i);
 		shader->Use();
 		shader->Setmat4("matrix", map.matrix * chunkToWorld);
-		vertexArrayObjectHandler->DrawAllElements(map.frustum);
+		chunk_meshes_draw(&chunkMeshes, &map.frustum);
 
 		if (model_mesh)
 		{
@@ -779,7 +774,7 @@ void Game::manageVAO()
 		if (existing != pos_to_vao.end()
 			&& deletion.sequence > existing->second.sequence)
 		{
-			vertexArrayObjectHandler->RemoveVAO(existing->second.VAO);
+			chunk_meshes_remove(&chunkMeshes, existing->second.VAO);
 			pos_to_vao.erase(existing);
 			++deletions;
 		}
@@ -820,23 +815,14 @@ void Game::manageVAO()
 				continue;
 		}
 
-		t_vbo_data dataStruct = {
-			info->vertices.empty() ? nullptr : info->vertices.data(),
-			info->vertices.size()
-		};
-		VertexArrayObject *VAO = new VertexArrayObject(
-			new VertexBufferObject(dataStruct),
-			new ElementBufferObject(info->indices),
-			shaderHandler->GetShader("default_texture"));
-		VAO->bounds = info->bounds;
-		const u_int VAO_id = vertexArrayObjectHandler->AddVAO(VAO);
+		const u_int VAO_id = chunk_meshes_add(&chunkMeshes, info.get());
 
 		existing = pos_to_vao.find(pos);
 		if (existing != pos_to_vao.end())
 		{
 			const u_int oldVAO = existing->second.VAO;
 			existing->second = {VAO_id, info->sequence};
-			vertexArrayObjectHandler->RemoveVAO(oldVAO);
+			chunk_meshes_remove(&chunkMeshes, oldVAO);
 		}
 		else
 		{

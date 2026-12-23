@@ -23,7 +23,8 @@
 #include <classes/World/ChunkInstanciator.hpp>
 
 #include <classes/Game/SkyBox.hpp>
-#include <classes/VAO/VertexArrayObjectHandler.hpp>
+#include <classes/VAO/ChunkMeshes.hpp>
+#include <classes/VAO/VertexArrayObject.hpp>
 
 #include <classes/types.hpp>
 
@@ -61,7 +62,7 @@ private :
 	Player *player;
 	ShaderHandler *shaderHandler;
 	ChunkInstanciator *chunkInstanciator;
-	VertexArrayObjectHandler *vertexArrayObjectHandler;
+	t_chunk_meshes chunkMeshes;
 
 	/*
 	The entities: only use ecs_send_... and readEntities on them.
