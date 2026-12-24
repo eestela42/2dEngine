@@ -11,7 +11,7 @@ void main()
 
 	if (id >= count || health[id].hp == NOBODY)
 		return;
-	const int cell = cell_of(position[id]);
+	const int cell = cell_of(position[id], id);
 	if (cell >= 0)
 		atomicAdd(cells[cell], 1u);
 }

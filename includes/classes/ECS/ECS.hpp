@@ -218,6 +218,7 @@ typedef struct s_ecs_settings
 	t_blast		bomb_blast = {3.5f, 8, 3};			// disc, length and width of the cross
 	float		bomb_damage = 200;					// at its center, less further
 	float		poison_damage = 0;					// of the gas that a bomb leaves, hp per second. 0: no gas
+	int			leapers = 0;						// %, they leap over the others now and then
 	int			wary = 0;							// %, they go around the poison. The other ones do not care
 	float		poison_time = 6;					// seconds, until a third of it is left
 	float		bomb_push = 12;						// blocks per second, at its center
@@ -356,6 +357,30 @@ inline int		camp_of(const t_ecs_settings *settings, uint32_t id)
 	return (int)(id * 73 % 100) < settings->rivals;
 }
 
+/*
+A leap only depends on the number of the walker and on the tick: there is nothing to remember, and the GPU finds the same.
+In the air it is faster and touches nobody. The walls still stop it
+*/
+#define LEAP_PERIOD		60			// ticks
+#define LEAP_TICKS		12			// in the air
+#define LEAP_SPEED		2.0f		// times its own
+
+/* 0: on the ground, else since when it is in the air */
+inline int		leap_tick(const t_ecs_settings *settings, uint32_t tick, uint32_t id)
+{
+	const int phase = (tick + id * 13) % LEAP_PERIOD;
+
+	return phase < LEAP_TICKS && (int)(id * 7 % 100) < settings->leapers ? phase : 0;
+}
+
+/* 0..1, 1 at the top. What it is in blocks: LEAP_HEIGHT in pose.glsl */
+inline float	leap_height(int leap)
+{
+	const float part = (float)leap / LEAP_TICKS;
+
+	return 4 * part * (1 - part);
+}
+
 inline bool		is_wary(const t_ecs_settings *settings, uint32_t id)
 {
 	return (int)(id * 47 % 100) < settings->wary;
@@ -431,7 +456,7 @@ typedef struct s_pose
 	float		swing;
 	float		scale;
 	float		flash;		// 0..1
-	float		raise;		// of the arms of a walker that attacks, 0..1. To 2: it is in the ground, the arms up
+	float		raise;		// of the arms of a walker that attacks, 0..1. To 2: it is in the ground, the arms up. Under 0: in the air, see leap_height
 	int			clothes;	// see clothes_of
 }	t_pose;
 

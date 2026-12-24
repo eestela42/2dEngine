@@ -87,7 +87,7 @@ static t_gpu_pose	pose_of(const t_ecs *ecs, int id)
 	const t_render	*render = &ecs->render[id];
 	const glm::vec2	turns = glm::vec2(ecs->rotation[id].yaw, render->phase) / (float)M_PI;
 
-	return {ecs->position[id], glm::packSnorm2x16(turns), glm::packUnorm4x8(glm::vec4(render->swing, 0, render->scale / 4, 0))};
+	return {ecs->position[id], glm::packSnorm2x16(turns), glm::packUnorm4x8(glm::vec4(render->swing, 0, render->scale / 4, 1.0f / 3))};
 }
 
 /* Never 0, or it would be dead */
@@ -167,7 +167,7 @@ static void	load_shaders(t_gpu_crowd *crowd)
 {
 	const std::string tiles = "#define USE_TILES\n", events = "#define USE_EVENTS\n", giants = "#define USE_GIANTS\n";
 	const std::string bursts = "#define USE_BURSTS\n", blasts = "#define USE_BLASTS\n", bodies = "#define USE_BODIES\n", freed = "#define USE_FREED\n";
-	const std::string hunts = "#define USE_HUNT\n", poison = "#define USE_POISON\n";
+	const std::string hunts = "#define USE_HUNT\n", poison = "#define USE_POISON\n", apart = "#define FLIES_APART\n";
 	const std::string each = "#define EACH " + std::to_string(SUM_EACH) + "u\n";
 	const std::string in_order = crowd->settings.bullets_in_order ? "#define IN_ORDER\n" : "";
 	const struct { GLuint *program; const char *file; std::string defines; } shaders[] = {
@@ -176,6 +176,8 @@ static void	load_shaders(t_gpu_crowd *crowd)
 		{&crowd->walk, "walk.glsl", tiles + hunts + poison},
 		{&crowd->clear, "grid_clear.glsl", ""},
 		{&crowd->count, "grid_count.glsl", ""},
+		{&crowd->count_ground, "grid_count.glsl", apart},
+		{&crowd->scatter_ground, "grid_scatter.glsl", apart},
 		{&crowd->sum_up, "grid_sum.glsl", each + "#define SUM_UP\n"},
 		{&crowd->sum_top, "grid_sum.glsl", each + "#define SUM_TOP\n"},
 		{&crowd->sum_down, "grid_sum.glsl", each + "#define SUM_DOWN\n"},
@@ -288,7 +290,7 @@ static void	make_buffers(t_gpu_crowd *crowd, const t_ecs *ecs)
 
 static void	free_buffers(t_gpu_crowd *crowd)
 {
-	const GLuint programs[] = {crowd->hunt, crowd->poison_hurt, crowd->walk, crowd->clear, crowd->count, crowd->sum_up, crowd->sum_top, crowd->sum_down,
+	const GLuint programs[] = {crowd->hunt, crowd->count_ground, crowd->scatter_ground, crowd->poison_hurt, crowd->walk, crowd->clear, crowd->count, crowd->sum_up, crowd->sum_top, crowd->sum_down,
 		crowd->scatter, crowd->push, crowd->push_first, crowd->giants_clear, crowd->giants_list, crowd->burst_clear, crowd->spit_fly, crowd->spit_start, crowd->leave, crowd->leave_sort, crowd->bullet, crowd->bullet_find, crowd->finish, crowd->free_count, crowd->free_sum, crowd->free_list, crowd->body, crowd->spawn, crowd->empty};
 
 	glFinish();
@@ -404,7 +406,7 @@ t_gpu_crowd	*gpu_crowd_create(t_ecs *ecs, int capacity, int window, const t_gpu_
 	crowd->tick.average = settings.average;
 	crowd->land.resize(chunks * chunks);
 	/* one more cell: where the last one ends. Then each level is full: the shader has no side to check */
-	crowd->tops = side * side / (SUM_EACH * SUM_EACH) + 1;
+	crowd->tops = (side * side + 1) / (SUM_EACH * SUM_EACH) + 1;		// two more cells: who is in the air, and the end
 	crowd->cells = crowd->tops * SUM_EACH * SUM_EACH;
 	make_buffers(crowd, ecs);
 	load_shaders(crowd);
@@ -629,6 +631,7 @@ static void	send_tick(t_gpu_crowd *crowd, const t_ecs *ecs)
 	tick->hunt_range = ecs->settings.rivals > 0 ? ecs->settings.hunt_range : 0;
 	/* poison_power and poison_corner are still the ones of the last tick */
 	tick->wary = tick->poison_power > 0 && !crowd->clearing ? ecs->settings.wary : 0;
+	tick->leapers = ecs->settings.leapers;
 	tick->poison_felt_corner = tick->poison_corner;
 	tick->poison_power = ecs->poison.on ? poison_power(&ecs->settings) : 0;
 	tick->poison_corner = ecs->poison.corner;
@@ -782,14 +785,15 @@ static void	sum_cells(t_gpu_crowd *crowd)
 	glBindBufferBase(GL_SHADER_STORAGE_BUFFER, SUM_UPPER, crowd->buffers[BUF_BODIES]);
 }
 
-static void	sort_in_cells(t_gpu_crowd *crowd, int slot = -1)
+/* apart: who leaps is after all the others, where no push looks */
+static void	sort_in_cells(t_gpu_crowd *crowd, bool apart, int slot = -1)
 {
 	run(crowd->clear, crowd->cells, 256);
-	run(crowd->count, crowd->tick.count, 128);
+	run(apart ? crowd->count_ground : crowd->count, crowd->tick.count, 128);
 	start_pass(crowd, slot, PASS_SUM_CELLS);
 	sum_cells(crowd);
 	start_pass(crowd, slot, PASS_SCATTER);
-	run(crowd->scatter, crowd->tick.count, 128);
+	run(apart ? crowd->scatter_ground : crowd->scatter, crowd->tick.count, 128);
 	swap_buffers(crowd, BUF_BODIES, BUF_BODIES_OUT);
 }
 
@@ -833,7 +837,7 @@ static void	push_all(t_gpu_crowd *crowd)
 		if (i > 0 && crowd->settings.grid_each_pass)
 		{
 			run(crowd->leave_sort, count, 128);
-			sort_in_cells(crowd);
+			sort_in_cells(crowd, true);
 			list_giants(crowd);
 		}
 		run(i == 0 && (crowd->tick.burn_ticks > 0 || crowd->tick.rivals + crowd->tick.healers > 0) ? crowd->push_first : crowd->push, count, 128);
@@ -848,7 +852,7 @@ is 5 times slower, and one that does not look misses them. So they are sorted ag
 */
 static void	run_bullets(t_gpu_crowd *crowd)
 {
-	sort_in_cells(crowd);
+	sort_in_cells(crowd, false);
 	if (crowd->settings.bullets_in_order)
 	{
 		run(crowd->bullet_find, crowd->tick.bullet_slots, 16);
@@ -908,7 +912,7 @@ static void	tick(void *ctx, t_ecs *ecs)
 	run(crowd->walk, count, 128);
 	glBindBufferBase(GL_SHADER_STORAGE_BUFFER, BUF_BODIES, crowd->buffers[BUF_BODIES]);
 	start_pass(crowd, timers, PASS_COUNT_CELLS);
-	sort_in_cells(crowd, timers);
+	sort_in_cells(crowd, true, timers);
 	start_pass(crowd, timers, PASS_PUSH);
 	push_all(crowd);
 	start_pass(crowd, timers, PASS_LEAVE);

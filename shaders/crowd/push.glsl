@@ -145,8 +145,12 @@ void main()
 {
 	const uint i = gl_GlobalInvocationID.x;
 
-	if (i >= cells[cells_side * cells_side])	// after the last one: everybody who is alive
+	if (i >= cells[cells_side * cells_side])	// after the last one on the ground
+	{
+		if (i < cells[cells_side * cells_side + 1])
+			bodies_out[i] = bodies[i];			// in the air: nobody touches it
 		return;
+	}
 	const Body	me = bodies[i];
 	const float	my_room = body_room(me);
 	const ivec2	cell = ivec2(floor(me.pos)) - land_corner;

@@ -608,7 +608,7 @@ static std::vector<t_body>	gpu_bodies(const t_gpu_crowd *crowd, int buffer = BUF
 		const glm::vec4 looks = glm::unpackUnorm4x8(poses[i].looks);
 
 		if (looks.z > 0)
-			bodies.push_back({poses[i].pos, looks.y * 4 - 1, looks.w * 2 - 1, looks.z * 4});
+			bodies.push_back({poses[i].pos, looks.y * 4 - 1, looks.w * 3 - 2, looks.z * 4});
 	}
 	return bodies;
 }
@@ -733,7 +733,7 @@ TEST(gpu_rise_as_the_cpu)
 		const std::vector<int>	raises = gpu_raises(&gpu, 100);
 		const t_snapshot		*snapshot = snapshot_of(cpu.ecs);
 		for (int i = 0; i < 100; i++)
-			wrong += std::abs(raises[i] - snapshot->curr[i].raise * 127.5f) > 1.01f;
+			wrong += std::abs(raises[i] - (snapshot->curr[i].raise + 1) * 85) > 1.01f;
 		wrong += gpu.ecs->blows != blows;				// one tick late
 		blows = cpu.ecs->blows;
 	}
@@ -753,17 +753,17 @@ TEST(gpu_rise_of_the_new_ones)
 	tick_at(scene.ecs, glm::vec2(50));
 	tick_at(scene.ecs, glm::vec2(50));
 	for (int raise : gpu_raises(&scene, 200))
-		CHECK_GT(raise, 225);
+		CHECK_GT(raise, 235);
 	for (int tick = 0; tick < 20; tick++)
 		tick_at(scene.ecs, glm::vec2(50));
 	int climb = 0;
 	for (int raise : gpu_raises(&scene, 200))
-		climb += raise > 128;
+		climb += raise > 170;
 	CHECK(climb > 50 && climb < 200);
 	for (int tick = 0; tick < 21; tick++)
 		tick_at(scene.ecs, glm::vec2(50));
 	for (int raise : gpu_raises(&scene, 200))
-		CHECK_EQ(raise, 0);
+		CHECK_EQ(raise, 85);				// 0: the arms are down
 	for (int tick = 0; tick < 10; tick++)
 		tick_at(scene.ecs, glm::vec2(50));
 	for (const t_walker &walker : gpu_walkers(scene.crowd))
@@ -807,4 +807,64 @@ TEST(gpu_nothing_is_slow_the_first_time)
 	CHECK_LT(first, 150);
 	CHECK_LT(all, 100);
 	CHECK_LT(cleared, 100);
+}
+
+/*** They leap ***/
+
+/* One leap at most, and too far to touch: only the pushes are not the same on both sides */
+TEST(gpu_leap_as_the_cpu)
+{
+	t_scene	cpu, gpu;
+	int		wrong = 0, in_air = 0;
+
+	for (t_scene *scene : {&cpu, &gpu})
+	{
+		scene_make(scene, glm::vec2(0), 60);
+		scene->ecs->settings.walker_speed = glm::vec2(2);
+		scene->ecs->settings.leapers = 40;
+		for (int i = 0; i < 400; i++)
+			ecs_spawn_walker(scene->ecs, (glm::vec2(i / 20, i % 20) - 10.0f) * 2.5f);
+	}
+	scene_start(&gpu);
+	for (int tick = 0; tick < 48; tick++)
+	{
+		tick_at(cpu.ecs, glm::vec2(55));
+		tick_at(gpu.ecs, glm::vec2(55));
+		const std::vector<int>			raises = gpu_raises(&gpu, 400);
+		const std::vector<glm::vec2>	places = gpu_crowd_read<glm::vec2>(gpu.crowd, BUF_POSITION, 400);
+		const t_snapshot				*snapshot = snapshot_of(cpu.ecs);
+		for (int i = 0; i < 400; i++)
+		{
+			wrong += std::abs(raises[i] - (snapshot->curr[i].raise + 1) * 85) > 1.01f;
+			wrong += glm::distance(places[i], cpu.ecs->position[i]) > 0.01f;
+			in_air += raises[i] < 85;
+		}
+	}
+	CHECK_EQ(wrong, 0);
+	CHECK_GT(in_air, 1000);
+}
+
+/* As leap_over_the_others */
+TEST(gpu_leap_over_the_others)
+{
+	t_scene scene;
+
+	scene_make(&scene, glm::vec2(0), 60);
+	scene.ecs->settings.walker_speed = glm::vec2(0);
+	scene.ecs->settings.leapers = 1;
+	for (float x : {0.5f, 0.6f})
+		ecs_spawn_walker(scene.ecs, glm::vec2(x, 0.5f));
+	scene.ecs->tick = LEAP_PERIOD;
+	scene_start(&scene);
+	const auto apart = [&]() {
+		const std::vector<glm::vec2> places = gpu_crowd_read<glm::vec2>(scene.crowd, BUF_POSITION, 2);
+		return glm::distance(places[0], places[1]);
+	};
+	for (int tick = 1; tick < LEAP_TICKS; tick++)
+	{
+		tick_at(scene.ecs, glm::vec2(50));
+		CHECK_NEAR(apart(), 0.1, 0.001);
+	}
+	tick_at(scene.ecs, glm::vec2(50));
+	CHECK_GT(apart(), 0.6);
 }

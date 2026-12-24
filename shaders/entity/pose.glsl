@@ -45,10 +45,10 @@ Placed pose_between(Pose before, Pose now, float blend)
 }
 
 // attacks: 1 for a model that stands on the ground and can raise its arms: this is what its height was.
-// Returns the raise, 0 to 2: see t_pose in ECS.hpp
+// Returns the raise, -1 to 2: see t_pose in ECS.hpp. 0, 1 and 2 are exact in 8 bits
 float split_raise(INOUT_VEC4 place, float attacks)
 {
-	float raise = place.y / POSE_MAX * 2.0f * attacks;
+	float raise = (place.y / POSE_MAX * 3.0f - 1.0f) * attacks;
 
 	place.y *= 1.0f - attacks;
 	return raise;
@@ -72,11 +72,14 @@ float split_lean(INOUT_VEC4 place, INOUT_VEC4 anim, INOUT_FLOAT raise, float lyi
 
 // After split_lean. More than 1: the arms are up, and the rest is how deep it still is in the ground
 const float WALKER_HEIGHT = 2.0f;
+// Less than 0: it leaps. Then the arms go forward
+const float LEAP_HEIGHT = 1.3f;
+const float LEAP_ARMS = 0.6f;
 
 void split_rise(INOUT_VEC4 place, INOUT_FLOAT raise, float scale)
 {
-	place.y -= max(raise - 1.0f, 0.0f) * WALKER_HEIGHT * scale;
-	raise = min(raise, 1.0f);
+	place.y += (max(-raise, 0.0f) * LEAP_HEIGHT - max(raise - 1.0f, 0.0f) * WALKER_HEIGHT) * scale;
+	raise = min(max(raise, -raise * LEAP_ARMS), 1.0f);
 }
 
 // The angle of a walker that was just hit: on its back, less and less. flash: hurt_light in ECS.hpp

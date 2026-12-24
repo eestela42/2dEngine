@@ -1,5 +1,6 @@
 #include <classes/ECS/ECS.hpp>
 
+#include <algorithm>
 #include <cmath>
 
 #define PUSH_PASSES		4
@@ -83,7 +84,8 @@ static void	sort_by_stripe(t_ecs *ecs)
 			crowd->loose_room[i] = collider->radius - collider->squeeze;
 			crowd->loose_body[i] = {id, slot, ecs->velocity[id].v, collider->radius,
 				(ecs_has(ecs, id, COMP_PUSH) ? (uint32_t)BODY_PUSHED : 0u)
-				| (ecs_has(ecs, id, COMP_HEALTH) && ecs->health[id].burn > 0 ? (uint32_t)BODY_BURNS : 0u)};
+				| (ecs_has(ecs, id, COMP_HEALTH) && ecs->health[id].burn > 0 ? (uint32_t)BODY_BURNS : 0u)
+				| (ecs_has(ecs, id, COMP_CHASE) && leap_tick(&ecs->settings, ecs->tick, id) > 0 ? (uint32_t)BODY_FLIES : 0u)};
 		}
 	});
 }
@@ -251,7 +253,7 @@ static int	far_ranges(const t_crowd *crowd, int a, int (*ranges)[2])
 Each pair once: a block looks at itself, the next one on its row, and 3 on the next row.
 In memory it is only two ranges, except on the sides of the grid.
 */
-static void	find_pairs(t_crowd *crowd, int stripe)
+static void	find_pairs(t_crowd *crowd, int stripe, bool leapers)
 {
 	std::vector<t_pair>	&pairs = crowd->pairs[stripe];
 	const int			*start = crowd->start.data();
@@ -290,6 +292,10 @@ static void	find_pairs(t_crowd *crowd, int stripe)
 			out = add_pairs(crowd, a, ranges[i][0], ranges[i][1], out);
 		count = out - pairs.data();
 	}
+	/* who is in the air touches nobody: no push, no fight, no fire */
+	if (leapers)
+		count = std::remove_if(pairs.begin(), pairs.begin() + count, [=](const t_pair &pair) {
+			return (crowd->body[pair.a].flags | crowd->body[pair.b].flags) & BODY_FLIES; }) - pairs.begin();
 	crowd->pair_count[stripe] = count;
 }
 
@@ -401,7 +407,7 @@ void	crowd_find_pairs(t_ecs *ecs)
 	ecs->crowd.pair_count.resize(stripes);
 	workers_for(&ecs->workers, stripes, 1 + STRIPE_BODIES * stripes / (ecs->crowd.count + 1), [=](int begin, int end) {
 		for (int stripe = begin; stripe < end; stripe++)
-			find_pairs(&ecs->crowd, stripe);
+			find_pairs(&ecs->crowd, stripe, ecs->settings.leapers > 0);
 	});
 }
 

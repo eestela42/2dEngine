@@ -16,6 +16,7 @@ uniform float staggering;	// 1: the hits stop this model, see stagger_lean
 uniform vec4 flashColor;	// more than 1: brighter than what the sun lights
 
 const float FLASH_FIRE = 0.7f;		// ECS.hpp: a walker with less than this burns, with more it was hit
+const float LEAP_ANGLE = 0.5f;		// forward, at the top
 const vec3 FIRE_COLOR = vec3(0.8f, 0.2f, 0.02f);		// weak enough to still see its body
 
 vec4 iPlace;				// world position, yaw
@@ -32,7 +33,7 @@ void load_instance()
 	iRaise = split_raise(placed.place, attacks);
 	iLean = split_lean(placed.place, placed.anim, iRaise, lying);
 	float stagger = stagger_lean(placed.anim.w) * staggering;
-	iLean += stagger;
+	iLean += stagger + max(-iRaise, 0.0f) * LEAP_ANGLE;
 	split_rise(placed.place, iRaise, placed.anim.z);
 	iClothes = float((now[iEntity].angles >> 16 & 1u) | (now[iEntity].angles & 1u) << 1) * attacks;
 	iPlace = placed.place;

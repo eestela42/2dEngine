@@ -216,6 +216,18 @@ it would be safe.
 - In the window, the dense million with everything: a frame of 9.36 ms, 9.26 without it, one after the other on the same slow day.
 - They do not see the walls: against one they follow the usual way for a moment, even through the gas.
 
+The leaps (`walkers.leapers`, %; `--leap`: 30%): each 3 seconds they leap for half a second, twice as fast, over the others.
+- A leap only depends on the number of the walker and on the tick (`leap_tick`): nothing to remember, the same on both sides.
+- In the air it touches nobody: no push, no fight, no fire, no healer. When it lands on others, the pushes take them apart. The bullets,
+  the bombs, the poison and the walls do not change.
+- On the GPU, asking each neighbour if it flies made the pushes 0.1 ms slower, even when nobody leaps. So the ones in the air are
+  sorted in a cell of their own, after all the others (`FLIES_APART`): the pushes stop before it and never see them.
+  Now it costs nothing without leaps, and the pushes are faster with them: 344 ticks/s, 332 without. Everything on: 348, 341 before.
+- On the CPU their pairs are taken off the list after it was made.
+- The pose has no room for one more number. The raise of the arms went from 0 to 2, where more than 1 is in the ground: now it starts at
+  -1, and under 0 is in the air. In 8 bits 0, 1 and 2 are still exact.
+- One that dies in the air falls from the ground, not from where it was. They leap in any place, not only close to the player.
+
 The healers (`walkers.healers`, %, and `walkers.heal_power`; `--healers`: 10%), in light clothes: they give life to the ones of their camp that
 they touch, up to the full life of their kind. Never to themselves.
 - The life has a limit, so giving it one healer after another would depend on the order. The healers are counted first (`count_healers`

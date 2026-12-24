@@ -258,7 +258,8 @@ static void	sys_chase(t_ecs *ecs)
 
 		/* blend, so the push of an explosion is not erased at once */
 		glm::vec2 *v = &ecs->velocity[id].v;
-		*v += (dir * ecs->chase[id].speed - *v) * glm::min(1.0f, 6 * ECS_DT);
+		const float	speed = ecs->chase[id].speed * (leap_tick(&ecs->settings, ecs->tick, id) > 0 ? LEAP_SPEED : 1);
+		*v += (dir * speed - *v) * glm::min(1.0f, 6 * ECS_DT);
 		if (dist > 0.001f)
 			ecs->rotation[id].target = atan2f(dir.x, dir.y);
 	});

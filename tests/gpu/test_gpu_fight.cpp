@@ -657,7 +657,7 @@ TEST(gpu_no_blow_without_damage)
 		twins_tick(&twins, glm::vec2(0));
 	CHECK_EQ(twins.gpu.ecs->blows, 0u);
 	for (const t_gpu_pose &pose : gpu_crowd_read<t_gpu_pose>(twins.gpu.crowd, BUF_POSE, 400))
-		CHECK((pose.looks >> 24) == 0);			// the arms
+		CHECK((pose.looks >> 24) == 85);			// the arms
 }
 
 /*** Puddles ***/

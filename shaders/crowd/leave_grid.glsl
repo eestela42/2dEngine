@@ -52,7 +52,7 @@ void main()
 {
 	const uint i = gl_GlobalInvocationID.x;
 
-	if (i >= cells[cells_side * cells_side])
+	if (i >= cells[cells_side * cells_side + 1])
 		return;
 	const Body	me = bodies[i];
 	const uint	id = body_id(me);

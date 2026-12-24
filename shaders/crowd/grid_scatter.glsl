@@ -19,7 +19,7 @@ void main()
 
 	if (id >= count || health[id].hp == NOBODY)
 		return;
-	const int cell = cell_of(position[id]);
+	const int cell = cell_of(position[id], id);
 	if (cell < 0)
 		return;
 	const uint place = atomicAdd(cells[cell], uint(-1)) - 1u;

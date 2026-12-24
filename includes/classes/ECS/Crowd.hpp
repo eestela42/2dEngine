@@ -29,7 +29,8 @@ enum e_body
 {
 	BODY_PUSHED		= 1 << 0,		// COMP_PUSH: the others ignore it without this
 	BODY_NEAR_WALL	= 1 << 1,		// something solid or not loaded around its block
-	BODY_BURNS		= 1 << 2		// when it was sorted: who catches fire gives it in the next tick only
+	BODY_BURNS		= 1 << 2,		// when it was sorted: who catches fire gives it in the next tick only
+	BODY_FLIES		= 1 << 3		// it leaps: it touches nobody
 };
 
 /* What is read or written only when two bodies touch */

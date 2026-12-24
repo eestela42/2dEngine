@@ -106,9 +106,9 @@ layout (std140, binding = 0) uniform Tick
 	ivec2	poison_felt_corner;		// the same in the last tick: the walkers only know that one
 
 	int		wary;					// %, 0 when there was no poison in the last tick
+	int		leapers;				// %
 	int		unused_1;
 	int		unused_2;
-	int		unused_3;
 
 	Blast	blasts[MAX_BLASTS];
 	Batch	batches[MAX_BATCHES];
@@ -136,13 +136,37 @@ float	wrap_angle(float angle)
 	return angle - roundEven(angle / (2.0 * PI)) * 2.0 * PI;
 }
 
+/* As in ECS.hpp */
+#define LEAP_PERIOD	60u
+#define LEAP_TICKS	12u
+#define LEAP_SPEED	2.0
+
+uint	leap_tick(uint id)
+{
+	const uint phase = (uint(ecs_tick) + id * 13u) % LEAP_PERIOD;
+
+	return phase < LEAP_TICKS && int(id * 7u % 100u) < leapers ? phase : 0u;
+}
+
+float	leap_height(uint leap)
+{
+	const float part = float(leap) / float(LEAP_TICKS);
+
+	return 4.0 * part * (1.0 - part);
+}
+
 /* -1: out of the window. Nothing is loaded there, so this walker does not move, and nobody meets it */
-int		cell_of(vec2 pos)
+int		cell_of(vec2 pos, uint id)
 {
 	const ivec2 cell = ivec2(floor(pos)) - land_corner;
 
 	if (cell.x < 0 || cell.y < 0 || cell.x >= cells_side || cell.y >= cells_side)
 		return -1;
+#ifdef FLIES_APART
+	/* the ones in the air have a cell for them, after the others: the pushes stop before it. For the bullets they are where they are */
+	if (leapers > 0 && leap_tick(id) > 0u)
+		return cells_side * cells_side;
+#endif
 	return cell.x * cells_side + cell.y;
 }
 
@@ -388,7 +412,7 @@ float	rise_raise(float left)
 /* raise: see t_pose */
 Pose	make_pose(uint id, vec2 pos, vec4 anim, float flash, float scale, float raise)
 {
-	return Pose(pos, pack_angles(anim, id), packUnorm4x8(vec4(anim.w, flash, scale / 4.0, raise * 0.5)));
+	return Pose(pos, pack_angles(anim, id), packUnorm4x8(vec4(anim.w, flash, scale / 4.0, (raise + 1.0) / 3.0)));
 }
 
 /*
@@ -523,7 +547,7 @@ layout (std430, binding = 9) buffer DeadWalkers { Dead dead[]; };		// not the ce
 /* The same bytes as a walker, but the light is the height, and the arms are how much it leans: 0.5 is standing */
 Pose	body_pose(vec2 pos, uint angles, float swing, float scale, float height, float lean)
 {
-	return Pose(pos, angles, packUnorm4x8(vec4(swing, (height - BODY_LOWEST) / 4.0, scale / 4.0, lean * 0.5 + 0.5)));
+	return Pose(pos, angles, packUnorm4x8(vec4(swing, (height - BODY_LOWEST) / 4.0, scale / 4.0, (lean + 2.0) / 3.0)));
 }
 #endif
 

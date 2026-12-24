@@ -157,8 +157,8 @@ static void	walkers_to_gpu(t_snapshot *ticks, GLuint buffers[TICKS + 1], int *sl
 			if (ticks[t].model[i] == MODEL_WALKER)
 			{
 				if (t == 0)
-					poses[0].push_back(crowd_pose(&ticks[t].prev[i]));
-				poses[t + 1].push_back(crowd_pose(&ticks[t].curr[i]));
+					poses[0].push_back(crowd_pose(&ticks[t].prev[i], ticks[t].model[i] == MODEL_WALKER));
+				poses[t + 1].push_back(crowd_pose(&ticks[t].curr[i], ticks[t].model[i] == MODEL_WALKER));
 				for (std::vector<t_crowd_pose> &list : poses)
 					if (list.size() % 5 == 4)
 						list.push_back({});

@@ -205,7 +205,8 @@ void	walk(inout Chase c, uint id, vec2 pos, inout vec2 v)
 	if (wary > 0 && !blocked && int(id * 47u % 100u) < wary)
 		avoid_poison(id, pos, dir);
 
-	v += (dir * c.speed - v) * min(1.0, 6.0 * DT);
+	const float	speed = c.speed * (leap_tick(id) > 0u ? LEAP_SPEED : 1.0);
+	v += (dir * speed - v) * min(1.0, 6.0 * DT);
 	if (dist > 0.001)			// in C atan2(0, 0) is 0, here it is anything
 		anim[id].y = dir == vec2(0) ? 0.0 : atan(dir.x, dir.y);
 }
@@ -219,7 +220,8 @@ void main()
 	vec2	pos = position[id];
 	vec2	v = velocity[id];
 	Chase	c = chase[id];
-	const uint	others = c.hit & ~HIT_MASK;		// its attack and its fire
+	const bool	flies = leap_tick(id) > 0u;
+	const uint	others = c.hit & ~(flies ? HIT_MASK | FIGHTS : HIT_MASK);		// its attack and its fire. No push says that it does not fight any more
 	c.hit &= HIT_MASK;
 	if (squeeze_end != 0)
 		c.squeeze = 0.0;

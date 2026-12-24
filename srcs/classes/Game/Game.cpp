@@ -1051,6 +1051,7 @@ void Game::manageUI()
 		changed |= ImGui::SliderInt("Afraid of the poison, %", &params.ecs.wary, 0, 100);
 		changed |= ImGui::SliderFloat("Poison, seconds", &params.ecs.poison_time, 0.1f, 60);
 		changed |= ImGui::SliderFloat("Rivals hunt, blocks", &params.ecs.hunt_range, 0, HUNT_MOST);
+		changed |= ImGui::SliderInt("Leapers, %", &params.ecs.leapers, 0, 100);
 		changed |= ImGui::SliderInt("Healers, %", &params.ecs.healers, 0, 100, "%d");
 		changed |= ImGui::SliderInt("Exploders, %", &params.ecs.exploders, 0, 100, "%d");
 		changed |= ImGui::SliderFloat("Fire, seconds", &params.ecs.burn_time, 0, 20);

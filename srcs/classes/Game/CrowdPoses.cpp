@@ -41,7 +41,7 @@ static inline uint32_t	pack_part(float value)
 	return (uint32_t)(std::min(std::max(value, 0.0f), 1.0f) * 255 + 0.5f);
 }
 
-t_crowd_pose	crowd_pose(const t_pose *pose)
+t_crowd_pose	crowd_pose(const t_pose *pose, bool is_walker)
 {
 	t_crowd_pose small;
 
@@ -50,7 +50,7 @@ t_crowd_pose	crowd_pose(const t_pose *pose)
 		| (uint32_t)(pose->clothes & 1) << 16 | (uint32_t)(pose->clothes >> 1 & 1);
 	small.looks = pack_part(pose->swing) | pack_part(pose->flash) << 8
 		| pack_part(pose->scale / CROWD_POSE_MAX) << 16
-		| pack_part(pose->height / CROWD_POSE_MAX + pose->raise * 0.5f) << 24;		// one of them is always 0
+		| pack_part(is_walker ? (pose->raise + 1) / 3 : pose->height / CROWD_POSE_MAX) << 24;
 	return small;
 }
 
@@ -87,8 +87,8 @@ void	crowd_poses(t_workers *workers, const t_snapshot *snapshot,
 		{
 			const int place = next.of[snapshot->model[i]]++;
 
-			before[place] = crowd_pose(&snapshot->prev[i]);
-			now[place] = crowd_pose(&snapshot->curr[i]);
+			before[place] = crowd_pose(&snapshot->prev[i], snapshot->model[i] == MODEL_WALKER);
+			now[place] = crowd_pose(&snapshot->curr[i], snapshot->model[i] == MODEL_WALKER);
 		}
 	});
 }

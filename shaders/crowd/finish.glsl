@@ -30,12 +30,12 @@ float	attack_player(uint id)
 		return 0.0;
 	}
 	if ((attacks == 0 && rivals == 0) || (attack == 0 && !near && !fights))
-		return 0.0;
+		return -leap_height(leap_tick(id));
 	attack = (attack + 1) % ATTACK_END;
 	chase[id].hit = (state & ~ATTACK_MASK) | uint(attack) << ATTACK_BITS;
 	if (attack == ATTACK_BLOW && near)
 		atomicAdd(blows, uint(BLOW_UNIT * radius * radius / (WALKER_RADIUS * WALKER_RADIUS) + 0.5));
-	return attack_raise(attack);
+	return attack == 0 ? -leap_height(leap_tick(id)) : attack_raise(attack);
 }
 
 /* sys_fire. true when it burns */

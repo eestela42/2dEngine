@@ -133,8 +133,8 @@ TEST(draw_crowd_poses_are_sorted_by_model)
 		for (int i = 0; i < snapshot->count; i++)
 			if (snapshot->model[i] == m)
 			{
-				expected[0].push_back(crowd_pose(&snapshot->prev[i]));
-				expected[1].push_back(crowd_pose(&snapshot->curr[i]));
+				expected[0].push_back(crowd_pose(&snapshot->prev[i], snapshot->model[i] == MODEL_WALKER));
+				expected[1].push_back(crowd_pose(&snapshot->curr[i], snapshot->model[i] == MODEL_WALKER));
 			}
 	for (int threads : {1, 4})
 	{
@@ -399,21 +399,21 @@ TEST(draw_crowd_stagger)
 	CHECK_EQ(glsl::stagger_lean(FLASH_FIRE), 0.0f);
 }
 
-/* From the arms of an attack to a walker that is in the ground: one number says all of it */
+/* From a leap to the arms of an attack, to a walker that is in the ground: one number says all of it */
 TEST(draw_crowd_rise)
 {
-	for (float wanted : {0.0f, 0.5f, 1.0f, 1.25f, 2.0f})
+	for (float wanted : {-1.0f, -0.5f, 0.0f, 0.5f, 1.0f, 1.25f, 2.0f})
 	{
 		t_pose				pose = t_pose();
 		pose.scale = 1.5f;
 		pose.raise = wanted;
-		const t_crowd_pose	small = crowd_pose(&pose);
+		const t_crowd_pose	small = crowd_pose(&pose, true);
 		glsl::Placed		placed = placed_at(&small, &small, 1);
 		float				raise = glsl::split_raise(placed.place, 1);
 
 		glsl::split_lean(placed.place, placed.anim, raise, 0);
 		glsl::split_rise(placed.place, raise, placed.anim.z);
-		CHECK_NEAR(raise, std::min(wanted, 1.0f), 0.005);
-		CHECK_NEAR(placed.place.y, -std::max(wanted - 1, 0.0f) * 2 * 1.5f, 0.02);
+		CHECK_NEAR(raise, wanted < 0 ? -wanted * glsl::LEAP_ARMS : std::min(wanted, 1.0f), 0.007);
+		CHECK_NEAR(placed.place.y, (std::max(-wanted, 0.0f) * glsl::LEAP_HEIGHT - std::max(wanted - 1, 0.0f) * 2) * 1.5f, 0.02);
 	}
 }
