@@ -1,21 +1,16 @@
 #include <classes/Game/Simulation.hpp>
-#include <classes/World/Chunk2D.hpp>
+#include <classes/Game/Spawn.hpp>
 
 #include <chrono>
 #include <cmath>
 
 Simulation::Simulation(const Params &params)
-	: _params(params), _camera(NULL), _player(NULL, _camera)
+	: _params(params), _camera(NULL, params.camera), _player(NULL, _camera, params.player, params.guns)
 {
-	Chunk2D::stonePercent = params.world_stone_percent;
-	_player.ApplyParams(params);
-
-	_chunks = new ChunkInstanciator(params.world_render_distance,
+	_chunks = new ChunkInstanciator(params.world,
 		_player.GetPosition(), _player.GetPositionMutex(),
 		_meshesAdded, _meshesAddedMutex, _meshesRemoved, _meshesRemovedMutex,
-		_stop, _stopMutex, _breakBlock, _displayDistance);
-	if (params.world_seed != 0)
-		_chunks->changeSeed(params.world_seed);
+		_stop, _stopMutex);
 	_player.SetupChunks(_chunks->getTabChunks(), _chunks->getTabChunks_mutex());
 
 	_chunkMap.tab = &_chunks->getTabChunks();
@@ -23,7 +18,7 @@ Simulation::Simulation(const Params &params)
 	_ecs = ecs_create(terrain_from_chunks(&_chunkMap));
 	_player.SetupECS(_ecs);
 	ecs_set_player(_ecs, playerPosition());
-	spawnEntities(_ecs, params, _chunks->getCurrentSeed());
+	spawn_entities(_ecs, params, _chunks->getCurrentSeed());
 
 	_lastPlayerChunk = playerChunk();
 	_chunkThread = std::thread(&ChunkInstanciator::update, _chunks);
@@ -45,22 +40,11 @@ Simulation::~Simulation()
 	dropMeshes();
 }
 
-void	Simulation::spawnEntities(t_ecs *ecs, const Params &params, long seed)
-{
-	/* the random of the ECS (xorshift) must not be 0 */
-	ecs->random = (uint32_t)seed * 2654435761u + 1;
-	if (ecs->random == 0)
-		ecs->random = 2463534242u;
-	ecs_spawn_walkers(ecs, params.entities_count, params.player_start, params.entities_radius);
-	for (const glm::vec2 &at : params.entities_at)
-		ecs_spawn_walker(ecs, at);
-}
-
 /* ---------------------------------------------------------------- acting */
 
 void	Simulation::frame(const Input &input)
 {
-	unsigned char	state[KEY_LAST + 1] = {0};
+	unsigned char	state[KEY_COUNT] = {0};
 	InputFrame		frameInput = {state, 0, 0, 0, input.scroll, 1.0f / std::max(1, _params.run_fps)};
 
 	for (int key : input.hold)
@@ -83,6 +67,8 @@ void	Simulation::frame(const Input &input)
 	const int framesPerTick = std::max(1, _params.run_fps / ECS_TICK_RATE);
 	if (!_ecsThread.joinable() && _frame % framesPerTick == 0)
 		ecs_tick(_ecs);
+	float blend;
+	_player.FollowECS(ecs_read_snapshot(_ecs, &blend), _params.ecs, frameInput.dt);
 	if (!_collectMeshes)
 		dropMeshes();
 }
@@ -108,7 +94,7 @@ void	Simulation::explode()
 {
 	Input input;
 
-	input.press.push_back(KEY_DELETE_MORE_BLOCK);
+	input.press.push_back(KEY_EXPLOSION);
 	frame(input);
 }
 

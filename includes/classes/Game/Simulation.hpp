@@ -105,13 +105,6 @@ public:
 	Player				&player();
 	t_ecs				&ecs();
 
-	/*
-	The walkers of the parameters: entities.count at random around player.start,
-	then one per entity line. Same seed, same places.
-	Only before the ECS thread starts.
-	*/
-	static void	spawnEntities(t_ecs *ecs, const Params &params, long seed);
-
 private:
 	bool		chunksReady();
 	glm::ivec2	playerChunk();
@@ -125,8 +118,6 @@ private:
 	std::mutex							_meshesRemovedMutex;
 	bool								_stop = false;
 	std::mutex							_stopMutex;
-	bool								_breakBlock = false;
-	int									_displayDistance = 0;
 
 	Camera								_camera;
 	Player								_player;

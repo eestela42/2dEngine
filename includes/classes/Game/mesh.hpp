@@ -21,7 +21,7 @@
 #include <glm/gtc/type_ptr.hpp>
 #include <glm/gtc/quaternion.hpp>
 #include <glm/gtx/quaternion.hpp>
-#include <classes/vertexData.hpp>
+#include <classes/types.hpp>
 
 
 
@@ -55,7 +55,7 @@ public:
 	std::vector<std::vector<t_triangle>> base_triangles;
 	std::vector<std::vector<unsigned int>> vertByFace;
 
-	t_vertexData dataStruct = {nullptr, 0};
+	t_vbo_data dataStruct = {nullptr, 0};
 	std::vector<u_int> shapeAssemblyData;
 	std::vector<float> texturedVertexData;
 	std::string texturePath;
@@ -65,17 +65,15 @@ public:
 	bool hasTexture = false;
 
 	~mesh();
-	mesh();
-	mesh(const mesh &copy);
+	/* dataStruct points inside of it */
+	mesh(const mesh &copy) = delete;
+	mesh &operator=(const mesh &copy) = delete;
 	mesh(std::string file_name);
 
 	void	parseFromFile(std::string file_name);
 	void	buildVertexData();
 
 
-	std::vector<t_triangle> facesToTriangles();
-	void	facesToTrianglesDupVertexes();
-	void	addInfoToVertexesDup();
 
 
 
@@ -84,13 +82,11 @@ public:
 	t_triangle 				getSemioptiVerticesTriangle(t_triangle &triangle, std::size_t pos,  std::vector<glm::vec3> *new_vertexes,
 												std::vector<t_triangle> *base_face_triangles, std::vector<t_triangle> *new_face_triangles);
 	std::vector<t_triangle> createTriangleFromFace(std::vector<unsigned int> face);
-	void 					addInfoToVertexesEco();
 
 
 	void 	center_around_orgin();
 	void	min_max_bounds(glm::vec3& min_bound, glm::vec3& max_bound);
 
-	mesh&	operator=(const mesh &copy);
 };
 
 

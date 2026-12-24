@@ -3,23 +3,18 @@
 in vec2 TexCoord;
 in vec3 position;
 in vec3 normal;
-flat in vec4 effect;
+flat in vec3 flash;
+flat in float clothes;
 
 out vec4 FragColor;
 
 uniform sampler2D entityTexture;
 
-#include "dissolve.glsl"
-#include "../sun.glsl"
+#include "shade.glsl"
+#include "clothes.glsl"
 
+// No discard: it would slow everything down, and only the dead dissolve (shaders/ragdoll)
 void main()
 {
-	if (is_gone(entityTexture, TexCoord, effect.a))
-		discard;
-
-	vec3 color = texture(entityTexture, TexCoord).rgb;
-	float light = sunlight(position, normalize(normal));
-	float flash = max(effect.r, max(effect.g, effect.b));
-	vec3 flashColor = flash > 0.0 ? effect.rgb / flash : vec3(0.0);
-	FragColor = vec4(mix(color * light, flashColor, flash * 0.6), 1.0);
+	FragColor = vec4(shade(dress(texture(entityTexture, TexCoord).rgb, clothes), position, normal, flash), 1.0);
 }

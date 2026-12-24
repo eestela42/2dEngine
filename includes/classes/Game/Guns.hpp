@@ -3,6 +3,7 @@
 
 #include <glm/glm.hpp>
 #include <classes/ECS/ECS.hpp>
+#include <classes/Game/GunList.hpp>
 
 /*
 The guns of the player: which one is in the hands, what is left in each magazine, when it can shoot.
@@ -11,38 +12,12 @@ The guns of the player: which one is in the hands, what is left in each magazine
 	if (guns_update(&guns, &trigger, dt))				each frame, true when a shot goes out
 		shot = guns_shot(&guns, position, direction);	what the ECS needs to make the bullets
 
-To add a gun: one name in e_gun, one line in g_guns (Guns.cpp), and its boxes in EntityRenderer.cpp.
+What each gun is, and how to add one: GunList.hpp.
 Only the main thread uses it. No OpenGL here.
 */
-enum e_gun
-{
-	GUN_PISTOL,
-	GUN_RIFLE,
-	GUN_SHOTGUN,
-	GUN_SNIPER,
-	GUN_COUNT
-};
-
-typedef struct s_gun_info
-{
-	const char	*name;
-	int			magazine;
-	float		reload;			// seconds
-	float		delay;			// seconds between two shots
-	bool		automatic;		// shoots as long as the trigger is held
-	bool		two_hands;
-	float		length;			// blocks, from the player to the end of the gun
-	int			bullets;		// per shot
-	float		spread;			// radians, on each side
-	float		damage;			// of each bullet. A walker has 100 hp
-	float		speed;			// blocks per second
-	float		range;			// blocks
-}	t_gun_info;
-
-extern const t_gun_info	g_guns[GUN_COUNT];
-
 typedef struct s_guns
 {
+	t_gun_info	info[GUN_COUNT];	// what they can do in this game
 	int		current;
 	int		ammo[GUN_COUNT];
 	float	wait;				// seconds before the next shot
@@ -57,15 +32,15 @@ typedef struct s_trigger
 	bool	reload;
 }	t_trigger;
 
-#define GUN_HEIGHT	0.85f		// of the bullets, in blocks: lower than the walls that stop them
+#define GUN_HEIGHT	BULLET_HEIGHT	// what the mouse aims at
 
-void	guns_init(t_guns *guns);
+/* Full magazines. info: GUN_COUNT of them, for example the ones of the parameters. Without: the ones of g_guns */
+void	guns_init(t_guns *guns, const t_gun_info *info = nullptr);
 /* steps: guns to go forward, or back when it is negative. It goes around */
 void	guns_scroll(t_guns *guns, int steps);
 /* The time goes on. True when a shot goes out: at most one per frame */
 bool	guns_update(t_guns *guns, const t_trigger *trigger, float dt);
-/* The end of the gun when it aims, from the player. y: the one of the hands */
-glm::vec3	guns_muzzle(const t_guns *guns, glm::vec2 direction);
+/* It hits from the center of the player, and is drawn from the muzzle of the gun */
 t_shot	guns_shot(const t_guns *guns, glm::vec2 position, glm::vec2 direction);
 
 /*

@@ -5,6 +5,8 @@
 #include <cmath>
 #include <utility>
 
+#define FIRE_DELAY	0.018f		// seconds for the fire of a cross to go one block further
+
 const t_gas_info	g_gases[GAS_COUNT] = {
 	/* name		color					opacity	glow	turb.	life	growth	rise	drag */
 	{"Smoke",	{0.42f, 0.40f, 0.39f},	3,		0,		0.85f,	3.5f,	2.6f,	1.3f,	2.2f},
@@ -47,13 +49,11 @@ static float	hash(uint32_t n)
 
 /* ---------------------------------------------------------------- life */
 
-t_gas	*gas_create()
+t_gas	*gas_create(const t_gas_settings *settings)
 {
 	t_gas *gas = new t_gas();
 
-	gas->wind = glm::vec3(0.6f, 0, 0.25f);
-	gas->cloud_count = 24;
-	gas->cloud_height = 160;
+	gas->settings = *settings;
 	gas->random = 2463534242u;
 	return gas;
 }
@@ -77,13 +77,15 @@ void	gas_update(t_gas *gas, float dt)
 		const t_gas_info	*info = &g_gases[puff->type];
 
 		puff->age += dt;
+		if (puff->age < 0)
+			continue;
 		if (puff->age >= puff->life)
 		{
 			gas->puffs[i--] = gas->puffs[--gas->count];
 			continue;
 		}
 		/* the air brings it to the speed of the wind, exact for any dt */
-		const glm::vec3 target = gas->wind + glm::vec3(0, info->rise, 0);
+		const glm::vec3 target = glm::vec3(gas->settings.wind.x, info->rise, gas->settings.wind.y);
 		puff->velocity = target + (puff->velocity - target) * std::exp(-info->drag * dt);
 		puff->position += puff->velocity * dt;
 	}
@@ -127,7 +129,7 @@ void	gas_source(t_gas *gas, int type, glm::vec3 position, float size, float per_
 		gas_puff(gas, type, position + random_direction(gas) * size * 0.2f, size);
 }
 
-void	gas_explosion(t_gas *gas, glm::vec3 position, float radius)
+static void	explosion_disc(t_gas *gas, glm::vec3 position, float radius)
 {
 	const glm::vec3	center = position + glm::vec3(0, radius * 0.25f, 0);
 
@@ -143,6 +145,31 @@ void	gas_explosion(t_gas *gas, glm::vec3 position, float radius)
 	}
 }
 
+/* The fire runs from the bomb to the end of each arm */
+static void	explosion_cross(t_gas *gas, glm::vec2 middle, const t_blast *blast)
+{
+	const glm::vec2	ways[4] = {{1, 0}, {-1, 0}, {0, 1}, {0, -1}};
+	const float		half = blast_half_width(blast);
+
+	for (const glm::vec2 &way : ways)
+		for (int block = 1; block <= (int)blast->length; block++)
+			for (int type : {GAS_FIRE, GAS_FIRE, GAS_SMOKE})
+			{
+				const glm::vec2	side = glm::vec2(way.y, way.x) * random_float(gas, -0.6f, 0.6f) * half;
+				const glm::vec2	at = middle + way * (float)block + side;
+				t_puff			*puff = gas_puff(gas, type, glm::vec3(at.x, 0.4f, at.y), 0.6f + half);
+
+				puff->velocity += glm::vec3(way.x, random_float(gas, 0.2f, 1), way.y) * 2.0f;
+				puff->age = -FIRE_DELAY * block;		// not born yet: it is not drawn
+			}
+}
+
+void	gas_explosion(t_gas *gas, glm::vec2 bomb, const t_blast *blast)
+{
+	explosion_disc(gas, glm::vec3(bomb.x, 0, bomb.y), blast->radius);
+	explosion_cross(gas, blast_middle(bomb), blast);
+}
+
 void	gas_gunshot(t_gas *gas, glm::vec3 muzzle, glm::vec3 direction)
 {
 	t_puff *flash = gas_puff(gas, GAS_FIRE, muzzle, 0.35f);
@@ -154,31 +181,50 @@ void	gas_gunshot(t_gas *gas, glm::vec3 muzzle, glm::vec3 direction)
 	smoke->life = 0.5f;
 }
 
+/* A chain can kill hundreds of them at once: only some of them make gas, or there would be no room for the rest */
+static void	burst_walkers(t_gas *gas, const t_snapshot *snapshot)
+{
+	int left = 40;
+
+	ECS_EACH_NEW(snapshot, death, ECS_MAX_DEATHS, gas->deaths_seen, i)
+	{
+		if (!snapshot->deaths[i].burst || left-- <= 0)
+			continue;
+		const glm::vec3 center(snapshot->deaths[i].pos.x, 0.7f, snapshot->deaths[i].pos.y);
+		gas_burst(gas, GAS_FIRE, center, BURST_RADIUS * 0.6f, 3);
+		gas_burst(gas, GAS_SMOKE, center, BURST_RADIUS * 0.5f, 1);
+	}
+	gas->deaths_seen = snapshot->death_count;
+}
+
 void	gas_follow_ecs(t_gas *gas, const t_snapshot *snapshot, float dt)
 {
 	for (int i = 0; i < snapshot->count; i++)
 		if (snapshot->model[i] == MODEL_BOMB)
 		{
 			const glm::vec2 pos = snapshot->curr[i].pos;
-			gas_source(gas, GAS_SMOKE, glm::vec3(pos.x, 0.75f, pos.y), 0.22f, 30, dt);
+			gas_source(gas, GAS_SMOKE, glm::vec3(pos.x, 0.65f, pos.y), 0.18f, 30, dt);
 		}
 
-	/* some snapshots are never read: the explosions are numbered to not miss any, and see them once */
-	int first = std::max(gas->explosions_seen, snapshot->explosion_count - ECS_MAX_EXPLOSIONS);
-	for (; first < snapshot->explosion_count; first++)
-	{
-		const t_explosion *explosion = &snapshot->explosions[first % ECS_MAX_EXPLOSIONS];
-		gas_explosion(gas, glm::vec3(explosion->pos.x, 0, explosion->pos.y), explosion->radius);
-	}
+	ECS_EACH_NEW(snapshot, explosion, ECS_MAX_EXPLOSIONS, gas->explosions_seen, i)
+		gas_explosion(gas, snapshot->explosions[i].pos, &snapshot->explosions[i].blast);
 	gas->explosions_seen = snapshot->explosion_count;
 
-	first = std::max(gas->impacts_seen, snapshot->impact_count - ECS_MAX_IMPACTS);
-	for (; first < snapshot->impact_count; first++)
+	gas->poison = snapshot->poison;
+	if (gas->poison.size() > GAS_MAX_POISON)
 	{
-		const t_impact *impact = &snapshot->impacts[first % ECS_MAX_IMPACTS];
+		std::nth_element(gas->poison.begin(), gas->poison.begin() + GAS_MAX_POISON, gas->poison.end(),
+			[](const t_poison_cloud &a, const t_poison_cloud &b) { return a.amount > b.amount; });
+		gas->poison.resize(GAS_MAX_POISON);
+	}
+
+	burst_walkers(gas, snapshot);
+	ECS_EACH_NEW(snapshot, impact, ECS_MAX_IMPACTS, gas->impacts_seen, i)
+	{
+		const t_impact *impact = &snapshot->impacts[i];
 		if (!impact->wall)
 			continue;				// the walker turns red
-		for (int i = 0; i < 3; i++)
+		for (int puff = 0; puff < 3; puff++)
 			gas_puff(gas, GAS_DUST, glm::vec3(impact->pos.x, GUN_HEIGHT, impact->pos.y), 0.3f)->life = 0.5f;
 	}
 	gas->impacts_seen = snapshot->impact_count;
@@ -193,7 +239,7 @@ static t_gas_look	puff_look(const t_puff *puff)
 	const float			appear = std::min(1.0f, age * 12);
 	t_gas_look			look;
 
-	look.ball = glm::vec4(puff->position, puff->radius * glm::mix(1.0f, info->growth, std::sqrt(age)));
+	look.ball = glm::vec4(puff->position, puff->radius * glm::mix(1.0f, info->growth, std::sqrt(std::max(0.0f, age))));
 	look.color = glm::vec4(info->color, info->opacity * appear * (1 - age));
 	look.shape = glm::vec4(info->glow * (1 - age), info->turbulence, puff->seed, puff->age);
 	return look;
@@ -207,7 +253,7 @@ static t_gas_look	cloud_look(const t_gas *gas, glm::vec3 camera, int cloud, int 
 {
 	const t_gas_info	*info = &g_gases[GAS_CLOUD];
 	const uint32_t		id = cloud * 1000 + part * 10 + 7;
-	const glm::vec2		drift = glm::vec2(gas->wind.x, gas->wind.z) * 4.0f * gas->time;
+	const glm::vec2		drift = gas->settings.wind * 4.0f * gas->time;
 	const glm::vec2		start = glm::vec2(hash(cloud * 2 + 100001), hash(cloud * 2 + 100002)) * GAS_CLOUD_AREA;
 	const glm::vec2		eye(camera.x, camera.z);
 	const glm::vec2		from_eye = glm::mod(start + drift - eye, GAS_CLOUD_AREA) - GAS_CLOUD_AREA / 2;
@@ -218,9 +264,23 @@ static t_gas_look	cloud_look(const t_gas *gas, glm::vec3 camera, int cloud, int 
 	const glm::vec3		offset(along * 50, hash(id + 2) * 8 + radius * 0.35f, (hash(id + 3) * 2 - 1) * 24);
 	t_gas_look			look;
 
-	look.ball = glm::vec4(glm::vec3(eye.x + from_eye.x, gas->cloud_height, eye.y + from_eye.y) + offset, radius);
+	look.ball = glm::vec4(glm::vec3(eye.x + from_eye.x, gas->settings.cloud_height, eye.y + from_eye.y) + offset, radius);
 	look.color = glm::vec4(info->color, info->opacity * glm::clamp((0.95f - edge) * 6, 0.0f, 1.0f));
 	look.shape = glm::vec4(0, info->turbulence, hash(id + 4), gas->time * 0.15f);
+	return look;
+}
+
+/* On the ground, where the poison of the ECS is: who is in this gas is hurt */
+static t_gas_look	poison_look(const t_gas *gas, const t_poison_cloud *cloud)
+{
+	const t_gas_info	*info = &g_gases[GAS_TOXIC];
+	const glm::ivec2	block = glm::ivec2(glm::floor(cloud->pos / (float)POISON_CLOUD));
+	const float			seed = hash(block.x * 7919 + block.y);
+	t_gas_look			look;
+
+	look.ball = glm::vec4(cloud->pos.x, 0.6f + 0.4f * seed, cloud->pos.y, POISON_CLOUD * (0.9f + 0.3f * seed));
+	look.color = glm::vec4(info->color, info->opacity * 0.6f * std::min(1.0f, cloud->amount));
+	look.shape = glm::vec4(0, info->turbulence, seed, gas->time);
 	return look;
 }
 
@@ -228,7 +288,7 @@ int	gas_collect(const t_gas *gas, glm::vec3 camera, const t_frustum *frustum, t_
 {
 	static t_gas_look				seen[GAS_MAX_LOOKS];
 	static std::pair<float, int>	order[GAS_MAX_LOOKS];		// distance, index in seen
-	const int						clouds = std::min(gas->cloud_count, GAS_MAX_CLOUDS);
+	const int						clouds = std::min(gas->settings.clouds, GAS_MAX_CLOUDS);
 	int								count = 0;
 	const auto						add = [&](const t_gas_look &look)
 	{
@@ -242,6 +302,8 @@ int	gas_collect(const t_gas *gas, glm::vec3 camera, const t_frustum *frustum, t_
 
 	for (int i = 0; i < gas->count; i++)
 		add(puff_look(&gas->puffs[i]));
+	for (const t_poison_cloud &cloud : gas->poison)
+		add(poison_look(gas, &cloud));
 	for (int cloud = 0; cloud < clouds; cloud++)
 		for (int part = 0; part < GAS_CLOUD_PUFFS; part++)
 			add(cloud_look(gas, camera, cloud, part));

@@ -4,7 +4,6 @@
 #include <iostream>
 #include <stdlib.h>
 #include <vector>
-#include <map>
 #include <cmath>
 #include <glm/glm.hpp>
 # include <math.h>
@@ -18,47 +17,13 @@
 #include <classes/World/ChunkClassic.hpp>
 
 
-class position
-{
-	public :
-		int x;
-		int y;
-		position(int x, int y) : x(x), y(y) {}
-	
-	bool operator==(const position &p) const
-	{
-		return (x == p.x && y == p.y);
-	}
-
-	bool operator<(const position &p) const
-	{
-		return (x < p.x || (x == p.x && y < p.y));
-	}
-
-	bool operator>(const position &p) const
-	{
-		return (x > p.x || (x == p.x && y > p.y));
-	}
-
-	bool operator<=(const position &p) const
-	{
-		return (x <= p.x || (x == p.x && y <= p.y));
-	}
-
-	bool operator>=(const position &p) const
-	{
-		return (x >= p.x || (x == p.x && y >= p.y));
-	}
-
-};
-
 class ChunkGenerator
 {
 	private :
 
 	public :
 	
-	static std::vector<PerlinNoise*> 		noiseList;
+	std::vector<PerlinNoise*> 		noiseList;
 
 
 	u_char *data;
@@ -74,17 +39,19 @@ class ChunkGenerator
 	double p_x;
 	double p_y;
 
-	static int seed;
+	int seed = 0;
 
-	static std::map<position, std::vector<u_char>*> modifMap;
 
 	std::default_random_engine engine;
 
 		~ChunkGenerator();
 		ChunkGenerator();
-		ChunkGenerator(u_int seed);
+		/* it owns its noises */
+		ChunkGenerator(const ChunkGenerator &) = delete;
+		ChunkGenerator &operator=(const ChunkGenerator &) = delete;
 		
-		static void initNoise(u_int seed);
+		/* Take a new seed, and make the noises again from it */
+		void initNoise(u_int seed);
 
 		u_char*		generator(glm::ivec2 tmp_pos);
 

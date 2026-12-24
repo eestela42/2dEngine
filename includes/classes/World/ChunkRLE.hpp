@@ -43,7 +43,6 @@ public:
 	~ChunkRLE();
 	// ChunkRLE();
 	ChunkRLE(int posX, int posY, int posZ);
-	void deleter() override;
 
 	void CreatePointVertexGeometry(std::vector<int> &vertexes, int pos, u_char orientation, u_char type, u_char sizeX, u_char sizeY);
 	void CreatePointVertexRegular(std::vector<int> &vertexes, int pos, u_char orientation, u_char type);

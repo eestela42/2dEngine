@@ -4,6 +4,7 @@
 #include <classes/World/ChunkClassic.hpp>
 #include <classes/World/ChunkRLE.hpp>
 #include <classes/World/Chunk2D.hpp>
+#include <classes/World/WorldSettings.hpp>
 #include <glm/glm.hpp>
 #include <deque>
 #include <memory>
@@ -45,11 +46,9 @@ class ChunkInstanciator
 
 	std::mutex							_keepUpdating_mutex;
 	bool								_keepupdating = true;
-	bool								&casse_block;
 
 
 	std::mutex							_updateMutex;
-	int 								&displayDistance;
 
 
 
@@ -82,23 +81,22 @@ class ChunkInstanciator
 	int getNextPos(glm::ivec2 &pos);
 	void resetGetNextPos();
 
+	/*
+	What the terrain is made from, given to each new chunk.
+	The chunk thread reads them: change them only with _updateMutex locked.
+	*/
 	long int _currentSeed;
+	const int _stonePercent;
 
 	public :
 
-	ChunkInstanciator(u_int renderDistance,
+	ChunkInstanciator(const t_world_settings &settings,
 						glm::vec3 &playerPos, std::mutex &playerPos_mutex,
-						// std::deque<vao_operation> &vaoAddOperations,
-						// std::deque<vao_operation> &vaoRemoveOperations,
-						// std::uint64_t &vaoOperationSequence,
-						// std::mutex &vaoOperations_mutex,
 						std::deque<info_VAO*> &to_VAO,
 						std::mutex &to_VAO_mutex,
 						std::deque<vao_delete_operation> &toDeleteVAO,
 						std::mutex &toDeleteVAO_mutex,
-						bool &windoeShouldClose, std::mutex &windowShouldClose_mutex,
-						bool& casse_block,
-						int &displayDistance);
+						bool &windoeShouldClose, std::mutex &windowShouldClose_mutex);
 
 	~ChunkInstanciator();
 

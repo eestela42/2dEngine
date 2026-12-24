@@ -4,6 +4,7 @@ The ECS alone, on a small map of its own (no chunks, no Simulation).
 #include "framework/test.hpp"
 
 #include <classes/ECS/ECS.hpp>
+#include <classes/ECS/Systems.hpp>
 #include <cmath>
 #include <cstdio>
 #include <cstring>
@@ -70,6 +71,7 @@ static t_ecs	*new_ecs(t_map *map)
 
 	memset(map, 0, sizeof(*map));
 	t_ecs *ecs = ecs_create(terrain);
+	ecs->settings.walker_health = 100;		// more than one hit, to see how much each one takes
 	ecs_set_player(ecs, glm::vec2(1000, 1000));
 	return ecs;
 }
@@ -267,6 +269,15 @@ static void	test_crowd(t_map *map)
 	ecs_free(ecs);
 }
 
+/* the bombs that are ready, without the rest of a tick */
+static void	explode_now(t_ecs *ecs)
+{
+	tiles_refresh(&ecs->tiles);
+	for (int i = 0; i < g_system_count; i++)
+		if (std::string(g_systems[i].name) == "bomb")
+			g_systems[i].run(ecs);
+}
+
 static void	test_bomb(t_map *map)
 {
 	t_ecs *ecs = new_ecs(map);
@@ -287,13 +298,54 @@ static void	test_bomb(t_map *map)
 	CHECK(map_tile(map, 2, 0) == TILE_EMPTY);
 	CHECK(map_tile(map, 12, 0) == TILE_SOLID);
 	CHECK(!ecs_has(ecs, bomb, COMP_BOMB));
-	CHECK(!ecs_has(ecs, near_id, COMP_HEALTH));			// dying
-	CHECK(ecs_has(ecs, near_id, COMP_LIFETIME));
+	CHECK_EQ(ecs->mask[near_id], 0u);					// gone, only its body is left (Ragdoll.hpp)
+	CHECK_EQ(ecs->death_count, 1);
+	CHECK_EQ(ecs->deaths[0].hit, 0);
+	CHECK_GT(ecs->deaths[0].velocity.x, 1);				// thrown away from the bomb, and up
+	CHECK_GT(ecs->deaths[0].velocity.y, 1);
 	CHECK(ecs_has(ecs, far_id, COMP_HEALTH) && ecs->health[far_id].hp == 100);
 	ticks(ecs, 2 * ECS_TICK_RATE);
 	CHECK(ecs_count(ecs, COMP_BOMB) == 0);				// chain reaction
 	CHECK(ecs_count(ecs, COMP_POSITION) == 1);			// only far_id, no leftovers
 	ecs_free(ecs);
+}
+
+/* the disc is still there, and the cross goes further on the 4 sides, with its width */
+static void	test_bomb_cross(t_map *map)
+{
+	for (float width : {1.0f, 3.0f, 5.0f})
+	{
+		t_ecs		*ecs = new_ecs(map);
+		const int	half = (int)width / 2;
+		/* not in the middle of its block: the cross follows the blocks */
+		const int	bomb = ecs_spawn_bomb(ecs, glm::vec2(0.9f, 0.2f));
+
+		ecs->bomb[bomb].blast = {3.5f, 8, width};
+		ecs->bomb[bomb].fuse = 0;
+		for (int x = -12; x <= 12; x++)
+			for (int y = -12; y <= 12; y++)
+				map_set(map, x, y, TILE_SOLID);
+		const int in_arm = ecs_spawn_walker(ecs, glm::vec2(8.4f, 0.5f));
+		const int chained = ecs_spawn_bomb(ecs, glm::vec2(0.5f, -7.5f));
+		const int after = ecs_spawn_walker(ecs, glm::vec2(0.5f, 9.7f));
+		const int corner = ecs_spawn_walker(ecs, glm::vec2(6.5f, 6.5f));
+
+		explode_now(ecs);
+		for (int x = -12; x <= 12; x++)
+			for (int y = -12; y <= 12; y++)
+			{
+				const bool cross = (abs(x) <= 8 && abs(y) <= half) || (abs(y) <= 8 && abs(x) <= half);
+				const bool disc = glm::length(glm::vec2(x + 0.5f, y + 0.5f) - glm::vec2(0.9f, 0.2f)) <= 3.5f;
+				REQUIRE(map_tile(map, x, y) == (cross || disc ? TILE_EMPTY : TILE_SOLID));
+			}
+		CHECK_LT(ecs->health[in_arm].hp, 60);
+		CHECK_GT(ecs->velocity[in_arm].v.x, 1);				// along the arm
+		CHECK_EQ(ecs->velocity[in_arm].v.y, 0);
+		CHECK_LT(ecs->bomb[chained].fuse, 0.2);
+		CHECK_EQ(ecs->health[after].hp, 100);
+		CHECK_EQ(ecs->health[corner].hp, 100);
+		ecs_free(ecs);
+	}
 }
 
 static void	test_commands_and_snapshot(t_map *map)
@@ -359,7 +411,7 @@ static void	test_kill_free_slot(t_map *map)
 /* each test gets a clean map */
 static t_shot	shot_to(glm::vec2 pos, glm::vec2 dir)
 {
-	return {pos, dir, 1, 0, 100, 40, 30, glm::vec2(0)};
+	return {pos, dir, 1, 0, 100, 40, 30, glm::vec3(0), {0, 0, 100}};
 }
 
 /* 5 blocks per tick : the wall and the walker are both between two ticks */
@@ -390,6 +442,39 @@ static void	test_bullet_hits(t_map *map)
 	ecs_free(ecs);
 }
 
+/* a line of walkers, so close that a bullet is inside of two at once, and over several ticks */
+static void	test_bullet_pierces(t_map *map)
+{
+	const int count = 12;
+
+	for (int pierce : {100, 3})
+		for (float speed : {8.0f, 45.0f, 300.0f})
+		{
+			t_ecs	*ecs = new_ecs(map);
+			t_shot	shot = shot_to(glm::vec2(0.5f), glm::vec2(1, 0));
+			int		walkers[count];
+
+			shot.pierce = {(float)pierce, (float)pierce, 100};
+			shot.speed = speed;
+			for (int i = 0; i < count; i++)
+			{
+				walkers[i] = ecs_spawn(ecs, COMP_POSITION | COMP_COLLIDER | COMP_HEALTH, glm::vec2(2 + i * 0.5f, 0.6f));
+				ecs->collider[walkers[i]].radius = 0.35f;
+				ecs->health[walkers[i]].hp = 100;
+			}
+			map_set(map, 9, 0, TILE_SOLID);
+			const int hidden = ecs_spawn_walker(ecs, glm::vec2(11, 0.5f));
+			ecs_spawn_bullets(ecs, &shot);
+			ticks(ecs, 30);
+			for (int i = 0; i < count; i++)
+				CHECK_EQ(ecs->health[walkers[i]].hp, i <= pierce ? 70 : 100);	// once each
+			CHECK_EQ(ecs->health[hidden].hp, 100);			// never through a wall
+			CHECK_EQ(ecs->impact_count, pierce > count ? count + 1 : pierce + 1);
+			CHECK_EQ(ecs_count(ecs, COMP_BULLET), 0);
+			ecs_free(ecs);
+		}
+}
+
 static void	test_bullet_stops(t_map *map)
 {
 	const glm::vec2	ways[] = {{1, 0}, {-1, 0}, {0, 1}, {0, -1}, {0.6f, 0.8f}, {-0.8f, -0.6f}};
@@ -415,7 +500,7 @@ static void	test_bullet_stops(t_map *map)
 
 	/* nothing on the way : it ends at its range */
 	t_ecs			*ecs = new_ecs(map);
-	const t_shot	shot = {glm::vec2(0.5f), glm::vec2(1, 0), 8, 0.1f, 100, 12, 30, glm::vec2(0)};
+	const t_shot	shot = {glm::vec2(0.5f), glm::vec2(1, 0), 8, 0.1f, 100, 12, 30, glm::vec3(0), {0, 0, 100}};
 	ecs_spawn_bullets(ecs, &shot);
 	ticks(ecs, 3);
 	CHECK_EQ(ecs_count(ecs, COMP_BULLET), 8);
@@ -497,6 +582,12 @@ TEST(ecs_bomb)
 	test_bomb(map.get());
 }
 
+TEST(ecs_bomb_cross)
+{
+	std::unique_ptr<t_map> map(new t_map());
+	test_bomb_cross(map.get());
+}
+
 TEST(ecs_commands_and_snapshot)
 {
 	std::unique_ptr<t_map> map(new t_map());
@@ -513,4 +604,10 @@ TEST(ecs_bullet_stops_at_walls_and_range)
 {
 	std::unique_ptr<t_map> map(new t_map());
 	test_bullet_stops(map.get());
+}
+
+TEST(ecs_bullet_goes_through_walkers)
+{
+	std::unique_ptr<t_map> map(new t_map());
+	test_bullet_pierces(map.get());
 }

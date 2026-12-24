@@ -17,33 +17,63 @@ void	tiles_init(t_tiles *tiles, t_terrain terrain)
 {
 	tiles->terrain = terrain;
 	tiles->version = terrain.version(terrain.ctx);
-	tiles->stamp = 1;			// the chunks start at 0 : none is up to date
+	tiles->stamp = 1;
+	tiles->turn = 2;			// the chunks start at 0 : none is up to date. They are never at 1 : see LOADING
 }
 
 /* The version is read before the chunks : a change in between only costs one more reload. */
 void	tiles_refresh(t_tiles *tiles)
 {
-	const uint32_t version = tiles->terrain.version(tiles->terrain.ctx);
+	const uint32_t	version = tiles->terrain.version(tiles->terrain.ctx);
+	const bool		changed = version != tiles->version;
 
-	if (version == tiles->version)
+	if (!changed && !tiles->crowded)
 		return;
 	tiles->version = version;
-	tiles->stamp++;
+	tiles->stamp += changed;
+	tiles->turn++;
+	tiles->crowded = false;
 }
 
-/* Two chunks 64 chunks apart share a slot : then they reload each other, it stays right. */
-static const t_tile_chunk	*get_chunk(t_tiles *tiles, int x, int y)
-{
-	const int		slot = (x & (TILES_CACHE - 1)) * TILES_CACHE + (y & (TILES_CACHE - 1));
-	t_tile_chunk	*chunk = &tiles->chunks[slot];
+#define LOADING		1u
 
-	if (chunk->stamp == tiles->stamp && chunk->x == x && chunk->y == y)
-		return chunk;
+/*
+Two chunks TILES_CACHE apart share a slot, and two threads can want the same one: the first takes it,
+the other loads a copy for itself, valid until its next call.
+*/
+static const t_tile_chunk	*load_chunk(t_tiles *tiles, t_tile_chunk *slot, int x, int y)
+{
+	static thread_local t_tile_chunk	mine;
+	uint32_t							turn = slot->turn.load(std::memory_order_acquire);
+	const bool							taken = turn != LOADING && turn != tiles->turn
+		&& slot->turn.compare_exchange_strong(turn, LOADING, std::memory_order_acquire);
+	t_tile_chunk						*chunk = taken ? slot : &mine;
+
 	chunk->x = x;
 	chunk->y = y;
-	chunk->stamp = tiles->stamp;
 	chunk->loaded = tiles->terrain.load(tiles->terrain.ctx, x, y, &chunk->solid);
+	if (taken)
+		slot->turn.store(tiles->turn, std::memory_order_release);
+	else if (turn == tiles->turn)
+		tiles->crowded = true;
 	return chunk;
+}
+
+static const t_tile_chunk	*get_chunk(t_tiles *tiles, int x, int y)
+{
+	const int		place = (x & (TILES_CACHE - 1)) * TILES_CACHE + (y & (TILES_CACHE - 1));
+	t_tile_chunk	*slot = &tiles->chunks[place];
+
+	if (slot->turn.load(std::memory_order_acquire) == tiles->turn && slot->x == x && slot->y == y)
+		return slot;
+	return load_chunk(tiles, slot, x, y);
+}
+
+const t_tile_rows	*tiles_of_chunk(t_tiles *tiles, int chunk_x, int chunk_y)
+{
+	const t_tile_chunk *chunk = get_chunk(tiles, chunk_x, chunk_y);
+
+	return chunk->loaded ? &chunk->solid : NULL;
 }
 
 /*** Boxes ***/
@@ -72,12 +102,12 @@ static int	tiles_in_area(t_tiles *tiles, glm::vec2 low, glm::vec2 high)
 
 	if (x1 < x0 || y1 < y0)		// a box without size, on the side of a tile
 		return TILE_EMPTY;
-	if (CHUNK_OF(x0) == CHUNK_OF(x1) && CHUNK_OF(y0) == CHUNK_OF(y1))
-		return tiles_in_chunk(get_chunk(tiles, CHUNK_OF(x0), CHUNK_OF(y0)), x0, y0, x1, y1);
-	/* on the side of a chunk : tile by tile */
-	for (int x = x0; x <= x1; x++)
-		for (int y = y0; y <= y1; y++)
-			found |= tiles_in_chunk(get_chunk(tiles, CHUNK_OF(x), CHUNK_OF(y)), x, y, x, y);
+	/* 1 chunk nearly always, 2 or 4 on its sides */
+	for (int chunk_x = CHUNK_OF(x0); chunk_x <= CHUNK_OF(x1); chunk_x++)
+	for (int chunk_y = CHUNK_OF(y0); chunk_y <= CHUNK_OF(y1); chunk_y++)
+		found |= tiles_in_chunk(get_chunk(tiles, chunk_x, chunk_y),
+			glm::max(x0, chunk_x * TILES_SIZE), glm::max(y0, chunk_y * TILES_SIZE),
+			glm::min(x1, chunk_x * TILES_SIZE + TILES_SIZE - 1), glm::min(y1, chunk_y * TILES_SIZE + TILES_SIZE - 1));
 	return found;
 }
 
@@ -169,25 +199,32 @@ float	tiles_ray(t_tiles *tiles, glm::vec2 from, glm::vec2 dir, float distance)
 
 /*** Digging ***/
 
-void	tiles_dig_disc(t_tiles *tiles, glm::vec2 center, float radius)
+/* Empties the tiles between two corners whose center is inside(center) */
+template <typename T>
+static void	dig(t_tiles *tiles, glm::vec2 min, glm::vec2 max, T inside)
 {
-	const int	x0 = floor_int(center.x - radius);
-	const int	x1 = floor_int(center.x + radius);
-	const int	y0 = floor_int(center.y - radius);
-	const int	y1 = floor_int(center.y + radius);
-
-	for (int chunk_x = CHUNK_OF(x0); chunk_x <= CHUNK_OF(x1); chunk_x++)
-	for (int chunk_y = CHUNK_OF(y0); chunk_y <= CHUNK_OF(y1); chunk_y++)
+	for (int chunk_x = CHUNK_OF(floor_int(min.x)); chunk_x <= CHUNK_OF(floor_int(max.x)); chunk_x++)
+	for (int chunk_y = CHUNK_OF(floor_int(min.y)); chunk_y <= CHUNK_OF(floor_int(max.y)); chunk_y++)
 	{
 		t_tile_rows	hole = {};
 
 		for (int x = 0; x < TILES_SIZE; x++)
 		for (int y = 0; y < TILES_SIZE; y++)
-		{
-			const glm::vec2 tile(chunk_x * TILES_SIZE + x + 0.5f, chunk_y * TILES_SIZE + y + 0.5f);
-			if (glm::length(tile - center) <= radius)
+			if (inside(glm::vec2(chunk_x * TILES_SIZE + x + 0.5f, chunk_y * TILES_SIZE + y + 0.5f)))
 				hole.row[x] |= 1 << y;
-		}
 		tiles->terrain.dig(tiles->terrain.ctx, chunk_x, chunk_y, &hole);
 	}
+}
+
+void	tiles_dig_disc(t_tiles *tiles, glm::vec2 center, float radius)
+{
+	dig(tiles, center - radius, center + radius, [&](glm::vec2 tile) { return glm::length(tile - center) <= radius; });
+}
+
+void	tiles_dig_box(t_tiles *tiles, glm::vec2 center, glm::vec2 half)
+{
+	dig(tiles, center - half, center + half, [&](glm::vec2 tile) {
+		const glm::vec2 away = glm::abs(tile - center);
+		return away.x <= half.x && away.y <= half.y;
+	});
 }

@@ -25,7 +25,7 @@ class InputHandler
         std::vector<I_Input*> callbackVector;
         GLFWwindow *window;
         int keyMap[GLFW_KEY_LAST + 1] = {0};
-		u_char keyState[KEY_LAST + 1] = {0};
+		u_char keyState[KEY_COUNT] = {0};
 		bool keyWasDown[GLFW_KEY_LAST + 1] = {false};
 		bool mouseWasDown = false;
 		double lastTime = 0.0;

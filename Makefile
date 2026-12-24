@@ -49,8 +49,6 @@ CFLAGS = -std=c++17 -g3 -Iincludes -I$(IMGUI_DIR) -I$(IMGUI_BACKENDS) -MMD -MP
 OPENGL = -lglfw -lGL -lX11 -llmdb
 RM			=	rm -rf
 
-sanitize = -fsanitize=address -fno-omit-frame-pointer
-
 ################################################################################
 #                                 Defining colors                              #
 ################################################################################
@@ -122,7 +120,7 @@ clean:
 
 fclean: clean
 	@ echo "$(_RED)[cleaning up .out, objects & library files]$(_NC)"
-	@$(RM) $(NAME) $(HEADLESS_BASE) $(HEADLESS_BASE)-* $(TEST_BASE) $(TEST_BASE)-* $(BENCH_NAME)
+	@$(RM) $(NAME) $(HEADLESS_BASE) $(HEADLESS_BASE)-* $(TEST_BASE) $(TEST_BASE)-* $(GPU_TEST_NAME) $(BENCH_NAME) $(CHASE_BENCH_NAME) $(STRESS_BENCH_NAME) $(GPU_BENCH_NAME) $(DRAW_BENCH_NAME)
 
 re: fclean all
 
@@ -142,7 +140,9 @@ re: fclean all
 #
 #   make test                     build and run every test of tests/ (see tests/README.md)
 #        T=entities               only the tests whose name contains "entities"
+#   make test-gpu                 the crowd on the GPU, needs a card (docs/gpu-tests.md)
 #   make bench                    how long an ECS tick takes, in the real world
+#   make bench-chase              straight or flow field: which way to chase the player is the best
 #   make params-example           write params.example.conf: every parameter, with its default
 
 TIME =
@@ -166,19 +166,12 @@ HEADLESS_OBJS_DIR	:= $(OBJS_DIR)/headless-$(SAN)
 HEADLESS_FLAGS		+= -O1 -fsanitize=$(SAN) -fno-omit-frame-pointer
 endif
 
-HEADLESS_SRCS		:= $(shell find $(SRCS_DIR)/classes/World $(SRCS_DIR)/classes/ECS -name '*.cpp') \
-						$(SRCS_DIR)/classes/Game/Player.cpp \
-						$(SRCS_DIR)/classes/Game/Camera.cpp \
-						$(SRCS_DIR)/classes/Game/Frustum.cpp \
-						$(SRCS_DIR)/classes/Game/Sun.cpp \
-						$(SRCS_DIR)/classes/Game/Gas.cpp \
-						$(SRCS_DIR)/classes/Game/PlayerAnimation.cpp \
-						$(SRCS_DIR)/classes/Game/Guns.cpp \
-						$(SRCS_DIR)/classes/Game/Headless.cpp \
-						$(SRCS_DIR)/classes/Game/Simulation.cpp \
-						$(SRCS_DIR)/classes/Params.cpp \
-						$(SRCS_DIR)/classes/Profiler.cpp \
-						$(SRCS_DIR)/main.cpp
+# Everything except what draws or opens the window. A new file that uses OpenGL, GLFW or ImGui goes in this list
+GRAPHICS_SRCS		:= $(addprefix $(SRCS_DIR)/, stb_image.cpp $(addprefix classes/, Shader.cpp ShaderHandler.cpp Window.cpp \
+						$(addprefix Game/, Game.cpp InputHandler.cpp SkyBox.cpp mesh.cpp \
+						EntityRenderer.cpp CrowdRenderer.cpp Impostors.cpp GasRenderer.cpp LookRenderer.cpp ShadowMap.cpp))) \
+						$(shell find $(SRCS_DIR)/classes/Texture $(SRCS_DIR)/classes/VAO $(SRCS_DIR)/classes/Gpu -name '*.cpp')
+HEADLESS_SRCS		:= $(filter-out $(GRAPHICS_SRCS), $(shell find $(SRCS_DIR) -name '*.cpp'))
 HEADLESS_OBJS		:= $(patsubst $(SRCS_DIR)/%.cpp,$(HEADLESS_OBJS_DIR)/%.o,$(HEADLESS_SRCS))
 
 $(HEADLESS_OBJS_DIR)/%.o: $(SRCS_DIR)/%.cpp
@@ -206,7 +199,8 @@ params-example: $(HEADLESS_NAME)
 
 # The tests are built on the headless objects (no graphics), plus every .cpp of tests/.
 
-TEST_SRCS			:= $(shell find tests -name '*.cpp')
+# tests/gpu/ needs OpenGL: it is another program, make test-gpu
+TEST_SRCS			:= $(shell find tests -name '*.cpp' -not -path 'tests/gpu/*')
 TEST_OBJS			:= $(patsubst %.cpp,$(HEADLESS_OBJS_DIR)/%.o,$(TEST_SRCS))
 TEST_ENGINE_OBJS	:= $(filter-out $(HEADLESS_OBJS_DIR)/main.o,$(HEADLESS_OBJS))
 
@@ -221,6 +215,32 @@ $(TEST_NAME): $(TEST_ENGINE_OBJS) $(TEST_OBJS)
 test: $(TEST_NAME)
 	@./$(TEST_NAME) $(T)
 
+# The crowd on the GPU next to the one of the CPU, without a window (EGL). See docs/gpu-tests.md
+#	make test-gpu T=clear			only the tests whose name contains "clear"
+#	make test-gpu GPU=AMD			on another card
+# No such card: it says so, and nothing fails. It has its own objects, with room for a million entities
+GPU_TEST_NAME		:= run_tests_gpu
+GPU_TEST_DIR		:= $(OBJS_DIR)/test-gpu
+GPU_TEST_SRCS		:= $(wildcard tests/gpu/*.cpp tests/framework/*.cpp $(SRCS_DIR)/classes/Gpu/*.cpp) bench/gpu/Context.cpp \
+						$(filter-out %/Terrain.cpp,$(shell find $(SRCS_DIR)/classes/ECS -name '*.cpp')) \
+						$(addprefix $(SRCS_DIR)/classes/, Params.cpp Shader.cpp ShaderHandler.cpp Game/GunList.cpp Game/Parts.cpp)
+GPU_TEST_OBJS		:= $(patsubst %.cpp,$(GPU_TEST_DIR)/%.o,$(GPU_TEST_SRCS)) $(GPU_TEST_DIR)/glad.o
+GPU = NVIDIA
+
+$(GPU_TEST_DIR)/%.o: %.cpp
+	@mkdir -p $(dir $@)
+	@$(CC) -std=c++17 -g3 $(OPT) -Iincludes -Itests -Ibench/gpu -MMD -MP -DHEADLESS -DECS_MAX_ENTITIES=1048576 -c $< -o $@
+
+$(GPU_TEST_DIR)/glad.o: $(SRCS_DIR)/glad.c
+	@mkdir -p $(dir $@)
+	@$(CC) -g3 $(OPT) -Iincludes -c $< -o $@
+
+$(GPU_TEST_NAME): $(GPU_TEST_OBJS)
+	@$(CC) $(GPU_TEST_OBJS) -lEGL -ldl -lpthread -o $(GPU_TEST_NAME)
+
+test-gpu: $(GPU_TEST_NAME)
+	@TEST_GPU=$(GPU) ./$(GPU_TEST_NAME) $(T)
+
 ################################################################################
 #                                   Benchmark                                  #
 ################################################################################
@@ -233,11 +253,77 @@ $(BENCH_NAME): $(TEST_ENGINE_OBJS) bench/ecs_bench.cpp
 bench: $(BENCH_NAME)
 	@./$(BENCH_NAME)
 
-.SILENT:
-		all
+# The ECS alone, with room for many more entities than the game: it needs its own objects
+CHASE_BENCH_NAME	:= run_bench_chase
+CHASE_BENCH_SRCS	:= bench/chase_bench.cpp $(filter-out %/Terrain.cpp,$(shell find $(SRCS_DIR)/classes/ECS -name '*.cpp'))
 
-.PHONY: all clean fclean re headless headless-run params-example test bench
+$(CHASE_BENCH_NAME): $(CHASE_BENCH_SRCS) $(wildcard includes/classes/ECS/*.hpp)
+	@$(CC) -std=c++17 $(OPT) -Iincludes -DHEADLESS -DECS_MAX_ENTITIES=65536 $(CHASE_BENCH_SRCS) -lpthread -o $(CHASE_BENCH_NAME)
+
+bench-chase: $(CHASE_BENCH_NAME)
+	@./$(CHASE_BENCH_NAME)
+
+# Everything at once, up to a million walkers: does it stay above 100 ticks per second ?
+#	make bench-stress N="100000 1000000"		only these numbers
+STRESS_BENCH_NAME	:= run_bench_stress
+STRESS_BENCH_SRCS	:= bench/stress_bench.cpp $(filter-out %/Terrain.cpp,$(shell find $(SRCS_DIR)/classes/ECS -name '*.cpp'))
+N =
+
+$(STRESS_BENCH_NAME): $(STRESS_BENCH_SRCS) $(wildcard includes/classes/ECS/*.hpp)
+	@$(CC) -std=c++17 -g3 $(OPT) -Iincludes -DHEADLESS -DECS_MAX_ENTITIES=1048576 $(STRESS_BENCH_SRCS) -lpthread -o $(STRESS_BENCH_NAME)
+
+bench-stress: $(STRESS_BENCH_NAME)
+	@./$(STRESS_BENCH_NAME) $(N)
+
+# The same war in compute shaders, without a window (EGL). See docs/gpu.md
+#	make bench-gpu ARGS="--gpu AMD 65536"
+#	make bench-gpu ARGS=check					compare it with the ECS of the CPU
+GPU_BENCH_NAME		:= run_bench_gpu
+GPU_BENCH_SRCS		:= $(wildcard bench/gpu/*.cpp $(SRCS_DIR)/classes/Gpu/*.cpp) $(filter-out %/Terrain.cpp,$(shell find $(SRCS_DIR)/classes/ECS -name '*.cpp'))
+ARGS =
+
+$(GPU_BENCH_NAME): $(GPU_BENCH_SRCS) $(wildcard bench/gpu/*.hpp includes/classes/Gpu/*.hpp) $(wildcard includes/classes/ECS/*.hpp)
+	@$(CC) -x c -g3 $(OPT) -Iincludes -c $(SRCS_DIR)/glad.c -o $(OBJS_DIR)/glad_gpu_bench.o
+	@$(CC) -std=c++17 -g3 $(OPT) -Iincludes -DHEADLESS -DECS_MAX_ENTITIES=1048576 $(GPU_BENCH_SRCS) \
+		$(OBJS_DIR)/glad_gpu_bench.o -lEGL -ldl -lpthread -o $(GPU_BENCH_NAME)
+
+bench-gpu: $(GPU_BENCH_NAME)
+	@./$(GPU_BENCH_NAME) $(ARGS)
+
+# How long it takes to draw a crowd, in a texture: no window is opened. See docs/draw-crowd.md
+#	make bench-draw ARGS="--gpu AMD 100000"		on this card, only this number of walkers
+# It has its own objects, with room for a million entities
+DRAW_BENCH_NAME		:= run_bench_draw
+DRAW_BENCH_DIR		:= $(OBJS_DIR)/bench-draw
+DRAW_BENCH_SRCS		:= $(wildcard bench/draw/*.cpp) $(addprefix $(SRCS_DIR)/, stb_image.cpp classes/Shader.cpp \
+						classes/ShaderHandler.cpp classes/Frustum.cpp classes/ECS/Workers.cpp classes/ECS/Tiles.cpp \
+						classes/ECS/Blast.cpp \
+						$(addprefix classes/Game/, Camera.cpp EntityRenderer.cpp CrowdRenderer.cpp CrowdPoses.cpp Impostors.cpp LookRenderer.cpp ShadowMap.cpp Sun.cpp \
+						Surface.cpp Parts.cpp EntityModels.cpp PlayerModel.cpp GunList.cpp Ragdoll.cpp Skeleton.cpp \
+						PlayerAnimation.cpp Guns.cpp))
+DRAW_BENCH_OBJS		:= $(patsubst %.cpp,$(DRAW_BENCH_DIR)/%.o,$(DRAW_BENCH_SRCS)) $(DRAW_BENCH_DIR)/glad.o
+
+$(DRAW_BENCH_DIR)/%.o: %.cpp
+	@mkdir -p $(dir $@)
+	@$(CC) -std=c++17 -g3 $(OPT) -Iincludes -MMD -MP -DHEADLESS -DECS_MAX_ENTITIES=1048576 -c $< -o $@
+
+$(DRAW_BENCH_DIR)/glad.o: $(SRCS_DIR)/glad.c
+	@mkdir -p $(dir $@)
+	@$(CC) -g3 $(OPT) -Iincludes -c $< -o $@
+
+$(DRAW_BENCH_NAME): $(DRAW_BENCH_OBJS)
+	@$(CC) $(DRAW_BENCH_OBJS) -lEGL -ldl -lpthread -o $(DRAW_BENCH_NAME)
+
+bench-draw: $(DRAW_BENCH_NAME)
+	@./$(DRAW_BENCH_NAME) $(if $(ARGS),$(ARGS),--gpu NVIDIA)
+
+# no command is printed
+.SILENT:
+
+.PHONY: all clean fclean re headless headless-run params-example test test-gpu bench bench-chase bench-stress bench-gpu bench-draw
 
 -include $(DEP_FILES)
 -include $(HEADLESS_OBJS:.o=.d)
 -include $(TEST_OBJS:.o=.d)
+-include $(DRAW_BENCH_OBJS:.o=.d)
+-include $(GPU_TEST_OBJS:.o=.d)

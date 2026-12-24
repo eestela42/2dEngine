@@ -9,12 +9,14 @@
 #include <classes/ECS/Terrain.hpp>
 #include <classes/Game/Camera.hpp>
 #include <classes/Game/Guns.hpp>
+#include <classes/Game/PlayerSettings.hpp>
 #include <interfaces/Interface_Input.hpp>
 
 class AChunk;
 struct s_ecs;
+struct s_snapshot;
+struct s_ecs_settings;
 class Window; /* only a pointer here: the headless build has no Window */
-struct Params;
 
 /*
 The player: where it is, where it goes, what it holds. How its body moves is in PlayerAnimation.hpp.
@@ -25,10 +27,9 @@ positionMutex is held when it changes.
 class Player : public I_Input
 {
 public:
-	Player(Window *window, Camera &camera);
+	/* guns: GUN_COUNT of them */
+	Player(Window *window, Camera &camera, const t_player_settings &settings, const t_gun_info *guns);
 
-	/* start position, speed and collisions from the parameters */
-	void ApplyParams(const Params &params);
 	void SetPosition(const glm::vec3 &position);
 
 	/* the keys and the mouse of one frame: moves, shoots, places bombs */
@@ -55,6 +56,12 @@ public:
 	bool SetupChunks(std::vector<std::vector<AChunk*>> &tabChunks, std::mutex &tabChunks_mutex);
 	void SetupECS(s_ecs *ecs);
 
+	/* each frame: the blows of the walkers. Without health it starts again from player.start */
+	void FollowECS(const s_snapshot *snapshot, const s_ecs_settings &walkers, float dt);
+	float GetHealth() const;
+	float GetMaxHealth() const;
+	int GetDeaths() const;
+
 
 private:
 	void explodeAtPosition();
@@ -72,20 +79,25 @@ private:
 
 	Window *window;
 	Camera &camera;
-	float speed = 0.10f;		// blocks per frame
-	float collisionRadius = 0.2f;
+	t_player_settings settings;	// the menu changes them
 	const glm::vec3 worldUp = glm::vec3(0.0f, 1.0f, 0.0f);
 	glm::vec3 position = glm::vec3(0.0f);
 	glm::vec3 movementDirection = glm::vec3(0.0f, 0.0f, -1.0f);	// the last one, when it stands
 	std::mutex positionMutex;
 	int bombsPlaced = 0;
+	float health;
+	float unhurtTime = 0.0f;	// seconds since the last blow
+	unsigned int blowsSeen = 0;	// see FollowECS
+	unsigned int spitHitsSeen = 0;
+	unsigned int puddleHitsSeen = 0;
+	unsigned int burstHitsSeen = 0;
+	int deaths = 0;
 	t_guns guns;
 	bool hasAim = false;		// there is something to aim at: aimTarget
 	glm::vec3 aimTarget = glm::vec3(0.0f);
 	float aimTime = 0.0f;		// seconds left looking at the target
 	double wheel = 0.0;			// a touchpad scrolls by small parts
 	bool autoMove = false;
-	bool enableColision = true;
 
 	//THIS IS TEMPORARY AND SHOULD BE PUT IN THE ECS
 	t_chunk_map chunks = {};

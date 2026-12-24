@@ -2,7 +2,6 @@
 
 VertexArrayObject::VertexArrayObject(VertexBufferObject *VBO, ElementBufferObject *EBO, Shader *shader) : VBO(VBO), EBO(EBO), shader(shader) {
 	indicesSize = EBO->GetSize();
-	indicesDataSize = EBO->GetDataSize();
 
 	glGenVertexArrays(1, &VAO);
 	
@@ -39,20 +38,8 @@ unsigned int VertexArrayObject::GetVAO() {
     return VAO;
 }
 
-VertexBufferObject *VertexArrayObject::GetVBO() {
-    return VBO;
-}
-
-ElementBufferObject *VertexArrayObject::GetEBO() {
-    return EBO;
-}
-
 size_t VertexArrayObject::GetIndicesSize() {
 	return indicesSize;
-}
-
-size_t VertexArrayObject::GetIndicesDataSize() {
-	return indicesDataSize;
 }
 
 void VertexArrayObject::Bind() {
@@ -62,9 +49,6 @@ void VertexArrayObject::Bind() {
 
 void VertexArrayObject::Unbind() {
     glBindVertexArray(0);
-    for (std::vector<glm::uvec4>::iterator iterator = locationList.begin(); iterator != locationList.end(); iterator++) {
-        glDisableVertexAttribArray(iterator->x);
-    }
 }
 
 VertexArrayObject::~VertexArrayObject() {

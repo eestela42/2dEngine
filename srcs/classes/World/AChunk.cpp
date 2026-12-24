@@ -1,4 +1,5 @@
 #include <classes/World/AChunk.hpp>
+#include <classes/Profiler.hpp>
 
 std::atomic<uint32_t> AChunk::worldVersion(0);
 
@@ -96,18 +97,6 @@ std::vector<unsigned int>* AChunk::pubGetPtrIndices()
 }
 
 /*
-Check whether a block is filled by delegating to the concrete chunk implementation.
-The mutex prevents the block data from changing during the query.
-*/
-bool AChunk::pubIsFilled(int x, int y, int z)
-{
-	mutex.lock();
-	bool ret = privIsFilled(x, y, z);
-	mutex.unlock();
-	return ret;
-}
-
-/*
 Read a block type by delegating to the concrete chunk implementation.
 The mutex keeps the data stable during the lookup.
 */
@@ -191,18 +180,6 @@ void AChunk::pubDig(const uint16_t rows[16])
 /*Normal func*/
 
 /*
-Increase the shared-holder count while the chunk mutex is held.
-The count is used by deleter implementations to delay destruction by shared users.
-*/
-void AChunk::borrow()
-{
-	mutex.lock();
-	sharedHolder++;
-	mutex.unlock();
-}
-
-
-/*
 Return the chunk's integer position in the world.
 */
 glm::ivec2 AChunk::getPos()
@@ -220,43 +197,11 @@ void AChunk::setData(u_char *data)
 }
 
 /*
-Replace the chunk data pointer while holding the chunk mutex.
-*/
-void AChunk::setDataMutex(u_char *data)
-{
-	mutex.lock();
-	this->data = data;
-	mutex.unlock();
-}
-
-/*
 Return the chunk data pointer without synchronization.
 */
 u_char *AChunk::getData()
 {
 	return data;
-}
-
-/*
-Return the chunk data pointer while holding the chunk mutex.
-*/
-u_char *AChunk::getDataMutex()
-{
-	mutex.lock();
-	return data;
-	mutex.unlock();
-}
-
-
-/*
-Set the generated flag while holding the chunk mutex.
-*/
-void AChunk::setIsGenerated(bool isGenerated)
-{
-	mutex.lock();
-	this->isGenerated = isGenerated;
-	mutex.unlock();
-	
 }
 
 /*
@@ -330,16 +275,6 @@ s_neighbours AChunk::getNeighbours()
 	s_neighbours ret =  neighbours;
 	// mutex.unlock();
 	return ret;
-}
-
-/*
-Replace the complete set of neighbouring chunk pointers while holding the chunk mutex.
-*/
-void AChunk::setNeighbours(s_neighbours neighbours)
-{
-	mutex.lock();
-	this->neighbours = neighbours;
-	mutex.unlock();
 }
 
 /*

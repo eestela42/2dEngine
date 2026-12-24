@@ -19,6 +19,7 @@ typedef struct s_gas_renderer
 	GLuint		vao;
 	GLuint		vbo;
 	int			drawn;			// balls in the last frame
+	bool			warm;		// its shader was used once
 	t_gas_look	looks[GAS_MAX_LOOKS];
 }	t_gas_renderer;
 

@@ -14,15 +14,6 @@ ChunkRLE::~ChunkRLE()
 	delete this->rubans;
 }
 
-void ChunkRLE::deleter()
-{
-	if (this->sharedHolder == 1)
-		delete this;
-	else
-		this->sharedHolder--;
-}
-
-
 		/*****	2 - methods 		*****/
 void ChunkRLE::CreatePointVertexGeometry(std::vector<int> &vertexes, int pos, u_char orientation, u_char type, u_char longX, u_char longY)
 {

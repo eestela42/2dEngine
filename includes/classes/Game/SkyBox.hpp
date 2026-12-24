@@ -12,10 +12,9 @@
 #include <iostream>
 
 
-#include <classes/VAO/VertexArrayObjectHandler.hpp>
-#include <classes/Texture/Texture.hpp>
 #include <string>
 #include <stb/stb_image.h>
+#include <classes/Shader.hpp>
 # include <filesystem>
 
 
@@ -30,15 +29,8 @@ class SkyBox
 
 		
 		
-		void replace(int x, int y);
-		void setRenderDistance(unsigned int renderDistance);
-		std::vector<unsigned int> indices = {0, 1, 2};
 		Shader *shader;
 
-		std::vector<VertexArrayObject*> VAO;
-		std::vector<std::vector<float>> vertices;
-		std::vector<std::vector<u_int>> shape;
-		std::vector<Texture> texture;
 
 		unsigned int skyboxVAO, skyboxVBO;
 		unsigned int cubemapTexture;

@@ -66,7 +66,7 @@ std::string Shader::ReadSource(const std::filesystem::path &path) {
 	std::string line;
 
 	if (!file.is_open())
-		std::cout << "ERROR::SHADER::FILE_NOT_SUCCESSFULLY_READ: " << path << std::endl;
+		std::cerr << "ERROR::SHADER::FILE_NOT_SUCCESSFULLY_READ: " << path << std::endl;
 	while (std::getline(file, line)) {
 		const size_t start = line.find('"');
 		if (line.rfind("#include", 0) == 0 && start != std::string::npos)
@@ -194,7 +194,7 @@ void Shader::CheckCompileErrors(unsigned int shader, std::string type)
             if (!success)
             {
                 glGetShaderInfoLog(shader, 1024, NULL, infoLog);
-                std::cout << "ERROR::SHADER_COMPILATION_ERROR of type: " << type << "\n" << infoLog << "\n -- --------------------------------------------------- -- " << std::endl;
+                std::cerr << "ERROR::SHADER_COMPILATION_ERROR of type: " << type << "\n" << infoLog << "\n -- --------------------------------------------------- -- " << std::endl;
 				assert(0);
             }
         }
@@ -204,7 +204,7 @@ void Shader::CheckCompileErrors(unsigned int shader, std::string type)
             if (!success)
             {
                 glGetProgramInfoLog(shader, 1024, NULL, infoLog);
-                std::cout << "ERROR::PROGRAM_LINKING_ERROR of type: " << type << "\n" << infoLog << "\n -- --------------------------------------------------- -- " << std::endl;
+                std::cerr << "ERROR::PROGRAM_LINKING_ERROR of type: " << type << "\n" << infoLog << "\n -- --------------------------------------------------- -- " << std::endl;
 				assert(0);
             }
         }

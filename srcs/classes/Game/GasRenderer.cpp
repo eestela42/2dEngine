@@ -71,6 +71,10 @@ void	gas_renderer_draw(t_gas_renderer *renderer, const t_gas *gas, const t_frust
 	const Shader	*shader = renderer->shader;
 
 	renderer->drawn = gas_collect(gas, camera, frustum, renderer->looks);
+	/* the first frame draws one without a size: the driver only finishes a shader when it is first used, see EntityRenderer.cpp */
+	if (renderer->drawn == 0 && !renderer->warm)
+		renderer->looks[renderer->drawn++] = t_gas_look();
+	renderer->warm = true;
 	if (renderer->drawn == 0)
 		return;
 

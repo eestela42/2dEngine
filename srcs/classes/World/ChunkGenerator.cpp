@@ -1,9 +1,7 @@
 #include <classes/World/ChunkGenerator.hpp>
+#include <classes/Profiler.hpp>
 
 
-std::vector<PerlinNoise*> 		ChunkGenerator::noiseList;
-std::map<position, std::vector<u_char>*> ChunkGenerator::modifMap;
-int ChunkGenerator::seed;
 
 #define GEN_NOISE3D false
 #define GEN_WATER true
@@ -17,7 +15,7 @@ ChunkGenerator::~ChunkGenerator()
 
 void ChunkGenerator::initNoise(u_int seed)
 {
-	ChunkGenerator::seed = seed;
+	this->seed = seed;
 
 	for (PerlinNoise *noise : noiseList)
 		delete noise;
@@ -33,24 +31,19 @@ void ChunkGenerator::initNoise(u_int seed)
 	PerlinNoise *noise6 = new PerlinNoise(seed + 17);
 	PerlinNoise *noise7 = new PerlinNoise(seed + 19);
 
-	ChunkGenerator::noiseList.clear();
+	noiseList.clear();
 
-	ChunkGenerator::noiseList.push_back(noise0);
-	ChunkGenerator::noiseList.push_back(noise1);
-	ChunkGenerator::noiseList.push_back(noise2);
-	ChunkGenerator::noiseList.push_back(noise3);
-	ChunkGenerator::noiseList.push_back(noise4);
-	ChunkGenerator::noiseList.push_back(noise5);
-	ChunkGenerator::noiseList.push_back(noise6);
-	ChunkGenerator::noiseList.push_back(noise7);
+	noiseList.push_back(noise0);
+	noiseList.push_back(noise1);
+	noiseList.push_back(noise2);
+	noiseList.push_back(noise3);
+	noiseList.push_back(noise4);
+	noiseList.push_back(noise5);
+	noiseList.push_back(noise6);
+	noiseList.push_back(noise7);
 }
 
 ChunkGenerator::ChunkGenerator()
-{
-	
-}
-
-ChunkGenerator::ChunkGenerator(__attribute__((unused)) u_int seed)
 {
 	
 }

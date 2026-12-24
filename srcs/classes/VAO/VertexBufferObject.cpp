@@ -1,11 +1,10 @@
 #include <classes/VertexBufferObject.hpp>
 #include <iostream>
 
-VertexBufferObject::VertexBufferObject(t_vertexData& vertexData){
-	verticesSize = vertexData.size;
+VertexBufferObject::VertexBufferObject(const t_vbo_data &vertexData){
     glGenBuffers(1, &index);
     glBindBuffer(GL_ARRAY_BUFFER, index);
-    glBufferData(GL_ARRAY_BUFFER, verticesSize, vertexData.data, GL_STATIC_DRAW);
+    glBufferData(GL_ARRAY_BUFFER, vertexData.size, vertexData.data, GL_STATIC_DRAW);
 }
 
 void VertexBufferObject::Bind() {
@@ -16,6 +15,3 @@ void VertexBufferObject::DeleteBuffers() {
 	glDeleteBuffers(1, &index);
 }
 
-int VertexBufferObject::GetSize() const {
-    return verticesSize;
-}

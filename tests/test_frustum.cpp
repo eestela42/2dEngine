@@ -4,7 +4,7 @@ What the camera does not see is not drawn: nothing visible may be missing.
 #include "framework/test.hpp"
 
 #include <classes/Game/Camera.hpp>
-#include <classes/Game/Frustum.hpp>
+#include <classes/Frustum.hpp>
 
 #include <classes/World/ChunkClassic.hpp>
 #include <classes/World/ChunkRLE.hpp>
@@ -105,7 +105,7 @@ TEST(frustum_never_hides_something_visible)
 TEST(frustum_chunks_of_the_real_world)
 {
 	Simulation						sim(test_params("", "world.render_distance = 16"));
-	Camera							camera(nullptr);
+	Camera							camera(nullptr, sim.params().camera);
 	std::map<std::pair<int, int>, info_VAO>	meshes;
 
 	sim.collectMeshes(true);
@@ -215,7 +215,7 @@ TEST(frustum_3d_chunk)
 	/* level with the ground: the chunk is in this direction, but far above the screen */
 	CHECK(!sees(glm::vec3(35, 1, 0), glm::vec3(35, 1, -40)));
 	CHECK(sees(glm::vec3(35, 120, 0), glm::vec3(35, 120, -40)));
-	chunk->deleter();
+	delete chunk;
 }
 
 /* A chunk which does not say how high it is: the whole column */
@@ -226,5 +226,5 @@ TEST(frustum_3d_chunk_default_box)
 
 	CHECK(box.min == glm::vec3(-16, 0, 32));
 	CHECK(box.max == glm::vec3(0, 256, 48));
-	chunk->deleter();
+	delete chunk;
 }

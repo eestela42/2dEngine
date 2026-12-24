@@ -41,10 +41,10 @@ namespace glsl
 
 static std::unique_ptr<t_gas, void (*)(t_gas *)>	new_gas(int clouds = 0)
 {
-	t_gas *gas = gas_create();
+	t_gas_settings settings;
 
-	gas->cloud_count = clouds;
-	return {gas, gas_free};
+	settings.clouds = clouds;
+	return {gas_create(&settings), gas_free};
 }
 
 /* looks everywhere: nothing is culled */
@@ -189,7 +189,7 @@ TEST(gas_bomb_makes_smoke_then_one_explosion)
 	}
 	CHECK_GT(fuse, 20);
 	const int after = gas->count;
-	CHECK_EQ(after - fuse, 16 + 18 + 16);			// fire, smoke, dust
+	CHECK_EQ(after - fuse, 16 + 18 + 16 + 4 * 8 * 3);	// fire, smoke, dust, and 3 puffs for each block of the cross
 
 	/* the same snapshot again: no second explosion */
 	gas_follow_ecs(gas.get(), ecs_read_snapshot(&sim.ecs(), &blend), 1 / 60.0f);
@@ -211,7 +211,7 @@ TEST(gas_no_explosion_is_missed)
 	}
 	sim.ecsTicks(100);
 	gas_follow_ecs(gas.get(), ecs_read_snapshot(&sim.ecs(), &blend), 1 / 60.0f);
-	CHECK_EQ(gas->count, 5 * 50);
+	CHECK_EQ(gas->count, 5 * (50 + 96));
 }
 
 /* ---------------------------------------------------------------- the shader */

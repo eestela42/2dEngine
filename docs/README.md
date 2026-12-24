@@ -3,11 +3,21 @@
 | page | what is in it |
 |---|---|
 | this page | commands, controls, threads, what happens in a frame |
-| [entities.md](entities.md) | the ECS: walkers, bombs, bullets |
+| [entities.md](entities.md) | the ECS: walkers, bombs, bullets, bodies of the dead |
+| [crowd.md](crowd.md) | many bodies that push each other: sorted by block, on several threads |
+| [million.md](million.md) | the goal of a million monsters: how it is measured, where we are |
+| [draw-crowd.md](draw-crowd.md) | drawing a million monsters: details, pictures, what is not drawn, times |
+| [pathfinding.md](pathfinding.md) | how the monsters find the player: the two ways, compared |
 | [player.md](player.md) | the character, its animations, the guns |
 | [light.md](light.md) | culling, the sun and its shadows |
+| [look.md](look.md) | the ground, the stones, the fog, the colors |
 | [gas.md](gas.md) | smoke, fire, dust, clouds |
+| [gpu.md](gpu.md) | the crowd in compute shaders: a prototype, its times, what it needs |
 | [../tests/README.md](../tests/README.md) | how to write a test |
+| [gpu-tests.md](gpu-tests.md) | the tests of the crowd on the GPU, and its known bugs |
+| [stress-tests.md](stress-tests.md) | what must stay true when the ECS is optimized, and the measured limits |
+
+What changed in the big updates, with their commits: [../update-saves](../update-saves/README.md).
 
 The details of a module are at the top of its `.hpp`. These pages say how the modules work together.
 
@@ -19,10 +29,22 @@ make headless-run TIME=5               the same world without a window, logs in 
 make test                              every test, without a window
 make test T=guns                       only the tests with "guns" in their name
 make test SAN=address                  with the memory checker
+make test-gpu                          the crowd on the GPU, needs a card
 ```
 
-The starting conditions (seed, number of walkers, look of the player...) are read from `params.conf`
-if there is one. `params.example.conf` lists them all.
+## Parameters
+
+The game reads `params.conf` if there is one: start, guns, enemies, bomb, camera, sun, look, gas...
+`params.example.conf` lists them all with their defaults. Copy only the lines to change:
+
+```
+guns.rifle.delay = 0.03
+walkers.speed = 1 6
+look.fog_color = 0.2 0.1 0.1
+```
+
+**Add a parameter:** a member in the settings struct of its part (`t_player_settings`, `t_sun`...), a line in `Params::fields()`, then `make params-example`.
+The default is written there and nowhere else. The parts do not know `Params`: they receive their struct.
 
 ## Controls
 
@@ -58,12 +80,12 @@ The main thread never touches the entities: it sends orders (`ecs_send_...`) and
 1. the menu (ImGui)
 2. aim under the cursor, then the keys: the player moves and shoots
 3. the camera, and what it sees (the frustum)
-4. the body of the character
+4. the body of the character, the bodies of the dead
 5. new chunk meshes go to the GPU
-6. the 4 shadow maps, seen from the sun
-7. the sky, the chunks, the entities, the player
+6. the GPU finds which entities are seen, then the 4 shadow maps, seen from the sun
+7. the sky, the chunks, the entities, the bodies, the player
 8. the gas, last because we see through it
-9. the image is copied to the window, with the menu over it
+9. the final image: exposure, contrast, grain... then the menu over it
 
 ## Axes
 
@@ -79,8 +101,10 @@ The main thread never touches the entities: it sends orders (`ecs_send_...`) and
 |---|---|
 | `Sun` | `ShadowMap` |
 | `Gas` | `GasRenderer` |
-| `PlayerAnimation`, `Guns` | `EntityRenderer` |
+| `PlayerAnimation`, `Skeleton`, `Ragdoll`, `Guns`, `GunList`, `Parts`, the models | `EntityRenderer` |
+| `CrowdPoses` | `CrowdRenderer`, `Impostors` |
+| `Surface`, `Look` | `LookRenderer` |
 
-A new `Game/*.cpp` without OpenGL has to be added to `HEADLESS_SRCS` in the `Makefile`.
-Two shader files, `shaders/gas/ball.glsl` and `shaders/entity/animation.glsl`, are also compiled in C++ by the
+A new file is in both builds. If it uses OpenGL, GLFW or ImGui, add it to `GRAPHICS_SRCS` in the `Makefile`.
+Some shader files (`gas/ball`, `entity/pose`, `entity_cull/view`, `player/bones`, `look`, `sun`, `block`, `post/grade`) are also compiled in C++ by the
 tests: they only use what exists in glm, and their numbers end with `f`.

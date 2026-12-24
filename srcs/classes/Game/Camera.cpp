@@ -7,10 +7,16 @@
 # include "../../../imgui/imgui.h"
 #endif
 
-Camera::Camera(Window *window)
-	: window(window)
+Camera::Camera(Window *window, const t_camera_settings &settings)
+	: window(window), yaw(settings.yaw - 90.0f), pitch(-settings.pitch), fov(settings.fov),
+		focusDistance(settings.distance)
 {
 	UpdateDirection();
+}
+
+float Camera::GetFov() const
+{
+	return fov;
 }
 
 void Camera::SendInput(const InputFrame &input)
@@ -68,7 +74,7 @@ void Camera::SendInput(const InputFrame &input)
 		if (keyState[KEY_MOVE_DOWNWARD] & KEY_HOLD)
 			freePosition -= cameraUp * speed * speedMultiplier;
 
-		if (keyState[KEY_DELETE_ONE_BLOCK] & KEY_PRESS)
+		if (keyState[KEY_AUTO_MOVE] & KEY_PRESS)
 			autoMove = !autoMove;
 		if (autoMove)
 			freePosition += 2.0f * speed * speedMultiplier * horizontalForward;
@@ -195,6 +201,7 @@ void Camera::DrawUI()
 		pitch = glm::clamp(lockedPitch, -89.0f, 89.0f);
 		UpdateDirection();
 	}
+	ImGui::SliderFloat("Field of view", &fov, 10, 120);
 	if (ImGui::SliderFloat("Distance", &lockedDistance, 0.5f, 200.0f))
 		focusDistance = std::max(0.5f, lockedDistance);
 #endif

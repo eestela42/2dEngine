@@ -21,10 +21,11 @@ struct Vertex_texture
 	int 		blockType;
 };
 
+/* The bytes of some vertices, to copy them to the GPU. Who made them still owns them */
 struct t_vbo_data
 {
-	void *data = NULL;
-	u_int size = 0;
+	void	*data = NULL;
+	size_t	size = 0;
 };
 
 struct info_VAO
